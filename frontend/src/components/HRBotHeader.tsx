@@ -1,5 +1,7 @@
-import { Menu, HelpCircle, Bell, User } from "lucide-react";
+import { Menu, Info, Mail, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
+// import UnionIcon from "@/assets/Union.svg";
+import HRIcon from "@/assets/HR Logo.svg";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
@@ -7,35 +9,31 @@ interface HRBotHeaderProps {
 
 const HRBotHeader = ({ onMenuClick }: HRBotHeaderProps) => {
   return (
-    <header className="bg-background border-b border-chat-border h-16 flex items-center justify-between px-4 sticky top-0 z-50">
-      <div className="flex items-center gap-3">
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          onClick={onMenuClick}
-          className="hover:bg-accent"
-        >
-          <Menu className="w-5 h-5" />
-        </Button>
-        
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
-            <User className="w-4 h-4 text-primary-foreground" />
-          </div>
-          <h1 className="text-xl font-semibold text-foreground">HR Bot</h1>
+    <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-50">
+      <div className="flex items-center gap-2">
+        <div>
+          <img 
+            src={HRIcon} 
+            alt="Union Logo" 
+            className="w-26 h-11"
+          />
         </div>
       </div>
 
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="icon">
-          <HelpCircle className="w-5 h-5 text-muted-foreground" />
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+            <Info className="w-4 h-4 text-blue-600" />
+          </div>
         </Button>
         <Button variant="ghost" size="icon">
-          <Bell className="w-5 h-5 text-muted-foreground" />
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+            <Mail className="w-4 h-4 text-blue-600" />
+          </div>
         </Button>
         <Button variant="ghost" size="icon">
-          <div className="w-8 h-8 bg-primary-muted rounded-full flex items-center justify-center">
-            <User className="w-4 h-4 text-primary" />
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+            <User className="w-4 h-4 text-blue-600" />
           </div>
         </Button>
       </div>

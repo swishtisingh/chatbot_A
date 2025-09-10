@@ -5,28 +5,22 @@ import WelcomeScreen from "./WelcomeScreen";
 import ChatInterface from "./ChatInterface";
 
 const HRBotLayout = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
 
   const toggleSidebar = () => {
-    setIsSidebarOpen(!isSidebarOpen);
-  };
-
-  const closeSidebar = () => {
-    setIsSidebarOpen(false);
+    setIsSidebarExpanded(!isSidebarExpanded);
   };
 
   return (
-    <div className="h-screen bg-chat-bg flex">
-      {/* Left Sidebar - Conditional Width */}
-      <div className={`transition-all duration-200 ease-in-out ${isSidebarOpen ? 'w-64' : 'w-0'} overflow-hidden`}>
-        <ChatSidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
-      </div>
+    <div className="h-screen bg-white flex">
+      {/* Left Sidebar - Always visible with variable width */}
+      <ChatSidebar isExpanded={isSidebarExpanded} onToggle={toggleSidebar} />
       
       {/* Main Content Area - Header + Content */}
       <div className="flex-1 flex flex-col h-full min-w-0">
-        <HRBotHeader onMenuClick={toggleSidebar} />
+        <HRBotHeader/>
         
-        <main className="flex-1 relative flex flex-col overflow-hidden">
+        <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
           <WelcomeScreen />
           <ChatInterface />
         </main>

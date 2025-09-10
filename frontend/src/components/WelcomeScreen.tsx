@@ -1,6 +1,5 @@
-// import hrTeamIllustration from "@/assets/hr-team-illustration.jpg";
-import hrTeamIllustration from "@/assets/Onboarding-bro 1.svg";
-
+import CentralImg from "@/assets/Onboarding-bro 1.svg";
+import Vector from "@/assets/Vector 1.svg";
 
 const WelcomeScreen = () => {
   return (
@@ -8,19 +7,28 @@ const WelcomeScreen = () => {
       <div className="max-w-2xl mx-auto text-center">
         {/* HR Team Illustration */}
         <div className="mb-8 lg:mb-12">
-          <img 
-            src={hrTeamIllustration} 
-            alt="HR team professionals working together in a modern office"
-            className="w-full max-w-md mx-auto h-auto rounded-2xl shadow-lg centerImg"
-          />
+          <div className="w-full max-w-[289px] mx-auto rounded-3xl">
+            <div className="flex items-center justify-center">
+              <img 
+                src={CentralImg} 
+                alt="HR Team Collaboration" 
+                className="w-full h-auto max-w-sm filter drop-shadow-sm"
+                style={{ maxHeight: '280px' }}
+              />
+            </div>
+          </div>
         </div>
 
         {/* Welcome Content */}
-        <div className="space-y-4 mb-20">
-          <h1 className="text-3xl lg:text-4xl xl:text-5xl font-bold text-foreground leading-tight">
+        <div className="space-y-6 mb-20">
+          <h1 className="text-4xl lg:text-5xl xl:text-6xl font-bold text-gray-900 leading-tight">
             Welcome to HR Connect
+            {/* Enhanced Decorative Underline */}
+            <div className="flex justify-center mt-4">
+                 <img src= {Vector} alt="Vector"></img>
+            </div>
           </h1>
-          <p className="text-lg lg:text-xl text-muted-foreground max-w-xl mx-auto leading-relaxed">
+          <p className="text-xl lg:text-2xl text-gray-600 max-w-2xl mx-auto leading-relaxed font-light">
             Your personal HR assistant for leave requests, payslips, and more.
           </p>
         </div>
