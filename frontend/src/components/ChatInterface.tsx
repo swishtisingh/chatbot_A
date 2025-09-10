@@ -21,7 +21,7 @@ const ChatInterface = () => {
   };
 
   return (
-    <div className="absolute bottom-6 left-6 right-6 lg:left-8 lg:right-8">
+    <div className="absolute bottom-2 left-6 right-6 lg:left-8 lg:right-8">
       <div className="relative">
         <Input
           value={message}

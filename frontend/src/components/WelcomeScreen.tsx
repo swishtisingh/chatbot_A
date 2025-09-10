@@ -1,12 +1,24 @@
 import CentralImg from "@/assets/Onboarding-bro 1.svg";
 import Vector from "@/assets/Vector 1.svg";
+import Background from "@/assets/Background.svg";
 
 const WelcomeScreen = () => {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-6 lg:p-8">
-      <div className="max-w-2xl mx-auto text-center">
+    <div 
+      className="flex-1 flex flex-col items-center justify-center p-6 lg:p-8 relative"
+      style={{
+        backgroundImage: `url(${Background})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat'
+      }}
+    >
+      {/* Optional overlay for better text readability */}
+      <div className="absolute inset-0 bg-white/10 backdrop-blur-[1px]"></div>
+      
+      <div className="max-w-2xl mx-auto text-center relative z-10">
         {/* HR Team Illustration */}
-        <div className="mb-8 lg:mb-12">
+        <div className="mb-2 lg:mb-6">
           <div className="w-full max-w-[289px] mx-auto rounded-3xl">
             <div className="flex items-center justify-center">
               <img 
@@ -20,12 +32,12 @@ const WelcomeScreen = () => {
         </div>
 
         {/* Welcome Content */}
-        <div className="space-y-6 mb-20">
-          <h1 className="text-4xl lg:text-5xl xl:text-6xl font-bold text-gray-900 leading-tight">
+        <div className="space-y-6 mb-6">
+          <h1 className="text-4xl lg:text-4xl xl:text-4xl font-bold text-gray-900 leading-tight">
             Welcome to HR Connect
             {/* Enhanced Decorative Underline */}
             <div className="flex justify-center mt-4">
-                 <img src= {Vector} alt="Vector"></img>
+                 <img src={Vector} alt="Vector"></img>
             </div>
           </h1>
           <p className="text-xl lg:text-2xl text-gray-600 max-w-2xl mx-auto leading-relaxed font-light">
