@@ -16,14 +16,17 @@ const HRBotLayout = () => {
   };
 
   return (
-    <div className="h-screen bg-chat-bg flex flex-col">
-      <HRBotHeader onMenuClick={toggleSidebar} />
-      
-      <div className="flex flex-1 overflow-hidden">
+    <div className="h-screen bg-chat-bg flex">
+      {/* Left Sidebar - Conditional Width */}
+      <div className={`transition-all duration-200 ease-in-out ${isSidebarOpen ? 'w-64' : 'w-0'} overflow-hidden`}>
         <ChatSidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
+      </div>
+      
+      {/* Main Content Area - Header + Content */}
+      <div className="flex-1 flex flex-col h-full min-w-0">
+        <HRBotHeader onMenuClick={toggleSidebar} />
         
-        {/* Main Content Area */}
-        <main className="flex-1 relative flex flex-col lg:pl-0">
+        <main className="flex-1 relative flex flex-col overflow-hidden">
           <WelcomeScreen />
           <ChatInterface />
         </main>

@@ -13,7 +13,7 @@ const HRBotHeader = ({ onMenuClick }: HRBotHeaderProps) => {
           variant="ghost" 
           size="icon" 
           onClick={onMenuClick}
-          className="lg:hidden"
+          className="hover:bg-accent"
         >
           <Menu className="w-5 h-5" />
         </Button>
