@@ -113,7 +113,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       `}</style>
       <div className={`transition-all duration-300 ease-in-out ${
         isExpanded 
-          ? 'absolute left-6 right-6 bottom-6 flex flex-col max-h-[calc(100vh-12rem)]' 
+          ? 'absolute left-6 right-6 bottom-6 flex flex-col max-h-[calc(100vh-6rem)]' 
           : 'mx-auto w-[27rem]'
       }`}>
       {/* Chat Messages Section - Only visible when expanded */}
@@ -125,7 +125,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
             scrollbarWidth: 'thin',
             scrollbarColor: '#cbd5e1 #f1f5f9',
             scrollBehavior: 'smooth',
-            maxHeight: '72vh',
+            maxHeight: 'calc(100vh - 170px)',
             overflowY: 'auto'
           }}
         >
@@ -204,9 +204,9 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                   </div>
                 </div>
               ) : (
-                <div className="flex justify-end w-full">
-                  <div className="bg-blue-600 text-white rounded-xl px-4 py-2 max-w-xs lg:max-w-md ml-auto">
-                    <p className="text-sm font-medium">{msg.content}</p>
+                <div className="w-full flex userResponseHRChat" >
+                  <div className="bg-blue-500 text-white rounded-xl px-4 py-3 max-w-xs shadow-md">
+                    <p className="text-sm">{msg.content}</p>
                   </div>
                 </div>
               )}
