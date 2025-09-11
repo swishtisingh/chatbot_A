@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+pydantic
+markdown
+python-dotenv
+PyPDF2

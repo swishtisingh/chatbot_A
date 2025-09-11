@@ -1,0 +1,328 @@
+[
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Time/Absence",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Smart Life",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "How to access Smart Life?",
+      "How do I record my work time attendance in Smart Life system?",
+      "Login/ logout time problem in Smart Life; sometimes PC log-in/log -out time is not displayed, or  is displayed as 06:00. What does this mean?",
+      "How to apply for late night work (after 22:00), working on holiday, taking paid leave in Smart Life system?",
+      "How to cancel my labor application in Smart Life?",
+      "How can I handle errors in Smart Life?",
+      "How to use Work Time Card system?",
+      "I received a reminder mail for daily input and approval of Smart Life of my previous staff member. How can I stop from receiving this kind of mails?",
+      "I will not be able to give daily/monthly approval  in time for the deadline of monthly approval . What shall I do?",
+      "I am trying to give daily/monthly approval for  my staff members, but I cannot. What should I do?",
+      "To whom should I contact about my inquiry about Smart Life?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Time/Absence",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Mobile Work 2.0",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "Tell me about Work at Home (Work from Home/ Home Office).",
+      "I would like to know more about Mobile Work 2.0.",
+      "Currently it is set as more than 3 days of mobile work and average 2 days per week at office. After corona settles down, will 100% mobile still be available of course depending on departments needs?",
+      "What’s the Mobile Work time entry process in Smart Life?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Time/Absence",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Leave Application",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "What is the procedure in the MFTBC when I give birth to a child?",
+      "What is Child Care Leave (Maternity/ Paternity/ Parental/ Childbirth Leave)?",
+      "I want to know how to take/ apply for childcare leave?",
+      "I want to issue Childcare leave / reinstatement certificate.",
+      "Which document should I submit to whom when I come back to work after childcare leave?",
+      "I would like to know about Fuso Kindergarten",
+      "How can I take child nursing & family nursing leave by hour.",
+      "Tell me about Nursing Care Leave.",
+      "I want to know about sick, nursing care paid leave."
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Time/Absence",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Holiday Information",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "I want to know about Annual Holidays & Company Calendar .",
+      "What is flexible holiday (flexible calendar)?",
+      "I want to know about paid leave (Paid holiday, Vacation) guideline / application .",
+      "I want to know/check how many paid holidays I have at moment .",
+      "What is the five compulsory paid holidays in MFTBC?",
+      "What kind of paid leaves are available for employee? (Transfer, marriage, childbirth, condolence leave, nursing leave, care leave, special leave for judges and volunteer leave) .",
+      "I want to know about bereavement leave.",
+      "I want to know the procedures when my family member passed away.",
+      "What is the menstrual leave?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Time/Absence",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Labor Regulations",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "MFTBC Labor Regulations Where can I find Fuso regulations (HR Policies)?",
+      "Tell me about Working Hours (Overtime, Flex time, Front loading)",
+      "What is 36 Agreement?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Personal Data Management",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Marriage",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "I got married (divorced). What kind of procedure is necessary?",
+      "I got married. Any special paid leave will be given?",
+      "Changing Personal Information (Name, Home address, Dependent information, Marriage situation) via OSHRS ESS .",
+      "I got married and want to continue to use my maiden name at work. How can I register it?",
+      "I want to add / remove my dependent for family/child allowances and taxation.",
+      "What should I do after I moved to a new place or relocated and changed home address?",
+      "Tell me about housing subsidy for Newlywed employees."
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Personal Data Management",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Newborn Baby",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "What is the procedure in the MFTBC when I give birth?",
+      "What is Child Care Leave (Maternity / Paternity / Parental / Childbirth Leave)?",
+      "How many days do I get for parental leave?",
+      "What should I do when I have a newborn baby?",
+      "I would like to know lump sum payment for the birth of a child .",
+      "How many days do I get for paternity leave ?",
+      "I want to add / remove my dependent for family/child allowances and taxation .",
+      "I want to know the amount of child allowance.",
+      "Which document should I submit to whom when I come back to work after childcare leave?",
+      "I would like to know about Fuso Kindergarten.",
+      "How can I take child nursing & family nursing leave by hour?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Personal Data Management",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Moving",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "What should I do after I moved to a new place or relocated and changed home address?",
+      "I recently moved and I need to update my commutation cos t.",
+      "Tell me about Housing subsidy (House allowance) .",
+      "What is the Property Formation Saving Plans and Special Housing Loan?",
+      "How can I apply for my separable allowance?",
+      "What is the relocation, address change, transfer -related procedures?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Personal Data Management",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Retirement",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "I would like to know about Company Pension Plan (Defined Contribution ).",
+      "I want to know about mandatory retirement.",
+      "Age associate advance (post -retirement re -employment).",
+      "Retirement and  Offboarding (Resignation / Quit) Process.",
+      "Soon after my resignation, I would like to apply for an unemployment allowance."
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Compensations/ Benefits",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Compensation",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "How to access OS HRS?",
+      "I would like to have access to OSHRS ESS user Manual.",
+      "I want to see my pay slip .",
+      "How to change my payroll account information (2nd payroll account, account holder name) .",
+      "I want to access to my previous pay slips .",
+      "I want to get my withholding slip .",
+      "I need a company stamp on my withholding sl ip.",
+      "MFTBC Labor Regulations Where can I find Fuso regulations (HR Policies)?",
+      "Will the pension deposit be refunded if I quit MFTBC?",
+      "I want to know about Defined Contribution Pension."
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Compensations/ Benefits",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Allowances",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "Apply for Housing allowance for Transferees to different locations .",
+      "Housing Subsidy for Newlywed .",
+      "Housing Subsidy for Sin gles.",
+      "I want to add / remove my dependent for family/child allowances and taxation .",
+      "How can I apply for Child Allowance?",
+      "Commuting Allowance (fee, cost) What are the rules for applying for commuting allowance?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Compensations/ Benefits",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Commuting Allowance",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "Commuting Allowance (fee, cost) What are the rules for applying for commuting allowance ?",
+      "I recently moved and I need to update my commutation cost.",
+      "I need to change my commutation route or the distance .",
+      "Tell me about Car and Bicycle / Motorcycle Parking lot",
+      "How/where to update my commuting vehicle information?",
+      "I want to use a highway for commuting.",
+      "Can I commute by Shinkansen?",
+      "Where can I find the schedule of the commuting bus (shuttle bus)?",
+      "I was injured while commuting, would that be compensated by the company insurance?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Compensations/ Benefits",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Social Insurance",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "I would like to know about health insurance .",
+      "Employment insurance .",
+      "I want to know about Company Pension Plan (Defined Contriution) .",
+      "I want to know about FUSO Welfare Program (Cafeteria Plan, Relo club) .",
+      "Where can I apply for the cafeteria plan of Welfare or Relo club?",
+      "I want to know the procedures when my family member passed away.",
+      "What is the Property Formation Saving Plans and Special Housing Loan?",
+      "Special offer for employees buying Mercedes, Mitsubishi, Nissan Cars."
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Compensations/ Benefits",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Health & Safety",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "What is MFTBC guideline on the safety precautious measures during COVID -19 pandemic?",
+      "Health Services at HCC .",
+      "Mental Health External Counseling .",
+      "What is health check requirements.",
+      "I'd like to get permission for visitors to enter K1 plant.",
+      "Safety Clothes.",
+      "How do I request to reissue my employee ID card?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Evaluation/ Development",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Goal & Evaluation",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "I want to know about Staff Goal setting (Target setting, Performance, Competency evaluation, Feedback, Promotion, Compensation review, Salary review) .",
+      "How to access Oracle HCM?",
+      "Tell me about management compensation (L4/L5) .",
+      "Where to set goals/target for L4s?",
+      "How can I log in to Lead?",
+      "I want to log in to Impulse.",
+      "What is the assessment center in MFTBC?",
+      "Tell me about executive compensation (L1/L2/L3)."
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Evaluation/ Development",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Development Opportunities",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "How does HR help talented people in finding the right path to develop their careers? There should be personalized development plans besides regular training for employees.",
+      "I want to know the training courses provided by MFTBC.",
+      "How can I register to E -train?",
+      "I am interested in Japanese language training (study Japanese, Japanese lesson). how can I apply for ?",
+      "I'd like to know how to apply for an internal hiring / exchange (other positions within/outside of Fuso) .",
+      "I'd like to know how to post an internal hiring.",
+      "How can I make a reservation of factory tour?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Evaluation/ Development",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Hiring",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "What is HR Recruiting (HR Marketing)?",
+      "I would like to know how to hire a new staff member.",
+      "I'd like to know how to post an internal hiring .",
+      "Employee Referral Program I would like to recommend someone to the company, what should I do?",
+      "What is the internship Policy ?",
+      "How to app ly for a security card for external workforces such as agency contractors, service providers, interns to enter into company locations?",
+      "What's tips and overview for Managers (Welcome package) for Onboarding?",
+      "What's onboarding process for newcomers?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Business Trip",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Travel Policy",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "What is the domestic / international business travel policy? (Travel Policy, Travel Booking, Expense Reimbursement).",
+      "How is the security handled during a business trip in places that are not deemed secure?",
+      "What should I enter the time & attendance during a business trip?"
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Business Trip",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Booking",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "How to access Cytric?",
+      "How to access BTOS?",
+      "I want to book for the air tickets of a business trip .",
+      "Tell me the location of Domestic Travel Booking: BTOS User Manual.",
+      "Tell me the BCD Japan contact information."
+    ]
+  },
+  {
+    "global_description": "To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.",
+    "category": "Business Trip",
+    "sub_category_description": "Please select a button that applies to your concern:",
+    "sub_category": "Expense Claim",
+    "description": "Please select the question that best answers your concern:",
+    "questions": [
+      "How to access Cytric Expense?",
+      "Tell me how to settle travel expenses when I go international business trip. I don't know how to type on the system.",
+      "Tell me how to settle travel expenses when I go on domestic business trip using flight. I don't know how to type on the system.",
+      "Tell me about usage of private car for business purposes (mainly for domestic sales) .",
+      "There was an error while I was settling my travel expenses. What should I do?",
+      "How to settle the expenses which cannot be reimbursed as travel expenses but I paid during my business trip ?",
+      "How can I apply for my daily allowance while on business trip?",
+      "What's my cost center for business trip expense reimbursement?",
+      "To which office should I send the application form for Cytric Expense/reimbursement of business trip expenses?",
+      "What is the expense settlement process for canceled business trip in Cytric Expense."
+    ]
+  }
+]
