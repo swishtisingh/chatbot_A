@@ -154,7 +154,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
         className={`transition-all duration-300 ease-in-out ${
           isExpanded
             ? "absolute left-6 right-6 bottom-6 flex flex-col max-h-[calc(100vh-6rem)]"
-            : "mx-auto w-[27rem]"
+            : "mx-auto w-[65%]"
         }`}
       >
         {/* Chat Messages Section - Only visible when expanded */}

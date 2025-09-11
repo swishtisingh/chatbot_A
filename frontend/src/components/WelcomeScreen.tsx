@@ -62,9 +62,16 @@ const WelcomeScreen = () => {
           </div>
         </div>
       )}
-      <div className={`${isExpanded ? 'mt-20' : ''}`}>
-          <ChatInterface ref={chatInterfaceRef} isExpanded={isExpanded} setIsExpanded={setIsExpanded} />
-        </div>
+      <div 
+  className={`${isExpanded ? 'mt-20' : ''}`} 
+  style={{ width: '95%' }}
+>
+  <ChatInterface 
+    ref={chatInterfaceRef} 
+    isExpanded={isExpanded} 
+    setIsExpanded={setIsExpanded} 
+  />
+</div>
     </div>
   );
 };
