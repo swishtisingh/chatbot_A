@@ -1,16 +1,85 @@
 import { Send, Plus, MessageSquare, Menu, HelpCircle, Bell, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
+import { useState, useEffect, useImperativeHandle, forwardRef, useRef } from "react";
 
-const ChatInterface = ({ isExpanded, setIsExpanded }) => {
+const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [message, setMessage] = useState("");
+  const [chatMessages, setChatMessages] = useState([]);
+  const [selectedButton, setSelectedButton] = useState(null);
+  const chatContainerRef = useRef(null);
+
+  // Auto-scroll to bottom when new messages are added
+  useEffect(() => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [chatMessages]);
+
+  // Expose reset function to parent components
+  useImperativeHandle(ref, () => ({
+    resetChat: () => {
+      setChatMessages([]);
+      setMessage("");
+      setSelectedButton(null);
+    }
+  }));
 
   const handleSubmit = () => {
     if (message.trim()) {
-      console.log("Sending message:", message);
+      // Add user message
+      const userMessage = { type: 'user', content: message.trim(), timestamp: Date.now() };
+      setChatMessages(prev => [...prev, userMessage]);
+      
+      // Simulate assistant response
+      setTimeout(() => {
+        const assistantResponse = { 
+          type: 'assistant', 
+          content: `Thank you for your query about "${message.trim()}". I'm here to help you with that. Let me provide you with the relevant information.`,
+          timestamp: Date.now()
+        };
+        setChatMessages(prev => [...prev, assistantResponse]);
+      }, 1000);
+      
       setMessage("");
     }
+  };
+
+  const handleButtonClick = (buttonText) => {
+    // Set selected button for highlighting
+    setSelectedButton(buttonText);
+    
+    // Add user message from button click
+    const userMessage = { type: 'user', content: buttonText, timestamp: Date.now() };
+    setChatMessages(prev => [...prev, userMessage]);
+    
+    // Generate appropriate assistant response based on button
+    setTimeout(() => {
+      let assistantResponse = "";
+      switch(buttonText) {
+        case "Leave Request":
+          assistantResponse = "I can help you with leave requests. You can apply for different types of leave including annual leave, sick leave, and personal leave. Would you like me to guide you through the application process?";
+          break;
+        case "Payslip":
+          assistantResponse = "For payslip inquiries, I can help you access your current and previous payslips, understand deductions, and explain your salary components. What specific information do you need?";
+          break;
+        case "Benefits":
+          assistantResponse = "I can provide information about your employee benefits including health insurance, retirement plans, wellness programs, and other perks. Which benefit would you like to know more about?";
+          break;
+        case "Policies":
+          assistantResponse = "I can help you find and understand company policies including HR policies, code of conduct, remote work guidelines, and more. What policy information are you looking for?";
+          break;
+        default:
+          assistantResponse = `I'm here to help you with "${buttonText}". Please let me know what specific information you need.`;
+      }
+      
+      const response = { 
+        type: 'assistant', 
+        content: assistantResponse,
+        timestamp: Date.now()
+      };
+      setChatMessages(prev => [...prev, response]);
+    }, 1000);
   };
 
   const handleKeyPress = (e) => {
@@ -25,15 +94,42 @@ const ChatInterface = ({ isExpanded, setIsExpanded }) => {
   };
 
   return (
-    <div className={`transition-all duration-300 ease-in-out ${
-      isExpanded 
-        ? 'absolute left-6 right-6' 
-        : 'mx-auto w-[27rem]'
-    }`}>
+    <>
+      <style jsx>{`
+        .chat-scroll-container::-webkit-scrollbar {
+          width: 6px;
+        }
+        .chat-scroll-container::-webkit-scrollbar-track {
+          background: #f1f5f9;
+          border-radius: 3px;
+        }
+        .chat-scroll-container::-webkit-scrollbar-thumb {
+          background: #cbd5e1;
+          border-radius: 3px;
+        }
+        .chat-scroll-container::-webkit-scrollbar-thumb:hover {
+          background: #94a3b8;
+        }
+      `}</style>
+      <div className={`transition-all duration-300 ease-in-out ${
+        isExpanded 
+          ? 'absolute left-6 right-6 bottom-6 flex flex-col max-h-[calc(100vh-12rem)]' 
+          : 'mx-auto w-[27rem]'
+      }`}>
       {/* Chat Messages Section - Only visible when expanded */}
       {isExpanded && (
-        <div className="mb-6">
-          {/* Assistant Message */}
+        <div 
+          ref={chatContainerRef}
+          className="mb-6 flex-1 overflow-y-scroll min-h-0 pr-1 chat-scroll-container"
+          style={{
+            scrollbarWidth: 'thin',
+            scrollbarColor: '#cbd5e1 #f1f5f9',
+            scrollBehavior: 'smooth',
+            maxHeight: '72vh',
+            overflowY: 'auto'
+          }}
+        >
+          {/* Initial Assistant Welcome Message - Always show */}
           <div className="bg-white rounded-xl shadow-lg p-6 mb-4">
             <div className="flex items-start space-x-3">
               <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
@@ -47,26 +143,80 @@ const ChatInterface = ({ isExpanded, setIsExpanded }) => {
             </div>
           </div>
           
-          {/* Quick Action Buttons - Outside the message */}
+          {/* Quick Action Buttons - Always show when expanded */}
           <div className="flex flex-wrap gap-2 mb-4">
-            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+            <button 
+              onClick={() => handleButtonClick("Leave Request")}
+              className={`px-3 py-2 rounded-lg text-sm transition-colors ${
+                selectedButton === "Leave Request" 
+                  ? 'bg-blue-500 text-white' 
+                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
+            >
               Leave Request
             </button>
-            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+            <button 
+              onClick={() => handleButtonClick("Payslip")}
+              className={`px-3 py-2 rounded-lg text-sm transition-colors ${
+                selectedButton === "Payslip" 
+                  ? 'bg-blue-500 text-white' 
+                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
+            >
               Payslip
             </button>
-            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+            <button 
+              onClick={() => handleButtonClick("Benefits")}
+              className={`px-3 py-2 rounded-lg text-sm transition-colors ${
+                selectedButton === "Benefits" 
+                  ? 'bg-blue-500 text-white' 
+                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
+            >
               Benefits
             </button>
-            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+            <button 
+              onClick={() => handleButtonClick("Policies")}
+              className={`px-3 py-2 rounded-lg text-sm transition-colors ${
+                selectedButton === "Policies" 
+                  ? 'bg-blue-500 text-white' 
+                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
+            >
               Policies
             </button>
           </div>
+
+          {/* Chat Messages */}
+          {chatMessages.map((msg, index) => (
+            <div key={index} className="mb-4 w-full">
+              {msg.type === 'assistant' ? (
+                <div className="flex justify-start w-full">
+                  <div className="bg-white rounded-xl shadow-lg p-4 max-w-xs lg:max-w-md">
+                    <div className="flex items-start space-x-3">
+                      <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                        <span className="text-white text-sm font-semibold">HR</span>
+                      </div>
+                      <div className="flex-1">
+                        <p className="text-gray-800 text-sm leading-relaxed">{msg.content}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex justify-end w-full">
+                  <div className="bg-blue-600 text-white rounded-xl px-4 py-2 max-w-xs lg:max-w-md ml-auto">
+                    <p className="text-sm font-medium">{msg.content}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
       
       {/* Input Section */}
-      <div className="relative">
+      <div className={`relative ${isExpanded ? 'flex-shrink-0' : ''}`}>
         <Input
           value={message}
           onChange={(e) => setMessage(e.target.value)}
@@ -88,9 +238,10 @@ const ChatInterface = ({ isExpanded, setIsExpanded }) => {
           <Send className={`${isExpanded ? 'w-5 h-5' : 'w-3 h-3'}`} />
         </Button>
       </div>
-    </div>
+      </div>
+    </>
   );
-};
+});
 
 
 export default ChatInterface;

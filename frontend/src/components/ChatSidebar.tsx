@@ -41,7 +41,14 @@ const ChatSidebar = ({ isExpanded, onToggle }) => {
           </Button>
 
           {/* New Chat Button */}
-          <Button className="w-full justify-start gap-2 mb-6 bg-[#C7F5FF] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px]">
+          <Button 
+            onClick={() => {
+              if (window.resetWelcomeScreen) {
+                window.resetWelcomeScreen();
+              }
+            }}
+            className="w-full justify-start gap-2 mb-6 bg-[#C7F5FF] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px]"
+          >
             <img src={NewChat} alt="New Chat" />
             New chat
           </Button>

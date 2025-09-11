@@ -2,10 +2,22 @@ import CentralImg from "@/assets/Onboarding-bro 1.svg";
 import Vector from "@/assets/Vector 1.svg";
 import Background from "@/assets/Background.svg";
 import ChatInterface from "./ChatInterface";
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 const WelcomeScreen = () => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const chatInterfaceRef = useRef();
+
+  // Expose reset function to be called from parent
+  const resetChat = () => {
+    setIsExpanded(false);
+    if (chatInterfaceRef.current) {
+      chatInterfaceRef.current.resetChat();
+    }
+  };
+
+  // Expose the reset function globally for the sidebar to access
+  window.resetWelcomeScreen = resetChat;
   return (
     <div 
       className="flex-1 flex flex-col items-center justify-center p-6 lg:p-8 relative"
@@ -51,7 +63,7 @@ const WelcomeScreen = () => {
         </div>
       )}
       <div className={`${isExpanded ? 'mt-20' : ''}`}>
-          <ChatInterface isExpanded={isExpanded} setIsExpanded={setIsExpanded} />
+          <ChatInterface ref={chatInterfaceRef} isExpanded={isExpanded} setIsExpanded={setIsExpanded} />
         </div>
     </div>
   );
