@@ -1,4 +1,4 @@
-import { Send, Plus, MessageSquare, Menu, HelpCircle, Bell, User } from "lucide-react";
+import { Send, Plus, MessageSquare, Menu, HelpCircle, Bell, User, ThumbsUp, ThumbsDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useState, useEffect, useImperativeHandle, forwardRef, useRef } from "react";
@@ -22,6 +22,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       setChatMessages([]);
       setMessage("");
       setSelectedButton(null);
+      setSecondaryButtons([]);
     }
   }));
 
@@ -93,6 +94,14 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     setIsExpanded(true);
   };
 
+  const handleThumbsUp = (messageIndex) => {
+    console.log('Thumbs up for message:', messageIndex);
+  };
+
+  const handleThumbsDown = (messageIndex) => {
+    console.log('Thumbs down for message:', messageIndex);
+  };
+
   return (
     <>
       <style jsx>{`
@@ -126,21 +135,37 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
             scrollbarColor: '#cbd5e1 #f1f5f9',
             scrollBehavior: 'smooth',
             maxHeight: 'calc(100vh - 170px)',
-            overflowY: 'auto'
+            overflowY: 'auto',
+            padding: '50px 10px'
           }}
         >
           {/* Initial Assistant Welcome Message - Always show */}
-          <div className="bg-white rounded-xl shadow-lg p-6 mb-4">
-            <div className="flex items-start space-x-3">
-              <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
-                <span className="text-white text-sm font-semibold">HR</span>
-              </div>
-              <div className="flex-1">
-                <p className="text-gray-800 text-sm leading-relaxed">
-                  Hi Priya Shukla! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.
-                </p>
+          <div className="flex items-center mb-4">
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <div className="flex items-start space-x-3">
+                <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                  <span className="text-white text-sm font-semibold">HR</span>
+                </div>
+                <div className="flex-1">
+                  <p className="text-gray-800 text-sm leading-relaxed">
+                    Hi User! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.
+                  </p>
+                </div>
               </div>
             </div>
+            {/* Thumbs buttons for welcome message - outside and centered */}
+            <div className="flex justify-end space-x-1 mt-2">
+                      <button
+                        className="p-1 rounded transition-colors"
+                      >
+                        <ThumbsUp className="w-4 h-4 text-gray-400 hover:text-green-500" />
+                      </button>
+                      <button
+                        className="p-1 rounded transition-colors"
+                      >
+                        <ThumbsDown className="w-4 h-4 text-gray-400 hover:text-red-500" />
+                      </button>
+                    </div>
           </div>
           
           {/* Quick Action Buttons - Always show when expanded */}
@@ -201,10 +226,26 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                         <p className="text-gray-800 text-sm leading-relaxed">{msg.content}</p>
                       </div>
                     </div>
+                    {/* Thumbs buttons positioned at the bottom right of the message */}
+                    
                   </div>
+                  <div className="flex justify-end space-x-1 mt-2">
+                      <button
+                        onClick={() => handleThumbsUp(index)}
+                        className="p-1 rounded transition-colors"
+                      >
+                        <ThumbsUp className="w-4 h-4 text-gray-400 hover:text-green-500" />
+                      </button>
+                      <button
+                        onClick={() => handleThumbsDown(index)}
+                        className="p-1 rounded transition-colors"
+                      >
+                        <ThumbsDown className="w-4 h-4 text-gray-400 hover:text-red-500" />
+                      </button>
+                    </div>
                 </div>
               ) : (
-                <div className="w-full flex userResponseHRChat" >
+                <div className="w-full flex justify-end">
                   <div className="bg-blue-500 text-white rounded-xl px-4 py-3 max-w-xs shadow-md">
                     <p className="text-sm">{msg.content}</p>
                   </div>
@@ -223,14 +264,15 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
           onKeyPress={handleKeyPress}
           onClick={handleClick}
           placeholder="Ask HR Bot"
-          className={`pr-16 bg-white border-gray-200 shadow-lg rounded-xl text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
+          style= {{background: '#C7F5FF'}}
+          className={`pr-16 bg-white border-gray-200 shadow-lg rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
             isExpanded ? 'h-16 w-full text-lg' : 'h-10 w-full'
           }`}
         />
         <Button
           onClick={handleSubmit}
           size="icon"
-          className={`absolute right-3 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-all duration-300 ${
+          className={`absolute right-3 bg-blue-500 text-white rounded-lg transition-all duration-300 ${
             isExpanded ? 'top-3 w-10 h-10' : 'top-1 w-7 h-7'
           }`}
           disabled={!message.trim()}
@@ -243,5 +285,6 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   );
 });
 
+ChatInterface.displayName = 'ChatInterface';
 
 export default ChatInterface;
