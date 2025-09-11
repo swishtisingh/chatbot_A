@@ -5,8 +5,10 @@ from pydantic import BaseModel
 from typing import List, Optional
 from app.flow_handler import ChatFlowHandler
 
+
 app = FastAPI(title="Jinji-san Flow API")
 handler = ChatFlowHandler()
+
 
 # --- Response models ---
 
@@ -62,3 +64,5 @@ def answer(question: str = Query(..., description="Exact question text or free t
     if matched is None:
         return AnswerResponse(matched_question=None, answer_html=None)
     return AnswerResponse(matched_question=matched, answer_html=ans)
+
+    
