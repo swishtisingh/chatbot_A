@@ -3,9 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
 
-const ChatInterface = () => {
+const ChatInterface = ({ isExpanded, setIsExpanded }) => {
   const [message, setMessage] = useState("");
-  const [isExpanded, setIsExpanded] = useState(false);
 
   const handleSubmit = () => {
     if (message.trim()) {
