@@ -69,9 +69,10 @@ const ChatSidebar = ({ isExpanded, onToggle }) => {
                 onClick={() => handleLanguageChange("Japanese")}
                 className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
                   selectedLanguage === "Japanese"
-                    ? "text-white bg-teal-600 shadow-sm"
+                    ? "text-white shadow-sm"
                     : "text-gray-600 bg-transparent hover:bg-gray-300"
                 }`}
+                style={selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {}}
               >
                 Japanese
               </button>
@@ -79,9 +80,10 @@ const ChatSidebar = ({ isExpanded, onToggle }) => {
                 onClick={() => handleLanguageChange("English")}
                 className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
                   selectedLanguage === "English"
-                    ? "text-white bg-teal-600 shadow-sm"
+                    ? "text-white shadow-sm"
                     : "text-gray-600 bg-transparent hover:bg-gray-300"
                 }`}
+                style={selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {}}
               >
                 English
               </button>
