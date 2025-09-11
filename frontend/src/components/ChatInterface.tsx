@@ -30,6 +30,42 @@ const ChatInterface = ({ isExpanded, setIsExpanded }) => {
         ? 'absolute left-6 right-6' 
         : 'mx-auto w-[27rem]'
     }`}>
+      {/* Chat Messages Section - Only visible when expanded */}
+      {isExpanded && (
+        <div className="mb-6">
+          {/* Assistant Message */}
+          <div className="bg-white rounded-xl shadow-lg p-6 mb-4">
+            <div className="flex items-start space-x-3">
+              <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                <span className="text-white text-sm font-semibold">HR</span>
+              </div>
+              <div className="flex-1">
+                <p className="text-gray-800 text-sm leading-relaxed">
+                  Hi Priya Shukla! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.
+                </p>
+              </div>
+            </div>
+          </div>
+          
+          {/* Quick Action Buttons - Outside the message */}
+          <div className="flex flex-wrap gap-2 mb-4">
+            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+              Leave Request
+            </button>
+            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+              Payslip
+            </button>
+            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+              Benefits
+            </button>
+            <button className="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-sm hover:bg-blue-100 transition-colors">
+              Policies
+            </button>
+          </div>
+        </div>
+      )}
+      
+      {/* Input Section */}
       <div className="relative">
         <Input
           value={message}

@@ -19,38 +19,37 @@ const WelcomeScreen = () => {
       {/* Optional overlay for better text readability */}
       <div className="absolute inset-0 bg-white/10 backdrop-blur-[1px]"></div>
       
-      <div className="max-w-2xl mx-auto text-center relative z-10">
-        {/* HR Team Illustration */}
-        <div className="mb-2 lg:mb-6">
-          <div className="w-full max-w-[289px] mx-auto rounded-3xl">
-            <div className="flex items-center justify-center">
-              <img 
-                src={CentralImg} 
-                alt="HR Team Collaboration" 
-                className="w-full h-auto max-w-sm filter drop-shadow-sm"
-                style={{ maxHeight: '280px' }}
-              />
+      {!isExpanded && (
+        <div className="max-w-2xl mx-auto text-center relative z-10">
+          {/* HR Team Illustration */}
+          <div className="mb-2 lg:mb-6">
+            <div className="w-full max-w-[289px] mx-auto rounded-3xl">
+              <div className="flex items-center justify-center">
+                <img 
+                  src={CentralImg} 
+                  alt="HR Team Collaboration" 
+                  className="w-full h-auto max-w-sm filter drop-shadow-sm"
+                  style={{ maxHeight: '280px' }}
+                />
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Welcome Content */}
-        <div className="space-y-6 mb-6">
-          <h1 className="text-4xl lg:text-[40px] xl:text-[40px] font-bold text-gray-900 leading-tight">
-            Welcome to HR Connect
-            {/* Enhanced Decorative Underline */}
-            <div className="flex justify-center">
-                 <img src={Vector} alt="Vector"></img>
-            </div>
-          </h1>
-          <p className="text-xl lg:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed font-[400]">
-            Your personal HR assistant for leave requests, payslips, and more.
-          </p>
+          {/* Welcome Content */}
+          <div className="space-y-6 mb-6">
+            <h1 className="text-4xl lg:text-[40px] xl:text-[40px] font-bold text-gray-900 leading-tight">
+              Welcome to HR Connect
+              {/* Enhanced Decorative Underline */}
+              <div className="flex justify-center">
+                   <img src={Vector} alt="Vector"></img>
+              </div>
+            </h1>
+            <p className="text-xl lg:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed font-[400]">
+              Your personal HR assistant for leave requests, payslips, and more.
+            </p>
+          </div>
         </div>
-        
-        {/* Chat Interface positioned outside content div */}
-        
-      </div>
+      )}
       <div className={`${isExpanded ? 'mt-20' : ''}`}>
           <ChatInterface isExpanded={isExpanded} setIsExpanded={setIsExpanded} />
         </div>
