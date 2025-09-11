@@ -2,7 +2,6 @@ import { useState } from "react";
 import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
-import ChatInterface from "./ChatInterface";
 
 const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
@@ -22,7 +21,6 @@ const HRBotLayout = () => {
         
         <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
           <WelcomeScreen />
-          <ChatInterface />
         </main>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import CentralImg from "@/assets/Onboarding-bro 1.svg";
 import Vector from "@/assets/Vector 1.svg";
 import Background from "@/assets/Background.svg";
+import ChatInterface from "./ChatInterface";
 
 const WelcomeScreen = () => {
   return (
@@ -33,18 +34,24 @@ const WelcomeScreen = () => {
 
         {/* Welcome Content */}
         <div className="space-y-6 mb-6">
-          <h1 className="text-4xl lg:text-4xl xl:text-4xl font-bold text-gray-900 leading-tight">
+          <h1 className="text-4xl lg:text-[40px] xl:text-[40px] font-bold text-gray-900 leading-tight">
             Welcome to HR Connect
             {/* Enhanced Decorative Underline */}
-            <div className="flex justify-center mt-4">
+            <div className="flex justify-center">
                  <img src={Vector} alt="Vector"></img>
             </div>
           </h1>
-          <p className="text-xl lg:text-2xl text-gray-600 max-w-2xl mx-auto leading-relaxed font-light">
+          <p className="text-xl lg:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed font-[400]">
             Your personal HR assistant for leave requests, payslips, and more.
           </p>
         </div>
+        
+        {/* Chat Interface positioned outside content div */}
+        
       </div>
+      <div className="mt-20">
+          <ChatInterface />
+        </div>
     </div>
   );
 };
