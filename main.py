@@ -1,0 +1,134 @@
+import os
+from typing import Optional, Literal
+from fastapi import FastAPI, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from dotenv import load_dotenv
+from pathlib import Path
+
+from azure_qna import query_kb, QnAError
+from suggest import index
+
+# --- load .env relative to THIS file (safer) ---
+ENV_PATH = Path(__file__).resolve().parent / ".env"
+load_dotenv(ENV_PATH)  # <- no need to cd into the folder anymore
+
+# === Env: EXACTLY as in your working setup ===
+DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
+
+AZURE_QNA_ENDPOINT   = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
+AZURE_QNA_KEY        = os.getenv("AZURE_QNA_KEY", "")
+AZURE_QNA_PROJECT_EN = os.getenv("AZURE_QNA_PROJECT_EN", "")
+AZURE_QNA_PROJECT_JP = os.getenv("AZURE_QNA_PROJECT_JP", "")
+AZURE_QNA_DEPLOYMENT = os.getenv("AZURE_QNA_DEPLOYMENT", "production")
+
+CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.60"))
+TOP_K                = int(os.getenv("TOP_K", "3"))
+ALLOWED_ORIGINS      = os.getenv("ALLOWED_ORIGINS", "*")
+
+SUGGEST_TSV_EN = os.getenv("SUGGEST_TSV_EN", "")
+SUGGEST_TSV_JP = os.getenv("SUGGEST_TSV_JP", "")
+
+# === App ===
+app = FastAPI(title="Azure KB Backend (minimal)", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"] if ALLOWED_ORIGINS == "*" else [o.strip() for o in ALLOWED_ORIGINS.split(",")],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# === Suggest index boot ===
+index.load_tsv(SUGGEST_TSV_EN, "en")
+index.load_tsv(SUGGEST_TSV_JP, "ja")
+
+# === Models ===
+class AskRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+    lang: Optional[Literal["en", "ja"]] = None
+    top: int = TOP_K
+
+class AskResponse(BaseModel):
+    mode: Literal["answer", "fallback"]
+    answer: Optional[str] = None         # markdown preserved
+    confidence: Optional[float] = None
+    source: Optional[str] = None
+
+# === Helpers ===
+def pick_project(lang: Optional[str]) -> str:
+    l = (lang or DEFAULT_LANG).lower()
+    if l == "ja" and AZURE_QNA_PROJECT_JP:
+        return AZURE_QNA_PROJECT_JP
+    return AZURE_QNA_PROJECT_EN
+
+def _mask(s: str, keep: int = 4) -> str:
+    if not s: return ""
+    return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
+
+# === Endpoints ===
+@app.get("/health")
+def health():
+    return {"ok": True, "version": "1.0.0"}
+
+@app.get("/config")
+def show_config():
+    # Verify the app sees the same values as your test script
+    return {
+        "DEFAULT_LANG": DEFAULT_LANG,
+        "PROJECT_EN": AZURE_QNA_PROJECT_EN,
+        "PROJECT_JP": AZURE_QNA_PROJECT_JP,
+        "DEPLOYMENT": AZURE_QNA_DEPLOYMENT,
+        "ENDPOINT": AZURE_QNA_ENDPOINT,
+        "KEY(masked)": _mask(AZURE_QNA_KEY),
+        "TOP_K": TOP_K,
+        "CONFIDENCE_THRESHOLD": CONFIDENCE_THRESHOLD,
+        "SUGGEST_TSV_EN": SUGGEST_TSV_EN,
+        "SUGGEST_TSV_JP": SUGGEST_TSV_JP,
+    }
+
+@app.post("/ask", response_model=AskResponse)
+def ask(req: AskRequest):
+    proj = pick_project(req.lang)
+    try:
+        raw = query_kb(
+            question=req.question,
+            project_name=proj,
+            top=max(req.top, TOP_K)
+        )
+    except QnAError as e:
+        print("AZURE_QNA_ERROR:", e)  # show upstream status/body in console
+        return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
+
+    answers = raw.get("answers") or []
+    if not answers:
+        return AskResponse(mode="fallback", answer="No answer found. Please rephrase.")
+
+    best = answers[0]
+    ans = (best.get("answer") or "").strip()
+    conf = float(best.get("confidenceScore") or 0.0)
+    src = best.get("source")
+
+    if conf < CONFIDENCE_THRESHOLD:
+        return AskResponse(mode="fallback", answer="No confident answer found. Try refining your question.")
+
+    return AskResponse(mode="answer", answer=ans, confidence=conf, source=src)
+
+@app.get("/suggest")
+def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
+    return {"items": index.suggest(q, lang, k)}
+
+@app.post("/suggest/reload")
+def suggest_reload():
+    index.load_tsv(SUGGEST_TSV_EN, "en")
+    index.load_tsv(SUGGEST_TSV_JP, "ja")
+    return {"ok": True, "en_count": len(index.q_by_lang.get("en", [])), "jp_count": len(index.q_by_lang.get("ja", []))}
+
+@app.get("/diag/ping")
+def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
+    proj = pick_project(lang)
+    try:
+        raw = query_kb(question=q, project_name=proj, top=top)
+        return {"ok": True, "project_used": proj, "upstream": raw}
+    except QnAError as e:
+        return {"ok": False, "project_used": proj, "error": str(e)}
