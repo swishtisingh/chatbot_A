@@ -1,5 +1,15 @@
 const API_BASE_URL = 'http://localhost:8000';
 
+// Type definition for better TypeScript support (optional)
+interface ApiResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    global_description: string;
+    categories: string[];
+  } | null;
+}
+
 export const apiService = {
   async getCategories(): Promise<ApiResponse> {
     try {
@@ -16,11 +26,24 @@ export const apiService = {
 
       const data = await response.json();
       
-      return {
-        success: true,
-        message: `I found ${data.length || 0} categories available. Here are the available categories: ${Array.isArray(data) ? data.map(cat => cat.name || cat.title || cat).join(', ') : 'Loading categories...'}`,
-        data: data
-      };
+      // Handle the API response structure
+      if (data && data.global_description && Array.isArray(data.categories)) {
+        return {
+          success: true,
+          message: `Successfully loaded ${data.categories.length} categories`,
+          data: {
+            global_description: data.global_description,
+            categories: data.categories
+          }
+        };
+      } else {
+        // Handle unexpected response structure
+        return {
+          success: false,
+          message: 'Invalid response structure from API',
+          data: null
+        };
+      }
     } catch (error) {
       console.error('Error fetching categories:', error);
       return {

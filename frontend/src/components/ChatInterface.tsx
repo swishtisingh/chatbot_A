@@ -25,6 +25,8 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [message, setMessage] = useState("");
   const [chatMessages, setChatMessages] = useState([]);
   const [selectedButton, setSelectedButton] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [welcomeMessage, setWelcomeMessage] = useState("");
   const chatContainerRef = useRef(null);
 
   // Auto-scroll to bottom when new messages are added
@@ -41,7 +43,8 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       setChatMessages([]);
       setMessage("");
       setSelectedButton(null);
-      setSecondaryButtons([]);
+      setCategories([]);
+      setWelcomeMessage("");
     },
   }));
 
@@ -85,6 +88,27 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     setTimeout(() => {
       let assistantResponse = "";
       switch (buttonText) {
+        case "Time/Absence":
+          assistantResponse =
+            "I can help you with time and absence requests including vacation days, sick leave, personal time off, and attendance tracking. What specific information do you need?";
+          break;
+        case "Personal Data Management":
+          assistantResponse =
+            "I can assist you with personal data management including updating your contact information, emergency contacts, banking details, and other personal records. How can I help?";
+          break;
+        case "Compensations/ Benefits":
+          assistantResponse =
+            "I can provide information about your compensation and benefits including salary details, health insurance, retirement plans, wellness programs, and other employee benefits. Which aspect would you like to know more about?";
+          break;
+        case "Evaluation/ Development":
+          assistantResponse =
+            "I can help you with performance evaluations, career development opportunities, training programs, and professional growth planning. What would you like to explore?";
+          break;
+        case "Business Trip":
+          assistantResponse =
+            "I can assist you with business trip planning, travel policies, expense reporting, and travel arrangements. What do you need help with regarding business travel?";
+          break;
+        // Legacy support for old buttons (in case they're still used somewhere)
         case "Leave Request":
           assistantResponse =
             "I can help you with leave requests. You can apply for different types of leave including annual leave, sick leave, and personal leave. Would you like me to guide you through the application process?";
@@ -128,11 +152,19 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     try {
       const apiResponse = await apiService.getCategories();
       
-      if (apiResponse.success) {
-        // Add API message to chat
+      if (apiResponse.success && apiResponse.data) {
+        const { global_description, categories: apiCategories } = apiResponse.data;
+        
+        // Set the welcome message from API
+        setWelcomeMessage(global_description);
+        
+        // Set categories from API
+        setCategories(apiCategories || []);
+        
+        // Add API message to chat using global_description
         const apiMessage = {
           type: "assistant",
-          content: apiResponse.message,
+          content: global_description,
           timestamp: Date.now(),
         };
         setChatMessages((prev) => [...prev, apiMessage]);
@@ -140,10 +172,14 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
         // Show fallback message if API fails
         const fallbackMessage = {
           type: "assistant",
-          content: "API connection established! Welcome to HR ChatBot.",
+          content: "Welcome! I'm ready to help with your HR queries.",
           timestamp: Date.now(),
         };
         setChatMessages((prev) => [...prev, fallbackMessage]);
+        
+        // Set fallback categories
+        setCategories(["Leave Request", "Payslip", "Benefits", "Policies"]);
+        setWelcomeMessage("Hi User! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.");
       }
     } catch (error) {
       console.error('API call failed:', error);
@@ -154,6 +190,10 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
         timestamp: Date.now(),
       };
       setChatMessages((prev) => [...prev, fallbackMessage]);
+      
+      // Set fallback categories
+      setCategories(["Leave Request", "Payslip", "Benefits", "Policies"]);
+      setWelcomeMessage("Hi User! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.");
     }
   };
 
@@ -213,9 +253,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                   </div>
                   <div className="flex-1">
                     <p className="text-gray-800 text-sm leading-relaxed">
-                      Hi User! How may I help you? To start the search about HR
-                      queries, please type the short sentence in the search box
-                      or click on a related topic from the buttons below.
+                      {welcomeMessage || "Hi User! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below."}
                     </p>
                   </div>
                 </div>
@@ -231,49 +269,24 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
               </div>
             </div>
 
-            {/* Quick Action Buttons - Always show when expanded */}
-            <div className="flex flex-wrap gap-2 mb-4">
-              <button
-                onClick={() => handleButtonClick("Leave Request")}
-                className={`px-3 py-2 rounded-lg text-sm transition-colors ${
-                  selectedButton === "Leave Request"
-                    ? "bg-blue-500 text-white"
-                    : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                }`}
-              >
-                Leave Request
-              </button>
-              <button
-                onClick={() => handleButtonClick("Payslip")}
-                className={`px-3 py-2 rounded-lg text-sm transition-colors ${
-                  selectedButton === "Payslip"
-                    ? "bg-blue-500 text-white"
-                    : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                }`}
-              >
-                Payslip
-              </button>
-              <button
-                onClick={() => handleButtonClick("Benefits")}
-                className={`px-3 py-2 rounded-lg text-sm transition-colors ${
-                  selectedButton === "Benefits"
-                    ? "bg-blue-500 text-white"
-                    : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                }`}
-              >
-                Benefits
-              </button>
-              <button
-                onClick={() => handleButtonClick("Policies")}
-                className={`px-3 py-2 rounded-lg text-sm transition-colors ${
-                  selectedButton === "Policies"
-                    ? "bg-blue-500 text-white"
-                    : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                }`}
-              >
-                Policies
-              </button>
-            </div>
+            {/* Quick Action Buttons - Show categories from API */}
+            {categories.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-4">
+                {categories.map((category, index) => (
+                  <button
+                    key={index}
+                    onClick={() => handleButtonClick(category)}
+                    className={`px-3 py-2 rounded-lg text-sm transition-colors ${
+                      selectedButton === category
+                        ? "bg-blue-500 text-white"
+                        : "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Chat Messages */}
             {chatMessages.map((msg, index) => (
