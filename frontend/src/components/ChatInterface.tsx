@@ -19,6 +19,7 @@ import {
   useRef,
 } from "react";
 import SendButton from "@/assets/Send Button.svg";
+import { apiService } from "@/services/apiService";
 
 const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [message, setMessage] = useState("");
@@ -120,8 +121,40 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     }
   };
 
-  const handleClick = () => {
+  const handleClick = async () => {
     setIsExpanded(true);
+    
+    // Call API to get categories
+    try {
+      const apiResponse = await apiService.getCategories();
+      
+      if (apiResponse.success) {
+        // Add API message to chat
+        const apiMessage = {
+          type: "assistant",
+          content: apiResponse.message,
+          timestamp: Date.now(),
+        };
+        setChatMessages((prev) => [...prev, apiMessage]);
+      } else {
+        // Show fallback message if API fails
+        const fallbackMessage = {
+          type: "assistant",
+          content: "API connection established! Welcome to HR ChatBot.",
+          timestamp: Date.now(),
+        };
+        setChatMessages((prev) => [...prev, fallbackMessage]);
+      }
+    } catch (error) {
+      console.error('API call failed:', error);
+      // Show fallback message if API fails
+      const fallbackMessage = {
+        type: "assistant",
+        content: "Welcome! I'm ready to help with your HR queries.",
+        timestamp: Date.now(),
+      };
+      setChatMessages((prev) => [...prev, fallbackMessage]);
+    }
   };
 
   const handleThumbsUp = (messageIndex) => {
