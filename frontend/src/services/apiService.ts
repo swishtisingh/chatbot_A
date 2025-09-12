@@ -10,6 +10,15 @@ interface ApiResponse {
   } | null;
 }
 
+interface SubcategoriesResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    subcategories: string[];
+    description?: string;
+  } | null;
+}
+
 export const apiService = {
   async getCategories(): Promise<ApiResponse> {
     try {
@@ -49,6 +58,60 @@ export const apiService = {
       return {
         success: false,
         message: 'Failed to fetch categories from API. Please try again.',
+        data: null
+      };
+    }
+  },
+
+  async getSubcategories(category: string): Promise<SubcategoriesResponse> {
+    try {
+      // URL encode the category parameter
+      const encodedCategory = encodeURIComponent(category);
+      
+      const response = await fetch(`${API_BASE_URL}/subcategories?category=${encodedCategory}`, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json, text/plain, */*',
+          'Accept-Language': 'en-US,en;q=0.9',
+          'Connection': 'keep-alive',
+          'Origin': 'http://localhost:3001',
+          'Referer': 'http://localhost:3001/',
+          'Sec-Fetch-Dest': 'empty',
+          'Sec-Fetch-Mode': 'cors',
+          'Sec-Fetch-Site': 'same-site',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Handle the API response structure
+      // Adjust this based on your actual API response structure
+      if (data) {
+        return {
+          success: true,
+          message: `Successfully loaded subcategories for ${category}`,
+          data: {
+            subcategories: data.subcategories || data.items || data.data || [],
+            description: data.description || data.message || ''
+          }
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Invalid response structure from subcategories API',
+          data: null
+        };
+      }
+    } catch (error) {
+      console.error('Error fetching subcategories:', error);
+      return {
+        success: false,
+        message: `Failed to fetch subcategories for ${category}. Please try again.`,
         data: null
       };
     }

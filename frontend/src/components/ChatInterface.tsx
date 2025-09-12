@@ -8,6 +8,7 @@ import {
   User,
   ThumbsUp,
   ThumbsDown,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,10 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [chatMessages, setChatMessages] = useState([]);
   const [selectedButton, setSelectedButton] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [subcategories, setSubcategories] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState(null);
   const [welcomeMessage, setWelcomeMessage] = useState("");
+  const [isLoadingSubcategories, setIsLoadingSubcategories] = useState(false);
   const chatContainerRef = useRef(null);
 
   // Auto-scroll to bottom when new messages are added
@@ -44,7 +48,10 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       setMessage("");
       setSelectedButton(null);
       setCategories([]);
+      setSubcategories([]);
+      setSelectedCategory(null);
       setWelcomeMessage("");
+      setIsLoadingSubcategories(false);
     },
   }));
 
@@ -72,7 +79,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     }
   };
 
-  const handleButtonClick = (buttonText) => {
+  const handleButtonClick = async (buttonText, isSubcategory = false) => {
     // Set selected button for highlighting
     setSelectedButton(buttonText);
 
@@ -84,58 +91,101 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     };
     setChatMessages((prev) => [...prev, userMessage]);
 
-    // Generate appropriate assistant response based on button
-    setTimeout(() => {
-      let assistantResponse = "";
-      switch (buttonText) {
-        case "Time/Absence":
-          assistantResponse =
-            "I can help you with time and absence requests including vacation days, sick leave, personal time off, and attendance tracking. What specific information do you need?";
-          break;
-        case "Personal Data Management":
-          assistantResponse =
-            "I can assist you with personal data management including updating your contact information, emergency contacts, banking details, and other personal records. How can I help?";
-          break;
-        case "Compensations/ Benefits":
-          assistantResponse =
-            "I can provide information about your compensation and benefits including salary details, health insurance, retirement plans, wellness programs, and other employee benefits. Which aspect would you like to know more about?";
-          break;
-        case "Evaluation/ Development":
-          assistantResponse =
-            "I can help you with performance evaluations, career development opportunities, training programs, and professional growth planning. What would you like to explore?";
-          break;
-        case "Business Trip":
-          assistantResponse =
-            "I can assist you with business trip planning, travel policies, expense reporting, and travel arrangements. What do you need help with regarding business travel?";
-          break;
-        // Legacy support for old buttons (in case they're still used somewhere)
-        case "Leave Request":
-          assistantResponse =
-            "I can help you with leave requests. You can apply for different types of leave including annual leave, sick leave, and personal leave. Would you like me to guide you through the application process?";
-          break;
-        case "Payslip":
-          assistantResponse =
-            "For payslip inquiries, I can help you access your current and previous payslips, understand deductions, and explain your salary components. What specific information do you need?";
-          break;
-        case "Benefits":
-          assistantResponse =
-            "I can provide information about your employee benefits including health insurance, retirement plans, wellness programs, and other perks. Which benefit would you like to know more about?";
-          break;
-        case "Policies":
-          assistantResponse =
-            "I can help you find and understand company policies including HR policies, code of conduct, remote work guidelines, and more. What policy information are you looking for?";
-          break;
-        default:
-          assistantResponse = `I'm here to help you with "${buttonText}". Please let me know what specific information you need.`;
-      }
+    if (!isSubcategory) {
+      // This is a main category click - fetch subcategories
+      setIsLoadingSubcategories(true);
+      setSelectedCategory(buttonText);
+      
+      try {
+        const subcategoriesResponse = await apiService.getSubcategories(buttonText);
+        
+        if (subcategoriesResponse.success && subcategoriesResponse.data) {
+          const { subcategories: apiSubcategories, description } = subcategoriesResponse.data;
+          
+          // Set subcategories from API
+          setSubcategories(apiSubcategories || []);
+          
+          // Create assistant response with subcategories
+          let assistantResponse = "";
+          if (description) {
+            assistantResponse = description;
+          } else {
+            // Fallback response based on category
+            assistantResponse = getDefaultCategoryResponse(buttonText);
+          }
+          
+          // Add subcategories info if available
+          if (apiSubcategories && apiSubcategories.length > 0) {
+            assistantResponse += ` Here are the available options you can choose from below.`;
+          }
 
-      const response = {
-        type: "assistant",
-        content: assistantResponse,
-        timestamp: Date.now(),
-      };
-      setChatMessages((prev) => [...prev, response]);
-    }, 1000);
+          const response = {
+            type: "assistant",
+            content: assistantResponse,
+            timestamp: Date.now(),
+          };
+          setChatMessages((prev) => [...prev, response]);
+          
+        } else {
+          // Handle API failure - show fallback response and no subcategories
+          const fallbackResponse = {
+            type: "assistant",
+            content: getDefaultCategoryResponse(buttonText),
+            timestamp: Date.now(),
+          };
+          setChatMessages((prev) => [...prev, fallbackResponse]);
+          setSubcategories([]);
+        }
+      } catch (error) {
+        console.error('Error fetching subcategories:', error);
+        // Handle error - show fallback response
+        const errorResponse = {
+          type: "assistant",
+          content: getDefaultCategoryResponse(buttonText),
+          timestamp: Date.now(),
+        };
+        setChatMessages((prev) => [...prev, errorResponse]);
+        setSubcategories([]);
+      } finally {
+        setIsLoadingSubcategories(false);
+      }
+    } else {
+      // This is a subcategory click - handle accordingly
+      setTimeout(() => {
+        const assistantResponse = {
+          type: "assistant",
+          content: `You've selected "${buttonText}" under ${selectedCategory}. How can I assist you with this specific topic?`,
+          timestamp: Date.now(),
+        };
+        setChatMessages((prev) => [...prev, assistantResponse]);
+      }, 1000);
+    }
+  };
+
+  const getDefaultCategoryResponse = (buttonText) => {
+    switch (buttonText) {
+      case "Time/Absence":
+        return "I can help you with time and absence requests including vacation days, sick leave, personal time off, and attendance tracking. What specific information do you need?";
+      case "Personal Data Management":
+        return "I can assist you with personal data management including updating your contact information, emergency contacts, banking details, and other personal records. How can I help?";
+      case "Compensations/ Benefits":
+        return "I can provide information about your compensation and benefits including salary details, health insurance, retirement plans, wellness programs, and other employee benefits. Which aspect would you like to know more about?";
+      case "Evaluation/ Development":
+        return "I can help you with performance evaluations, career development opportunities, training programs, and professional growth planning. What would you like to explore?";
+      case "Business Trip":
+        return "I can assist you with business trip planning, travel policies, expense reporting, and travel arrangements. What do you need help with regarding business travel?";
+      // Legacy support for old buttons
+      case "Leave Request":
+        return "I can help you with leave requests. You can apply for different types of leave including annual leave, sick leave, and personal leave. Would you like me to guide you through the application process?";
+      case "Payslip":
+        return "For payslip inquiries, I can help you access your current and previous payslips, understand deductions, and explain your salary components. What specific information do you need?";
+      case "Benefits":
+        return "I can provide information about your employee benefits including health insurance, retirement plans, wellness programs, and other perks. Which benefit would you like to know more about?";
+      case "Policies":
+        return "I can help you find and understand company policies including HR policies, code of conduct, remote work guidelines, and more. What policy information are you looking for?";
+      default:
+        return `I'm here to help you with "${buttonText}". Please let me know what specific information you need.`;
+    }
   };
 
   const handleKeyPress = (e) => {
@@ -275,14 +325,38 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                 {categories.map((category, index) => (
                   <button
                     key={index}
-                    onClick={() => handleButtonClick(category)}
-                    className={`px-3 py-2 rounded-lg text-sm transition-colors ${
+                    onClick={() => handleButtonClick(category, false)}
+                    disabled={isLoadingSubcategories}
+                    className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
                       selectedButton === category
                         ? "bg-blue-500 text-white"
                         : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                    }`}
+                    } ${isLoadingSubcategories ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
+                    {isLoadingSubcategories && selectedButton === category && (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    )}
                     {category}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Subcategory Buttons - Show when available */}
+            {subcategories.length > 0 && selectedCategory && (
+              <div className="flex flex-wrap gap-2 mb-4 pl-4">
+                <div className="w-full mb-2">
+                  <p className="text-xs text-gray-500 font-medium">
+                    {selectedCategory} options:
+                  </p>
+                </div>
+                {subcategories.map((subcategory, index) => (
+                  <button
+                    key={index}
+                    onClick={() => handleButtonClick(subcategory, true)}
+                    className="px-3 py-2 rounded-lg text-sm transition-colors bg-green-50 text-green-700 hover:bg-green-100 border border-green-200"
+                  >
+                    {subcategory}
                   </button>
                 ))}
               </div>
@@ -293,35 +367,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
               <div key={index} className="mb-4 w-full">
                 {msg.type === "assistant" ? (
                   <div className="flex justify-start w-full">
-                    <div className="bg-white rounded-xl shadow-lg p-4 max-w-xs lg:max-w-md">
-                      <div className="flex items-start space-x-3">
-                        <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
-                          <span className="text-white text-sm font-semibold">
-                            HR
-                          </span>
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-gray-800 text-sm leading-relaxed">
-                            {msg.content}
-                          </p>
-                        </div>
-                      </div>
-                      {/* Thumbs buttons positioned at the bottom right of the message */}
-                    </div>
-                    <div className="flex justify-end space-x-1 mt-2">
-                      <button
-                        onClick={() => handleThumbsUp(index)}
-                        className="p-1 rounded transition-colors"
-                      >
-                        <ThumbsUp className="w-4 h-4 text-gray-400 hover:text-green-500" />
-                      </button>
-                      <button
-                        onClick={() => handleThumbsDown(index)}
-                        className="p-1 rounded transition-colors"
-                      >
-                        <ThumbsDown className="w-4 h-4 text-gray-400 hover:text-red-500" />
-                      </button>
-                    </div>
+                    
                   </div>
                 ) : (
                   <div className="w-full flex justify-end">
