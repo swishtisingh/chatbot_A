@@ -3,12 +3,23 @@
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from typing import List, Optional
-from app.flow_handler import ChatFlowHandler
-
+from app.flow_handler_en import ChatFlowHandler
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="Jinji-san Flow API")
 handler = ChatFlowHandler()
 
+
+# --- Add CORS ---
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  
+    allow_credentials=True,
+    allow_methods=["*"],   
+    allow_headers=["*"],  
+)
+
+handler = ChatFlowHandler()
 
 # --- Response models ---
 

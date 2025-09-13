@@ -6,9 +6,22 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import difflib
 
+from pathlib import Path
 
-FLOW_PATH = Path(r"C:\Users\Srishti\OneDrive - Cubastion Consulting Pvt Ltd\Desktop\VS_Code\Jinji-san\backend\data\flow.json")
-FAQ_MD_PATH = Path(r"C:\Users\Srishti\OneDrive - Cubastion Consulting Pvt Ltd\Desktop\VS_Code\Jinji-san\backend\data\HR_FAQ_en.md")
+# backend/app/flow_handler_en.py → go up to backend/, then into data/
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data"
+
+FLOW_PATH = DATA_DIR / "flow_jp.json"
+FAQ_MD_PATH = DATA_DIR / "HR_FAQ_jp.md"
+
+if not FLOW_PATH.exists():
+    raise FileNotFoundError(f"flow.json not found at {FLOW_PATH}")
+if not FAQ_MD_PATH.exists():
+    raise FileNotFoundError(f"FAQ file not found at {FAQ_MD_PATH}")
+
+#FLOW_PATH = Path(r"..\data\flow_jp.json")
+#FAQ_MD_PATH = Path(r"..\data\HR_FAQ_jp.md")
 
 print("Checking paths:")
 print(" FLOW_PATH ->", FLOW_PATH)
@@ -31,32 +44,34 @@ with open(FLOW_PATH, "r", encoding="utf-8") as f:
 def parse_md_faq(md_path: Path) -> Dict[str, str]:
     """
     Parse a markdown file where each QA block looks like:
-    ## <ID>
-    **Q:** question text
-    **A:** answer html (may contain newlines / links / html)
+    **Q:** question (one or more Q lines)
+    **A:** answer (may contain newlines / links / html)
     ---
-    Returns dict mapping question_text -> answer_html (raw)
+    Returns dict mapping question_text -> answer_html (raw).
     """
     text = md_path.read_text(encoding="utf-8")
     # Split entries by the standard separator line '---' used in your file
     blocks = re.split(r"\n-{3,}\s*\n", text)
 
     qa_map: Dict[str, str] = {}
-    q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)\s*(?:\n|$)", re.DOTALL)
-    a_pattern = re.compile(r"\*\*A:\*\*\s*(.+)", re.DOTALL)
+
+    # Find each Q: up to the next Q: or A: or end-of-block
+    q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)(?=\n\*\*Q:|\n\*\*A:|$)", re.DOTALL)
+    # Capture A: content up to the next block separator or end-of-block
+    a_pattern = re.compile(r"\*\*A:\*\*\s*(.+?)(?=\n-{3,}\s*\n|$)", re.DOTALL)
 
     for blk in blocks:
-        # try to find Q and A inside each block
-        q_match = q_pattern.search(blk)
+        q_matches = q_pattern.findall(blk)   # <-- ensures q_matches is defined (list, maybe empty)
         a_match = a_pattern.search(blk)
-        if q_match and a_match:
-            q_text = q_match.group(1).strip()
-            a_text = a_match.group(1).strip()
-            # Strip trailing separators if present
-            a_text = a_text.rstrip("\n")
-            # Normalize question whitespace to create a cleaner key
+        if not q_matches or not a_match:
+            # skip blocks that don't have both Q and A
+            continue
+
+        a_text = a_match.group(1).strip().rstrip("\n")
+        for q in q_matches:
+            q_text = q.strip()
+            # store both normalized and original forms so lookups work either way
             qa_map[normalize_text(q_text)] = a_text
-            # Also keep the original question as key for exact lookup
             qa_map[q_text] = a_text
 
     return qa_map

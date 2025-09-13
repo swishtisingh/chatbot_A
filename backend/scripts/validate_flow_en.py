@@ -1,10 +1,10 @@
 
 # validate_flow.py
 """
-Validation script that directly loads backend/app/flow_handler.py by file path
+Validation script that directly loads backend/app/flow_handler_en.py by file path
 (avoids package import issues caused by folder names like 'Jinji-san').
 Run from repo root like:
-    python backend/scripts/validate_flow.py
+    python backend/scripts/validate_flow_en.py
 """
 
 from pathlib import Path
@@ -13,11 +13,11 @@ import sys
 
 # 1) Determine paths relative to this script
 HERE = Path(__file__).resolve().parent                 # .../backend/scripts
-FLOW_HANDLER_PATH = HERE.parent / "app" / "flow_handler.py"  # .../backend/app/flow_handler.py
+FLOW_HANDLER_PATH = HERE.parent / "app" / "flow_handler_en.py"  # .../backend/app/flow_handler_en.py
 
-print("[validate_flow] expect flow_handler at:", FLOW_HANDLER_PATH)
+print("[validate_flow] expect flow_handler_en at:", FLOW_HANDLER_PATH)
 if not FLOW_HANDLER_PATH.exists():
-    raise FileNotFoundError(f"Could not find flow_handler.py at: {FLOW_HANDLER_PATH}")
+    raise FileNotFoundError(f"Could not find flow_handler_en.py at: {FLOW_HANDLER_PATH}")
 
 # 2) Dynamically load the flow_handler module from file (no package import)
 spec = importlib.util.spec_from_file_location("flow_handler_mod", str(FLOW_HANDLER_PATH))
@@ -28,7 +28,7 @@ spec.loader.exec_module(flow_mod)
 try:
     ChatFlowHandler = getattr(flow_mod, "ChatFlowHandler")
 except AttributeError:
-    raise AttributeError("flow_handler.py does not define ChatFlowHandler. Check the file.")
+    raise AttributeError("flow_handler_en.py does not define ChatFlowHandler. Check the file.")
 
 def main():
     handler = ChatFlowHandler()

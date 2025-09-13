@@ -1,12 +1,12 @@
-# parse PDF → flow.json
+# parse PDF → flow_en.json
 
 import json
 from PyPDF2 import PdfReader
 from pathlib import Path
 import re
 
-PDF_FILE = Path("../data/Flow_Jinji-san-en.pdf")   
-OUTPUT_JSON = Path("../data/flow.json")
+PDF_FILE = Path(r"..\data\Flow_Jinji-san-en.pdf")   
+OUTPUT_JSON = Path(r"..\data\flow_en.json")
 
 # Fixed descriptions
 GLOBAL_DESCRIPTION = (

@@ -5,8 +5,8 @@ from PyPDF2 import PdfReader
 from pathlib import Path
 import re
 
-PDF_FILE = Path("../data/Flow_Jinji-san-jp.pdf")   
-OUTPUT_JSON = Path("../data/flow_jp.json")
+PDF_FILE = Path(r"../data/Flow_Jinji-san-jp.pdf")   
+OUTPUT_JSON = Path(r"../data/flow_jp.json")
 
 # Fixed descriptions
 GLOBAL_DESCRIPTION = (
