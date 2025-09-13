@@ -25,23 +25,67 @@ import { apiService } from "@/services/apiService";
 const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [message, setMessage] = useState("");
   const [chatMessages, setChatMessages] = useState([]);
-  const [selectedButton, setSelectedButton] = useState(null);
+  
+  // Selection state
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedSubcategory, setSelectedSubcategory] = useState(null);
+  const [selectedQuestion, setSelectedQuestion] = useState(null);
+  
+  // Data state
   const [categories, setCategories] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
   const [questions, setQuestions] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [selectedSubcategory, setSelectedSubcategory] = useState(null);
   const [welcomeMessage, setWelcomeMessage] = useState("");
+  
+  // Loading state
   const [isLoadingSubcategories, setIsLoadingSubcategories] = useState(false);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [isLoadingAnswer, setIsLoadingAnswer] = useState(false);
+  
+  // Button disable state
+  const [isCategoryDisabled, setIsCategoryDisabled] = useState(false);
+  const [isSubcategoryDisabled, setIsSubcategoryDisabled] = useState(false);
+  const [clickedQuestions, setClickedQuestions] = useState([]);
+  
   const chatContainerRef = useRef(null);
 
-  // Auto-scroll to bottom when new messages are added
-  useEffect(() => {
+  // Smooth scroll function
+  const smoothScrollToBottom = () => {
     if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTop =
-        chatContainerRef.current.scrollHeight;
+      const container = chatContainerRef.current;
+      const targetScrollTop = container.scrollHeight - container.clientHeight;
+      const startScrollTop = container.scrollTop;
+      const distance = targetScrollTop - startScrollTop;
+      
+      // Duration for smooth scroll (in milliseconds)
+      const duration = 800; // Adjust this value to make it slower or faster
+      const startTime = performance.now();
+      
+      const animateScroll = (currentTime) => {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        
+        // Easing function for smooth animation (ease-out)
+        const easeOut = 1 - Math.pow(1 - progress, 3);
+        
+        container.scrollTop = startScrollTop + (distance * easeOut);
+        
+        if (progress < 1) {
+          requestAnimationFrame(animateScroll);
+        }
+      };
+      
+      requestAnimationFrame(animateScroll);
+    }
+  };
+
+  // Auto-scroll to bottom when new messages are added with smooth animation
+  useEffect(() => {
+    if (chatMessages.length > 0) {
+      // Small delay to ensure DOM is updated before scrolling
+      setTimeout(() => {
+        smoothScrollToBottom();
+      }, 100);
     }
   }, [chatMessages]);
 
@@ -50,16 +94,19 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     resetChat: () => {
       setChatMessages([]);
       setMessage("");
-      setSelectedButton(null);
+      setSelectedCategory(null);
+      setSelectedSubcategory(null);
+      setSelectedQuestion(null);
       setCategories([]);
       setSubcategories([]);
       setQuestions([]);
-      setSelectedCategory(null);
-      setSelectedSubcategory(null);
       setWelcomeMessage("");
       setIsLoadingSubcategories(false);
       setIsLoadingQuestions(false);
       setIsLoadingAnswer(false);
+      setIsCategoryDisabled(false);
+      setIsSubcategoryDisabled(false);
+      setClickedQuestions([]);
     },
   }));
 
@@ -88,8 +135,25 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   };
 
   const handleButtonClick = async (buttonText, buttonType = "category") => {
-    // Set selected button for highlighting
-    setSelectedButton(buttonText);
+    // Check if button section has already been disabled and return early if so
+    if (buttonType === "category" && isCategoryDisabled) {
+      return;
+    }
+    if (buttonType === "subcategory" && isSubcategoryDisabled) {
+      return;
+    }
+    if (buttonType === "question" && clickedQuestions.includes(buttonText)) {
+      return;
+    }
+
+    // Disable button section based on type
+    if (buttonType === "category") {
+      setIsCategoryDisabled(true);
+    } else if (buttonType === "subcategory") {
+      setIsSubcategoryDisabled(true);
+    } else if (buttonType === "question") {
+      setClickedQuestions(prev => [...prev, buttonText]);
+    }
 
     // Add user message from button click
     const userMessage = {
@@ -103,9 +167,11 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       // This is a main category click - fetch subcategories
       setIsLoadingSubcategories(true);
       setSelectedCategory(buttonText);
+      // Reset subcategory and question selections when selecting new category
+      setSelectedSubcategory(null);
+      setSelectedQuestion(null);
       setSubcategories([]); // Clear previous subcategories
       setQuestions([]); // Clear questions when selecting new category
-      setSelectedSubcategory(null);
       
       try {
         const subcategoriesResponse = await apiService.getSubcategories(buttonText);
@@ -159,6 +225,8 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       // This is a subcategory click - fetch questions
       setIsLoadingQuestions(true);
       setSelectedSubcategory(buttonText);
+      // Reset question selection when selecting new subcategory
+      setSelectedQuestion(null);
       setQuestions([]); // Clear previous questions
       
       try {
@@ -201,12 +269,12 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
         setQuestions([]);
       } finally {
         setIsLoadingQuestions(false);
-        // REMOVED: Clear subcategories after selection - keep them visible
-        // setSubcategories([]);
+        // Keep subcategories visible after selection - no clearing
       }
     } else if (buttonType === "question") {
       // This is a question click - fetch answer from API
       setIsLoadingAnswer(true);
+      setSelectedQuestion(buttonText);
       
       try {
         const answerResponse = await apiService.getAnswer(buttonText);
@@ -251,8 +319,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
         setChatMessages((prev) => [...prev, errorResponse]);
       } finally {
         setIsLoadingAnswer(false);
-        // REMOVED: Clear questions after selection - keep them visible
-        // setQuestions([]);
+        // Keep questions visible after selection - no clearing
       }
     }
   };
@@ -386,14 +453,14 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
           >
             {/* Initial Assistant Welcome Message - Shows API response */}
             <div className="flex items-center mb-4">
-              <div className="bg-white rounded-xl shadow-lg p-6">
+              <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
                 <div className="flex items-start space-x-3">
-                  <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                  {/* <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
                     <span className="text-white text-sm font-semibold">HR</span>
-                  </div>
+                  </div> */}
                   <div className="flex-1">
                     <p className="text-gray-800 text-sm leading-relaxed">
-                      {welcomeMessage || "Loading..."}
+                      {welcomeMessage}
                     </p>
                   </div>
                 </div>
@@ -411,23 +478,42 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
             {/* Quick Action Buttons - Show categories from API below the welcome message */}
             {categories.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-4">
-                {categories.map((category, index) => (
-                  <button
-                    key={index}
-                    onClick={() => handleButtonClick(category, "category")}
-                    disabled={isLoadingSubcategories}
-                    className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
-                      selectedButton === category
-                        ? "bg-blue-500 text-white"
-                        : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                    } ${isLoadingSubcategories ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  >
-                    {isLoadingSubcategories && selectedButton === category && (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    )}
-                    {category}
-                  </button>
-                ))}
+                {categories.map((category, index) => {
+                  const isSelected = selectedCategory === category;
+                  return (
+                    <button
+                      key={index}
+                      onClick={() => handleButtonClick(category, "category")}
+                      disabled={isLoadingSubcategories || isCategoryDisabled}
+                      style={{
+                        backgroundColor: isCategoryDisabled
+                          ? isSelected
+                            ? "#006F88"
+                            : "#e5e7eb"
+                          : isSelected
+                          ? "#006F88"
+                          : "#C7F5FF",
+                        color: isCategoryDisabled
+                          ? isSelected
+                            ? "white"
+                            : "#6b7280"
+                          : isSelected
+                          ? "white"
+                          : "#374151",
+                      }}
+                      className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
+                        isCategoryDisabled
+                          ? "cursor-not-allowed"
+                          : "hover:opacity-90"
+                      } ${isLoadingSubcategories ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    >
+                      {isLoadingSubcategories && selectedCategory === category && (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      )}
+                      {category}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -437,11 +523,11 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                 {msg.type === "assistant" ? (
                   <div>
                     <div className="flex items-center space-x-2">
-                      <div className="bg-white rounded-xl shadow-lg p-6 max-w-[80%]">
+                      <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6 max-w-[80%]">
                         <div className="flex items-start space-x-3">
-                          <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                          {/* <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
                             <span className="text-white text-sm font-semibold">HR</span>
-                          </div>
+                          </div> */}
                           <div className="flex-1">
                             {/* Conditionally render HTML or plain text */}
                             {msg.isHtml ? (
@@ -481,41 +567,58 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                     </div>
                   </div>
                 )}
-                
-                {/* Show subcategory buttons outside the message section */}
+
+                {/* Show subcategory buttons after the message that introduced them */}
                 {msg.type === "assistant" && 
                  msg.showSubcategories && 
                  subcategories.length > 0 && 
                  selectedCategory && 
-                 index === chatMessages.length - 1 && // Only show for the latest message
                  !isLoadingSubcategories && (
                   <div className="flex flex-wrap gap-2 mt-4 mb-4">
-                    {subcategories.map((subcategory, subIndex) => (
-                      <button
-                        key={subIndex}
-                        onClick={() => handleButtonClick(subcategory, "subcategory")}
-                        disabled={isLoadingQuestions}
-                        className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
-                          selectedButton === subcategory
-                            ? "bg-blue-500 text-white"
-                            : "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                        } ${isLoadingQuestions ? 'opacity-50 cursor-not-allowed' : ''}`}
-                      >
-                        {isLoadingQuestions && selectedButton === subcategory && (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        )}
-                        {subcategory}
-                      </button>
-                    ))}
+                    {subcategories.map((subcategory, subIndex) => {
+                      const isSelected = selectedSubcategory === subcategory;
+                      return (
+                        <button
+                          key={subIndex}
+                          onClick={() => handleButtonClick(subcategory, "subcategory")}
+                          disabled={isLoadingQuestions || isSubcategoryDisabled}
+                          style={{
+                            backgroundColor: isSubcategoryDisabled
+                              ? isSelected
+                                ? "#006F88"
+                                : "#e5e7eb"
+                              : isSelected
+                              ? "#006F88"
+                              : "#C7F5FF",
+                            color: isSubcategoryDisabled
+                              ? isSelected
+                                ? "white"
+                                : "#6b7280"
+                              : isSelected
+                              ? "white"
+                              : "#374151",
+                          }}
+                          className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
+                            isSubcategoryDisabled
+                              ? "cursor-not-allowed"
+                              : "hover:opacity-90"
+                          } ${isLoadingQuestions ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                          {isLoadingQuestions && selectedSubcategory === subcategory && (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          )}
+                          {subcategory}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
-                {/* Show question list outside the message section */}
+                {/* Show question list after the message that introduced them */}
                 {msg.type === "assistant" && 
                  msg.showQuestions && 
                  questions.length > 0 && 
                  selectedSubcategory && 
-                 index === chatMessages.length - 1 && // Only show for the latest message
                  !isLoadingQuestions && (
                   <div className="mt-4 mb-4">
                     <div className="bg-gray-50 rounded-lg p-4">
@@ -523,44 +626,58 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                         Please select the question that best answers your concern
                       </h4>
                       <ol className="space-y-2">
-                        {questions.map((question, questionIndex) => (
-                          <li key={questionIndex}>
-                            <button
-                              onClick={() => handleButtonClick(question, "question")}
-                              disabled={isLoadingAnswer}
-                              className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors hover:bg-white hover:shadow-sm flex items-start justify-between group ${
-                                selectedButton === question
-                                  ? "bg-blue-50 text-blue-700"
-                                  : "text-gray-700"
-                              } ${isLoadingAnswer ? 'opacity-50 cursor-not-allowed' : ''}`}
-                            >
-                              <span className="flex items-start">
-                                <span className="text-gray-400 mr-2 flex-shrink-0 mt-0.5">
-                                  {questionIndex + 1}.
+                        {questions.map((question, questionIndex) => {
+                          const isClicked = clickedQuestions.includes(question);
+                          const isSelected = selectedQuestion === question;
+                          return (
+                            <li key={questionIndex}>
+                              <button
+                                onClick={() => handleButtonClick(question, "question")}
+                                disabled={isLoadingAnswer || isClicked}
+                                style={{
+                                  backgroundColor: isClicked
+                                    ? "#e5e7eb"
+                                    : isSelected
+                                    ? "#C7F5FF"
+                                    : "transparent",
+                                  color: isClicked
+                                    ? "#6b7280"
+                                    : "#374151",
+                                }}
+                                className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors flex items-start justify-between group ${
+                                  isClicked
+                                    ? "cursor-not-allowed"
+                                    : "hover:bg-white hover:shadow-sm"
+                                } ${isLoadingAnswer ? 'opacity-50 cursor-not-allowed' : ''}`}
+                              >
+                                <span className="flex items-start">
+                                  <span className="text-gray-400 mr-2 flex-shrink-0 mt-0.5">
+                                    {questionIndex + 1}.
+                                  </span>
+                                  <span className="leading-relaxed">{question}</span>
                                 </span>
-                                <span className="leading-relaxed">{question}</span>
-                              </span>
-                              <div className="flex items-center space-x-1">
-                                {isLoadingAnswer && selectedButton === question && (
-                                  <Loader2 className="w-4 h-4 animate-spin text-gray-400 mr-1" />
-                                )}
-                                <svg 
-                                  className="w-4 h-4 text-gray-400 group-hover:text-gray-600 flex-shrink-0" 
-                                  fill="none" 
-                                  stroke="currentColor" 
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path 
-                                    strokeLinecap="round" 
-                                    strokeLinejoin="round" 
-                                    strokeWidth={2} 
-                                    d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" 
-                                  />
-                                </svg>
-                              </div>
-                            </button>
-                          </li>
-                        ))}
+                                <div className="flex items-center space-x-1">
+                                  {isLoadingAnswer && selectedQuestion === question && (
+                                    <Loader2 className="w-4 h-4 animate-spin text-gray-400 mr-1" />
+                                  )}
+                                  <svg 
+                                    className="w-4 h-4 text-gray-400 group-hover:text-gray-600 flex-shrink-0" 
+                                    fill="none" 
+                                    stroke="currentColor" 
+                                    viewBox="0 0 24 24"
+                                  >
+                                    <path 
+                                      strokeLinecap="round" 
+                                      strokeLinejoin="round" 
+                                      strokeWidth={2} 
+                                      d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" 
+                                    />
+                                  </svg>
+                                </div>
+                              </button>
+                            </li>
+                          );
+                        })}
                       </ol>
                     </div>
                   </div>
