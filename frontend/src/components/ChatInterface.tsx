@@ -41,6 +41,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [isLoadingSubcategories, setIsLoadingSubcategories] = useState(false);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [isLoadingAnswer, setIsLoadingAnswer] = useState(false);
+  const [isLoadingUserQuery, setIsLoadingUserQuery] = useState(false); // New loading state for user queries
   
   // Button disable state
   const [isCategoryDisabled, setIsCategoryDisabled] = useState(false);
@@ -104,13 +105,15 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       setIsLoadingSubcategories(false);
       setIsLoadingQuestions(false);
       setIsLoadingAnswer(false);
+      setIsLoadingUserQuery(false);
       setIsCategoryDisabled(false);
       setIsSubcategoryDisabled(false);
       setClickedQuestions([]);
     },
   }));
 
-  const handleSubmit = () => {
+  // Updated handleSubmit function to use the new /ask API
+  const handleSubmit = async () => {
     if (message.trim()) {
       // Add user message
       const userMessage = {
@@ -120,17 +123,59 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       };
       setChatMessages((prev) => [...prev, userMessage]);
 
-      // Simulate assistant response
-      setTimeout(() => {
-        const assistantResponse = {
+      // Store the current message and clear the input
+      const currentMessage = message.trim();
+      setMessage("");
+      
+      // Set loading state
+      setIsLoadingUserQuery(true);
+
+      try {
+        // Call the new /ask API
+        const askResponse = await apiService.askQuestion(currentMessage);
+        
+        if (askResponse.success && askResponse.data) {
+          const { answer, confidence, source, mode } = askResponse.data;
+          
+          // Clean up the answer (remove quotes if they exist at the beginning and end)
+          let cleanAnswer = answer;
+          if (cleanAnswer.startsWith('"') && cleanAnswer.endsWith('"')) {
+            cleanAnswer = cleanAnswer.slice(1, -1);
+          }
+          
+          // Create assistant response with the API answer
+          const assistantResponse = {
+            type: "assistant",
+            content: cleanAnswer,
+            timestamp: Date.now(),
+            confidence: confidence,
+            source: source,
+            mode: mode,
+            isHtml: true, // Treat the response as HTML since it might contain markdown links
+          };
+          setChatMessages((prev) => [...prev, assistantResponse]);
+          
+        } else {
+          // Handle API failure - show fallback response
+          const fallbackResponse = {
+            type: "assistant",
+            content: `Thank you for your question: "${currentMessage}". I'm here to help you with that. Let me provide you with the relevant information.`,
+            timestamp: Date.now(),
+          };
+          setChatMessages((prev) => [...prev, fallbackResponse]);
+        }
+      } catch (error) {
+        console.error('Error asking question:', error);
+        // Handle error - show error response
+        const errorResponse = {
           type: "assistant",
-          content: `Thank you for your query about "${message.trim()}". I'm here to help you with that. Let me provide you with the relevant information.`,
+          content: `I'm sorry, I encountered an error while processing your question: "${currentMessage}". Please try again.`,
           timestamp: Date.now(),
         };
-        setChatMessages((prev) => [...prev, assistantResponse]);
-      }, 1000);
-
-      setMessage("");
+        setChatMessages((prev) => [...prev, errorResponse]);
+      } finally {
+        setIsLoadingUserQuery(false);
+      }
     }
   };
 
@@ -412,9 +457,14 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
           color: #3b82f6;
           text-decoration: underline;
           transition: color 0.2s;
+          font-weight: 500;
         }
         .message-html-content a:hover {
           color: #1d4ed8;
+          text-decoration: none;
+        }
+        .message-html-content a:visited {
+          color: #7c3aed;
         }
         /* Handle nested paragraphs */
         .message-html-content p p {
@@ -529,16 +579,36 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                             <span className="text-white text-sm font-semibold">HR</span>
                           </div> */}
                           <div className="flex-1">
-                            {/* Conditionally render HTML or plain text */}
+                            {/* Conditionally render HTML, links, or plain text */}
                             {msg.isHtml ? (
                               <div 
                                 className="text-gray-800 text-sm leading-relaxed message-html-content"
                                 dangerouslySetInnerHTML={{ __html: msg.content }}
                               />
+                            ) : msg.hasLinks ? (
+                              <div className="text-gray-800 text-sm leading-relaxed message-html-content">
+                                {renderTextWithLinks(msg.content)}
+                              </div>
                             ) : (
                               <p className="text-gray-800 text-sm leading-relaxed">
                                 {msg.content}
                               </p>
+                            )}
+                            
+                            {/* Show confidence and source if available (for /ask API responses) */}
+                            {msg.confidence !== undefined && (
+                              <div className="mt-3 pt-3 border-t border-gray-200">
+                                <div className="flex flex-col space-y-1">
+                                  <div className="text-xs text-gray-500">
+                                    Confidence: {(msg.confidence * 100).toFixed(1)}%
+                                  </div>
+                                  {msg.source && (
+                                    <div className="text-xs text-gray-500">
+                                      Source: {msg.source}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
                             )}
                           </div>
                         </div>
@@ -684,6 +754,24 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                 )}
               </div>
             ))}
+
+            {/* Loading indicator for user queries */}
+            {isLoadingUserQuery && (
+              <div className="flex items-center mb-4">
+                <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
+                  <div className="flex items-start space-x-3">
+                    <div className="flex-1">
+                      <div className="flex items-center space-x-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                        <p className="text-gray-600 text-sm">
+                          Processing your question...
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -699,6 +787,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
             className={`pr-16 bg-white border-gray-200 shadow-lg rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
               isExpanded ? "h-16 w-full text-lg" : "h-10 w-full"
             }`}
+            disabled={isLoadingUserQuery}
           />
           <Button
             onClick={handleSubmit}
@@ -709,13 +798,17 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
             className={`absolute right-3 text-white rounded-lg transition-all duration-300 ${
               isExpanded ? "top-3 w-10 h-10" : "top-1 w-7 h-7"
             }`}
-            disabled={!message.trim()}
+            disabled={!message.trim() || isLoadingUserQuery}
           >
-            <img
-              src= {SendButton}
-              alt="Send"
-              className={`${isExpanded ? "w-5 h-5" : "w-3 h-3"}`}
-            />
+            {isLoadingUserQuery ? (
+              <Loader2 className={`animate-spin ${isExpanded ? "w-5 h-5" : "w-3 h-3"}`} />
+            ) : (
+              <img
+                src= {SendButton}
+                alt="Send"
+                className={`${isExpanded ? "w-5 h-5" : "w-3 h-3"}`}
+              />
+            )}
           </Button>
         </div>
       </div>

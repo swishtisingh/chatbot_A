@@ -37,6 +37,18 @@ interface AnswerResponse {
   } | null;
 }
 
+// New interface for the /ask endpoint
+interface AskResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    mode: string;
+    answer: string;
+    confidence: number;
+    source: string;
+  } | null;
+}
+
 export const apiService = {
   async getCategories(): Promise<ApiResponse> {
     try {
@@ -245,6 +257,56 @@ export const apiService = {
       return {
         success: false,
         message: `Failed to fetch answer for the question. Please try again.`,
+        data: null
+      };
+    }
+  },
+
+  // New method for the /ask endpoint
+  async askQuestion(question: string, language = 'en', top = 3): Promise<AskResponse> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/ask`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          question: question,
+          lang: language,
+          top: top
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      // Handle the API response structure
+      if (data && data.answer) {
+        return {
+          success: true,
+          message: 'Successfully retrieved answer',
+          data: {
+            mode: data.mode || 'answer',
+            answer: data.answer,
+            confidence: data.confidence || 0,
+            source: data.source || ''
+          }
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Invalid response structure from ask API',
+          data: null
+        };
+      }
+    } catch (error) {
+      console.error('Error asking question:', error);
+      return {
+        success: false,
+        message: `Failed to get answer for the question. Please try again.`,
         data: null
       };
     }
