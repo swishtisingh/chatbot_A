@@ -4,7 +4,7 @@ import Background from "@/assets/Background.svg";
 import ChatInterface from "./ChatInterface";
 import { useState, useRef } from "react";
 
-const WelcomeScreen = () => {
+const WelcomeScreen = ({ selectedLanguage }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const chatInterfaceRef = useRef();
 
@@ -66,10 +66,11 @@ const WelcomeScreen = () => {
   className={`${isExpanded ? 'mt-20' : ''}`} 
   style={{ width: '95%' }}
 >
-  <ChatInterface 
-    ref={chatInterfaceRef} 
-    isExpanded={isExpanded} 
-    setIsExpanded={setIsExpanded} 
+  <ChatInterface
+    ref={chatInterfaceRef}
+    isExpanded={isExpanded}
+    setIsExpanded={setIsExpanded}
+    selectedLanguage={selectedLanguage}
   />
 </div>
     </div>

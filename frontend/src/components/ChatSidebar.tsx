@@ -3,9 +3,7 @@ import { Menu, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewChat from "@/assets/NewChat.svg";
 
-const ChatSidebar = ({ isExpanded, onToggle }) => {
-  const [selectedLanguage, setSelectedLanguage] = useState("English");
-  
+const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange }) => {
   const recentChats = [
     "How to structure an eff...",
     "Best practices for cond...",
@@ -17,10 +15,6 @@ const ChatSidebar = ({ isExpanded, onToggle }) => {
     "Best practices for cond...",
     "Key elements of an em...",
   ];
-
-  const handleLanguageChange = (language) => {
-    setSelectedLanguage(language);
-  };
 
   return (
     <aside
@@ -73,7 +67,7 @@ const ChatSidebar = ({ isExpanded, onToggle }) => {
           <div className="mt-4 pt-4 border-t border-gray-200">
             <div className="flex bg-gray-200 rounded-full p-1">
               <button
-                onClick={() => handleLanguageChange("Japanese")}
+                onClick={() => onLanguageChange("Japanese")}
                 className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
                   selectedLanguage === "Japanese"
                     ? "text-white shadow-sm"
@@ -84,7 +78,7 @@ const ChatSidebar = ({ isExpanded, onToggle }) => {
                 Japanese
               </button>
               <button
-                onClick={() => handleLanguageChange("English")}
+                onClick={() => onLanguageChange("English")}
                 className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
                   selectedLanguage === "English"
                     ? "text-white shadow-sm"

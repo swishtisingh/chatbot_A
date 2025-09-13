@@ -22,7 +22,7 @@ import {
 import SendButton from "@/assets/Send Button.svg";
 import { apiService } from "@/services/apiService";
 
-const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
+const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage }, ref) => {
   const [message, setMessage] = useState("");
   const [chatMessages, setChatMessages] = useState([]);
   
@@ -30,6 +30,12 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedSubcategory, setSelectedSubcategory] = useState(null);
   const [selectedQuestion, setSelectedQuestion] = useState(null);
+  
+  // Suggestions state
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
+  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
   
   // Data state
   const [categories, setCategories] = useState([]);
@@ -49,6 +55,82 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [clickedQuestions, setClickedQuestions] = useState([]);
   
   const chatContainerRef = useRef(null);
+  const inputRef = useRef(null);
+  const suggestionsRef = useRef(null);
+  const debounceTimeoutRef = useRef(null);
+
+  // Function to convert markdown links to HTML
+  const convertMarkdownLinksToHtml = (text) => {
+    // Regular expression to match markdown links: [text](url)
+    const markdownLinkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
+    
+    return text.replace(markdownLinkRegex, (match, linkText, url) => {
+      // Ensure the URL is properly formatted
+      let formattedUrl = url;
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        // If it's a relative URL or doesn't have a protocol, you might want to handle it
+        // For now, we'll assume it should be https if no protocol is provided
+        if (!url.startsWith('//')) {
+          formattedUrl = url; // Keep as is for now
+        }
+      }
+      
+      return `<a href="${formattedUrl}" target="_blank" rel="noopener noreferrer">${linkText}</a>`;
+    });
+  };
+
+  // Function to check if text contains markdown links
+  const hasMarkdownLinks = (text) => {
+    const markdownLinkRegex = /\[([^\]]+)\]\(([^)]+)\)/;
+    return markdownLinkRegex.test(text);
+  };
+
+  // Debounced search for suggestions
+  const debouncedSearch = async (query) => {
+    // Clear existing timeout
+    if (debounceTimeoutRef.current) {
+      clearTimeout(debounceTimeoutRef.current);
+    }
+
+    // Set new timeout
+    debounceTimeoutRef.current = setTimeout(async () => {
+      if (query.trim().length > 1) { // Only search if query has more than 1 character
+        setIsLoadingSuggestions(true);
+        try {
+          const response = await apiService.getSuggestions(query.trim());
+          if (response.success) {
+            setSuggestions(response.suggestions);
+            setShowSuggestions(true);
+          } else {
+            setSuggestions([]);
+            setShowSuggestions(false);
+          }
+        } catch (error) {
+          console.error('Error fetching suggestions:', error);
+          setSuggestions([]);
+          setShowSuggestions(false);
+        } finally {
+          setIsLoadingSuggestions(false);
+        }
+      } else {
+        setSuggestions([]);
+        setShowSuggestions(false);
+        setIsLoadingSuggestions(false);
+      }
+    }, 300); // 300ms delay
+  };
+
+  // Handle suggestion selection
+  const handleSuggestionClick = (suggestion) => {
+    setMessage(suggestion);
+    setShowSuggestions(false);
+    setSuggestions([]);
+    setSelectedSuggestionIndex(-1);
+    // Focus back to input
+    if (inputRef.current) {
+      inputRef.current.focus();
+    }
+  };
 
   // Smooth scroll function
   const smoothScrollToBottom = () => {
@@ -90,6 +172,38 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     }
   }, [chatMessages]);
 
+  // Handle clicking outside suggestions to close them
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (
+        suggestionsRef.current &&
+        !suggestionsRef.current.contains(event.target) &&
+        inputRef.current &&
+        !inputRef.current.contains(event.target)
+      ) {
+        setShowSuggestions(false);
+        setSuggestions([]);
+        setSelectedSuggestionIndex(-1);
+      }
+    };
+
+    if (showSuggestions) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }
+  }, [showSuggestions]);
+
+  // Clean up timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceTimeoutRef.current) {
+        clearTimeout(debounceTimeoutRef.current);
+      }
+    };
+  }, []);
+
   // Expose reset function to parent components
   useImperativeHandle(ref, () => ({
     resetChat: () => {
@@ -109,12 +223,26 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       setIsCategoryDisabled(false);
       setIsSubcategoryDisabled(false);
       setClickedQuestions([]);
+      // Clear suggestion state
+      setSuggestions([]);
+      setShowSuggestions(false);
+      setIsLoadingSuggestions(false);
+      setSelectedSuggestionIndex(-1);
+      // Clear debounce timeout
+      if (debounceTimeoutRef.current) {
+        clearTimeout(debounceTimeoutRef.current);
+      }
     },
   }));
 
   // Updated handleSubmit function to use the new /ask API
   const handleSubmit = async () => {
     if (message.trim()) {
+      // Close suggestions when submitting
+      setShowSuggestions(false);
+      setSuggestions([]);
+      setSelectedSuggestionIndex(-1);
+
       // Add user message
       const userMessage = {
         type: "user",
@@ -131,9 +259,12 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       setIsLoadingUserQuery(true);
 
       try {
-        // Call the new /ask API
-        const askResponse = await apiService.askQuestion(currentMessage);
-        
+        // Map the UI language to the API language code
+        const languageCode = selectedLanguage === "Japanese" ? "jp" : "en";
+
+        // Call the new /ask API with the selected language
+        const askResponse = await apiService.askQuestion(currentMessage, languageCode);
+
         if (askResponse.success && askResponse.data) {
           const { answer, confidence, source, mode } = askResponse.data;
           
@@ -143,15 +274,24 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
             cleanAnswer = cleanAnswer.slice(1, -1);
           }
           
-          // Create assistant response with the API answer
+          // Check if the answer contains markdown links and convert them
+          let processedAnswer = cleanAnswer;
+          let hasLinks = false;
+          
+          if (hasMarkdownLinks(cleanAnswer)) {
+            processedAnswer = convertMarkdownLinksToHtml(cleanAnswer);
+            hasLinks = true;
+          }
+          
+          // Create assistant response with the processed answer
           const assistantResponse = {
             type: "assistant",
-            content: cleanAnswer,
+            content: processedAnswer,
             timestamp: Date.now(),
             confidence: confidence,
             source: source,
             mode: mode,
-            isHtml: true, // Treat the response as HTML since it might contain markdown links
+            isHtml: hasLinks, // Set to true if we converted markdown links to HTML
           };
           setChatMessages((prev) => [...prev, assistantResponse]);
           
@@ -334,12 +474,21 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
             processedHtml = processedHtml.replace('{{input.text}}', buttonText);
           }
           
-          // Create assistant response with HTML answer from API
+          // Check if the processed HTML contains markdown links and convert them
+          let finalContent = processedHtml;
+          let hasLinks = false;
+          
+          if (hasMarkdownLinks(processedHtml)) {
+            finalContent = convertMarkdownLinksToHtml(processedHtml);
+            hasLinks = true;
+          }
+          
+          // Create assistant response with processed content
           const assistantResponse = {
             type: "assistant",
-            content: processedHtml || `Thank you for your question: "${buttonText}". Let me provide you with the relevant information.`,
+            content: finalContent || `Thank you for your question: "${buttonText}". Let me provide you with the relevant information.`,
             timestamp: Date.now(),
-            isHtml: true, // Flag to indicate this content should be rendered as HTML
+            isHtml: true, // Always true for answer responses since they may contain HTML or converted links
             matchedQuestion: matched_question || buttonText, // Store the matched question for reference
           };
           setChatMessages((prev) => [...prev, assistantResponse]);
@@ -370,13 +519,53 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   };
 
   const handleKeyPress = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (showSuggestions && suggestions.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSelectedSuggestionIndex(prev => 
+          prev < suggestions.length - 1 ? prev + 1 : prev
+        );
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSelectedSuggestionIndex(prev => prev > 0 ? prev - 1 : -1);
+      } else if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        if (selectedSuggestionIndex >= 0 && selectedSuggestionIndex < suggestions.length) {
+          // Select the highlighted suggestion
+          handleSuggestionClick(suggestions[selectedSuggestionIndex]);
+        } else {
+          // Submit the current message
+          handleSubmit();
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setShowSuggestions(false);
+        setSuggestions([]);
+        setSelectedSuggestionIndex(-1);
+      }
+    } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
     }
   };
 
+  // Handle input change with suggestion search
+  const handleInputChange = (e) => {
+    const value = e.target.value;
+    setMessage(value);
+    
+    // Reset suggestion selection when typing
+    setSelectedSuggestionIndex(-1);
+    
+    // Trigger debounced search for suggestions
+    if (isExpanded) {
+      debouncedSearch(value);
+    }
+  };
+
   const handleClick = async () => {
+  // Only call API and set up initial state if not already expanded
+  if (!isExpanded) {
     setIsExpanded(true);
     
     // Call API to get categories
@@ -395,9 +584,6 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       } else {
         // Set fallback message if API fails
         setWelcomeMessage("Welcome! I'm ready to help with your HR queries.");
-        
-        // Set fallback categories
-        setCategories(["Leave Request", "Payslip", "Benefits", "Policies"]);
       }
     } catch (error) {
       console.error('API call failed:', error);
@@ -407,7 +593,9 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       // Set fallback categories
       setCategories(["Leave Request", "Payslip", "Benefits", "Policies"]);
     }
-  };
+  }
+  // If already expanded, do nothing - just allow normal input focus
+};
 
   const handleThumbsUp = (messageIndex) => {
     console.log("Thumbs up for message:", messageIndex);
@@ -579,36 +767,16 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                             <span className="text-white text-sm font-semibold">HR</span>
                           </div> */}
                           <div className="flex-1">
-                            {/* Conditionally render HTML, links, or plain text */}
+                            {/* Conditionally render HTML or plain text */}
                             {msg.isHtml ? (
                               <div 
                                 className="text-gray-800 text-sm leading-relaxed message-html-content"
                                 dangerouslySetInnerHTML={{ __html: msg.content }}
                               />
-                            ) : msg.hasLinks ? (
-                              <div className="text-gray-800 text-sm leading-relaxed message-html-content">
-                                {renderTextWithLinks(msg.content)}
-                              </div>
                             ) : (
                               <p className="text-gray-800 text-sm leading-relaxed">
                                 {msg.content}
                               </p>
-                            )}
-                            
-                            {/* Show confidence and source if available (for /ask API responses) */}
-                            {msg.confidence !== undefined && (
-                              <div className="mt-3 pt-3 border-t border-gray-200">
-                                <div className="flex flex-col space-y-1">
-                                  <div className="text-xs text-gray-500">
-                                    Confidence: {(msg.confidence * 100).toFixed(1)}%
-                                  </div>
-                                  {msg.source && (
-                                    <div className="text-xs text-gray-500">
-                                      Source: {msg.source}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
                             )}
                           </div>
                         </div>
@@ -632,8 +800,8 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                   </div>
                 ) : (
                   <div className="w-full flex justify-end">
-                    <div className="bg-blue-500 text-white rounded-xl px-4 py-3 max-w-xs shadow-md">
-                      <p className="text-sm">{msg.content}</p>
+                    <div className="bg-[#F4F4F4] text-white rounded-xl px-4 py-3 max-w-xs shadow-md">
+                      <p className="text-sm" style={{color:"black"}}>{msg.content}</p>
                     </div>
                   </div>
                 )}
@@ -777,10 +945,52 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
 
         {/* Input Section */}
         <div className={`relative ${isExpanded ? "flex-shrink-0" : ""}`}>
+          {/* Suggestions Dropdown - Now positioned ABOVE the input */}
+          {isExpanded && showSuggestions && (
+            <div 
+              ref={suggestionsRef}
+              className="absolute z-50 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+              style={{ 
+                bottom: isExpanded ? '72px' : '48px', // Position above the input
+                left: 0
+              }}
+            >
+              {isLoadingSuggestions ? (
+                <div className="flex items-center justify-center p-3">
+                  <Loader2 className="w-4 h-4 animate-spin text-gray-400 mr-2" />
+                  <span className="text-sm text-gray-500">Loading suggestions...</span>
+                </div>
+              ) : suggestions.length > 0 ? (
+                <ul className="py-1">
+                  {suggestions.map((suggestion, index) => (
+                    <li key={index}>
+                      <button
+                        onClick={() => handleSuggestionClick(suggestion)}
+                        className={`w-full text-left px-4 py-3 text-sm hover:bg-gray-50 focus:bg-gray-50 focus:outline-none transition-colors ${
+                          index === selectedSuggestionIndex ? 'bg-blue-50 text-blue-700' : 'text-gray-700'
+                        }`}
+                        onMouseEnter={() => setSelectedSuggestionIndex(index)}
+                        onMouseLeave={() => setSelectedSuggestionIndex(-1)}
+                      >
+                        <div className="flex items-start">
+                          <span className="text-gray-400 mr-2 flex-shrink-0 mt-0.5">
+                            {index + 1}.
+                          </span>
+                          <span className="leading-relaxed">{suggestion}</span>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )}
+
           <Input
+            ref={inputRef}
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            onKeyPress={handleKeyPress}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyPress}
             onClick={handleClick}
             placeholder="Ask HR Bot"
             style={{ background: "#C7F5FF" }}
@@ -788,7 +998,9 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
               isExpanded ? "h-16 w-full text-lg" : "h-10 w-full"
             }`}
             disabled={isLoadingUserQuery}
+            autoComplete="off"
           />
+          
           <Button
             onClick={handleSubmit}
             size="icon"
