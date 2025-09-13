@@ -28,9 +28,13 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
   const [selectedButton, setSelectedButton] = useState(null);
   const [categories, setCategories] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
+  const [questions, setQuestions] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedSubcategory, setSelectedSubcategory] = useState(null);
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [isLoadingSubcategories, setIsLoadingSubcategories] = useState(false);
+  const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
+  const [isLoadingAnswer, setIsLoadingAnswer] = useState(false);
   const chatContainerRef = useRef(null);
 
   // Auto-scroll to bottom when new messages are added
@@ -49,9 +53,13 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       setSelectedButton(null);
       setCategories([]);
       setSubcategories([]);
+      setQuestions([]);
       setSelectedCategory(null);
+      setSelectedSubcategory(null);
       setWelcomeMessage("");
       setIsLoadingSubcategories(false);
+      setIsLoadingQuestions(false);
+      setIsLoadingAnswer(false);
     },
   }));
 
@@ -79,7 +87,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     }
   };
 
-  const handleButtonClick = async (buttonText, isSubcategory = false) => {
+  const handleButtonClick = async (buttonText, buttonType = "category") => {
     // Set selected button for highlighting
     setSelectedButton(buttonText);
 
@@ -91,38 +99,36 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
     };
     setChatMessages((prev) => [...prev, userMessage]);
 
-    if (!isSubcategory) {
+    if (buttonType === "category") {
       // This is a main category click - fetch subcategories
       setIsLoadingSubcategories(true);
       setSelectedCategory(buttonText);
+      setSubcategories([]); // Clear previous subcategories
+      setQuestions([]); // Clear questions when selecting new category
+      setSelectedSubcategory(null);
       
       try {
         const subcategoriesResponse = await apiService.getSubcategories(buttonText);
         
         if (subcategoriesResponse.success && subcategoriesResponse.data) {
-          const { subcategories: apiSubcategories, description } = subcategoriesResponse.data;
+          const { subcategories: apiSubcategories, sub_category_description } = subcategoriesResponse.data;
           
           // Set subcategories from API
           setSubcategories(apiSubcategories || []);
           
-          // Create assistant response with subcategories
+          // Create assistant response with sub_category_description
           let assistantResponse = "";
-          if (description) {
-            assistantResponse = description;
+          if (sub_category_description) {
+            assistantResponse = sub_category_description;
           } else {
-            // Fallback response based on category
-            assistantResponse = getDefaultCategoryResponse(buttonText);
-          }
-          
-          // Add subcategories info if available
-          if (apiSubcategories && apiSubcategories.length > 0) {
-            assistantResponse += ` Here are the available options you can choose from below.`;
+            assistantResponse = `You've selected "${buttonText}". Please choose a subcategory below to continue.`;
           }
 
           const response = {
             type: "assistant",
             content: assistantResponse,
             timestamp: Date.now(),
+            showSubcategories: true, // Flag to show subcategories for this message
           };
           setChatMessages((prev) => [...prev, response]);
           
@@ -130,7 +136,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
           // Handle API failure - show fallback response and no subcategories
           const fallbackResponse = {
             type: "assistant",
-            content: getDefaultCategoryResponse(buttonText),
+            content: `You've selected "${buttonText}". I'm here to help you with that.`,
             timestamp: Date.now(),
           };
           setChatMessages((prev) => [...prev, fallbackResponse]);
@@ -141,7 +147,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
         // Handle error - show fallback response
         const errorResponse = {
           type: "assistant",
-          content: getDefaultCategoryResponse(buttonText),
+          content: `You've selected "${buttonText}". I'm here to help you with that.`,
           timestamp: Date.now(),
         };
         setChatMessages((prev) => [...prev, errorResponse]);
@@ -149,42 +155,105 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       } finally {
         setIsLoadingSubcategories(false);
       }
-    } else {
-      // This is a subcategory click - handle accordingly
-      setTimeout(() => {
-        const assistantResponse = {
+    } else if (buttonType === "subcategory") {
+      // This is a subcategory click - fetch questions
+      setIsLoadingQuestions(true);
+      setSelectedSubcategory(buttonText);
+      setQuestions([]); // Clear previous questions
+      
+      try {
+        const questionsResponse = await apiService.getQuestions(selectedCategory, buttonText);
+        
+        if (questionsResponse.success && questionsResponse.data) {
+          const { description, questions: apiQuestions } = questionsResponse.data;
+          
+          // Set questions from API
+          setQuestions(apiQuestions || []);
+          
+          // Create assistant response with description from API
+          const response = {
+            type: "assistant",
+            content: description || `You've selected "${buttonText}" under ${selectedCategory}. Please select a question below.`,
+            timestamp: Date.now(),
+            showQuestions: true, // Flag to show questions for this message
+          };
+          setChatMessages((prev) => [...prev, response]);
+          
+        } else {
+          // Handle API failure
+          const fallbackResponse = {
+            type: "assistant",
+            content: `You've selected "${buttonText}" under ${selectedCategory}. How can I assist you with this specific topic?`,
+            timestamp: Date.now(),
+          };
+          setChatMessages((prev) => [...prev, fallbackResponse]);
+          setQuestions([]);
+        }
+      } catch (error) {
+        console.error('Error fetching questions:', error);
+        // Handle error - show fallback response
+        const errorResponse = {
           type: "assistant",
           content: `You've selected "${buttonText}" under ${selectedCategory}. How can I assist you with this specific topic?`,
           timestamp: Date.now(),
         };
-        setChatMessages((prev) => [...prev, assistantResponse]);
-      }, 1000);
-    }
-  };
-
-  const getDefaultCategoryResponse = (buttonText) => {
-    switch (buttonText) {
-      case "Time/Absence":
-        return "I can help you with time and absence requests including vacation days, sick leave, personal time off, and attendance tracking. What specific information do you need?";
-      case "Personal Data Management":
-        return "I can assist you with personal data management including updating your contact information, emergency contacts, banking details, and other personal records. How can I help?";
-      case "Compensations/ Benefits":
-        return "I can provide information about your compensation and benefits including salary details, health insurance, retirement plans, wellness programs, and other employee benefits. Which aspect would you like to know more about?";
-      case "Evaluation/ Development":
-        return "I can help you with performance evaluations, career development opportunities, training programs, and professional growth planning. What would you like to explore?";
-      case "Business Trip":
-        return "I can assist you with business trip planning, travel policies, expense reporting, and travel arrangements. What do you need help with regarding business travel?";
-      // Legacy support for old buttons
-      case "Leave Request":
-        return "I can help you with leave requests. You can apply for different types of leave including annual leave, sick leave, and personal leave. Would you like me to guide you through the application process?";
-      case "Payslip":
-        return "For payslip inquiries, I can help you access your current and previous payslips, understand deductions, and explain your salary components. What specific information do you need?";
-      case "Benefits":
-        return "I can provide information about your employee benefits including health insurance, retirement plans, wellness programs, and other perks. Which benefit would you like to know more about?";
-      case "Policies":
-        return "I can help you find and understand company policies including HR policies, code of conduct, remote work guidelines, and more. What policy information are you looking for?";
-      default:
-        return `I'm here to help you with "${buttonText}". Please let me know what specific information you need.`;
+        setChatMessages((prev) => [...prev, errorResponse]);
+        setQuestions([]);
+      } finally {
+        setIsLoadingQuestions(false);
+        // REMOVED: Clear subcategories after selection - keep them visible
+        // setSubcategories([]);
+      }
+    } else if (buttonType === "question") {
+      // This is a question click - fetch answer from API
+      setIsLoadingAnswer(true);
+      
+      try {
+        const answerResponse = await apiService.getAnswer(buttonText);
+        
+        if (answerResponse.success && answerResponse.data) {
+          // Updated to use the correct field names from the API response
+          const { answer_html, matched_question } = answerResponse.data;
+          
+          // Process the HTML to replace template variables if needed
+          let processedHtml = answer_html || "";
+          if (processedHtml.includes('{{input.text}}')) {
+            processedHtml = processedHtml.replace('{{input.text}}', buttonText);
+          }
+          
+          // Create assistant response with HTML answer from API
+          const assistantResponse = {
+            type: "assistant",
+            content: processedHtml || `Thank you for your question: "${buttonText}". Let me provide you with the relevant information.`,
+            timestamp: Date.now(),
+            isHtml: true, // Flag to indicate this content should be rendered as HTML
+            matchedQuestion: matched_question || buttonText, // Store the matched question for reference
+          };
+          setChatMessages((prev) => [...prev, assistantResponse]);
+          
+        } else {
+          // Handle API failure - show fallback response
+          const fallbackResponse = {
+            type: "assistant",
+            content: `Thank you for your question: "${buttonText}". Let me provide you with the relevant information and steps to help you with this query.`,
+            timestamp: Date.now(),
+          };
+          setChatMessages((prev) => [...prev, fallbackResponse]);
+        }
+      } catch (error) {
+        console.error('Error fetching answer:', error);
+        // Handle error - show fallback response
+        const errorResponse = {
+          type: "assistant",
+          content: `Thank you for your question: "${buttonText}". I'm here to help you with that query.`,
+          timestamp: Date.now(),
+        };
+        setChatMessages((prev) => [...prev, errorResponse]);
+      } finally {
+        setIsLoadingAnswer(false);
+        // REMOVED: Clear questions after selection - keep them visible
+        // setQuestions([]);
+      }
     }
   };
 
@@ -205,45 +274,26 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
       if (apiResponse.success && apiResponse.data) {
         const { global_description, categories: apiCategories } = apiResponse.data;
         
-        // Set the welcome message from API
+        // Set the welcome message from API - this will show in the initial welcome section
         setWelcomeMessage(global_description);
         
         // Set categories from API
         setCategories(apiCategories || []);
         
-        // Add API message to chat using global_description
-        const apiMessage = {
-          type: "assistant",
-          content: global_description,
-          timestamp: Date.now(),
-        };
-        setChatMessages((prev) => [...prev, apiMessage]);
       } else {
-        // Show fallback message if API fails
-        const fallbackMessage = {
-          type: "assistant",
-          content: "Welcome! I'm ready to help with your HR queries.",
-          timestamp: Date.now(),
-        };
-        setChatMessages((prev) => [...prev, fallbackMessage]);
+        // Set fallback message if API fails
+        setWelcomeMessage("Welcome! I'm ready to help with your HR queries.");
         
         // Set fallback categories
         setCategories(["Leave Request", "Payslip", "Benefits", "Policies"]);
-        setWelcomeMessage("Hi User! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.");
       }
     } catch (error) {
       console.error('API call failed:', error);
-      // Show fallback message if API fails
-      const fallbackMessage = {
-        type: "assistant",
-        content: "Welcome! I'm ready to help with your HR queries.",
-        timestamp: Date.now(),
-      };
-      setChatMessages((prev) => [...prev, fallbackMessage]);
+      // Set fallback message if API fails
+      setWelcomeMessage("Welcome! I'm ready to help with your HR queries.");
       
       // Set fallback categories
       setCategories(["Leave Request", "Payslip", "Benefits", "Policies"]);
-      setWelcomeMessage("Hi User! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.");
     }
   };
 
@@ -272,6 +322,46 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
         .chat-scroll-container::-webkit-scrollbar-thumb:hover {
           background: #94a3b8;
         }
+        
+        /* Enhanced styles for HTML content in messages */
+        .message-html-content {
+          line-height: 1.6;
+        }
+        .message-html-content b, 
+        .message-html-content strong {
+          font-weight: 600;
+          color: #1f2937;
+        }
+        .message-html-content p {
+          margin: 0.5em 0;
+        }
+        .message-html-content p:first-child {
+          margin-top: 0;
+        }
+        .message-html-content p:last-child {
+          margin-bottom: 0;
+        }
+        .message-html-content a {
+          color: #3b82f6;
+          text-decoration: underline;
+          transition: color 0.2s;
+        }
+        .message-html-content a:hover {
+          color: #1d4ed8;
+        }
+        /* Handle nested paragraphs */
+        .message-html-content p p {
+          margin: 0.25em 0;
+        }
+        /* Style lists if they exist in the HTML */
+        .message-html-content ul, 
+        .message-html-content ol {
+          margin: 0.5em 0;
+          padding-left: 1.5em;
+        }
+        .message-html-content li {
+          margin: 0.25em 0;
+        }
       `}</style>
       <div
         className={`transition-all duration-300 ease-in-out ${
@@ -294,7 +384,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
               padding: "50px 10px",
             }}
           >
-            {/* Initial Assistant Welcome Message - Always show */}
+            {/* Initial Assistant Welcome Message - Shows API response */}
             <div className="flex items-center mb-4">
               <div className="bg-white rounded-xl shadow-lg p-6">
                 <div className="flex items-start space-x-3">
@@ -303,13 +393,12 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
                   </div>
                   <div className="flex-1">
                     <p className="text-gray-800 text-sm leading-relaxed">
-                      {welcomeMessage || "Hi User! How may I help you? To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below."}
+                      {welcomeMessage || "Loading..."}
                     </p>
                   </div>
                 </div>
               </div>
-              {/* Thumbs buttons for welcome message - outside and centered */}
-              <div className="flex justify-end space-x-1 mt-2">
+              <div className="flex space-x-1">
                 <button className="p-1 rounded transition-colors">
                   <ThumbsUp className="w-4 h-4 text-gray-400 hover:text-green-500" />
                 </button>
@@ -319,13 +408,13 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
               </div>
             </div>
 
-            {/* Quick Action Buttons - Show categories from API */}
+            {/* Quick Action Buttons - Show categories from API below the welcome message */}
             {categories.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-4">
                 {categories.map((category, index) => (
                   <button
                     key={index}
-                    onClick={() => handleButtonClick(category, false)}
+                    onClick={() => handleButtonClick(category, "category")}
                     disabled={isLoadingSubcategories}
                     className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
                       selectedButton === category
@@ -342,37 +431,137 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded }, ref) => {
               </div>
             )}
 
-            {/* Subcategory Buttons - Show when available */}
-            {subcategories.length > 0 && selectedCategory && (
-              <div className="flex flex-wrap gap-2 mb-4 pl-4">
-                <div className="w-full mb-2">
-                  <p className="text-xs text-gray-500 font-medium">
-                    {selectedCategory} options:
-                  </p>
-                </div>
-                {subcategories.map((subcategory, index) => (
-                  <button
-                    key={index}
-                    onClick={() => handleButtonClick(subcategory, true)}
-                    className="px-3 py-2 rounded-lg text-sm transition-colors bg-green-50 text-green-700 hover:bg-green-100 border border-green-200"
-                  >
-                    {subcategory}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {/* Chat Messages */}
             {chatMessages.map((msg, index) => (
               <div key={index} className="mb-4 w-full">
                 {msg.type === "assistant" ? (
-                  <div className="flex justify-start w-full">
-                    
+                  <div>
+                    <div className="flex items-center space-x-2">
+                      <div className="bg-white rounded-xl shadow-lg p-6 max-w-[80%]">
+                        <div className="flex items-start space-x-3">
+                          <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                            <span className="text-white text-sm font-semibold">HR</span>
+                          </div>
+                          <div className="flex-1">
+                            {/* Conditionally render HTML or plain text */}
+                            {msg.isHtml ? (
+                              <div 
+                                className="text-gray-800 text-sm leading-relaxed message-html-content"
+                                dangerouslySetInnerHTML={{ __html: msg.content }}
+                              />
+                            ) : (
+                              <p className="text-gray-800 text-sm leading-relaxed">
+                                {msg.content}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      {/* Feedback buttons on the side of the message box */}
+                      <div className="flex space-x-1 pt-2">
+                        <button 
+                          className="p-1 rounded transition-colors"
+                          onClick={() => handleThumbsUp(index)}
+                        >
+                          <ThumbsUp className="w-4 h-4 text-gray-400 hover:text-green-500" />
+                        </button>
+                        <button 
+                          className="p-1 rounded transition-colors"
+                          onClick={() => handleThumbsDown(index)}
+                        >
+                          <ThumbsDown className="w-4 h-4 text-gray-400 hover:text-red-500" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 ) : (
                   <div className="w-full flex justify-end">
                     <div className="bg-blue-500 text-white rounded-xl px-4 py-3 max-w-xs shadow-md">
                       <p className="text-sm">{msg.content}</p>
+                    </div>
+                  </div>
+                )}
+                
+                {/* Show subcategory buttons outside the message section */}
+                {msg.type === "assistant" && 
+                 msg.showSubcategories && 
+                 subcategories.length > 0 && 
+                 selectedCategory && 
+                 index === chatMessages.length - 1 && // Only show for the latest message
+                 !isLoadingSubcategories && (
+                  <div className="flex flex-wrap gap-2 mt-4 mb-4">
+                    {subcategories.map((subcategory, subIndex) => (
+                      <button
+                        key={subIndex}
+                        onClick={() => handleButtonClick(subcategory, "subcategory")}
+                        disabled={isLoadingQuestions}
+                        className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
+                          selectedButton === subcategory
+                            ? "bg-blue-500 text-white"
+                            : "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                        } ${isLoadingQuestions ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      >
+                        {isLoadingQuestions && selectedButton === subcategory && (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        )}
+                        {subcategory}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Show question list outside the message section */}
+                {msg.type === "assistant" && 
+                 msg.showQuestions && 
+                 questions.length > 0 && 
+                 selectedSubcategory && 
+                 index === chatMessages.length - 1 && // Only show for the latest message
+                 !isLoadingQuestions && (
+                  <div className="mt-4 mb-4">
+                    <div className="bg-gray-50 rounded-lg p-4">
+                      <h4 className="text-sm font-medium text-gray-700 mb-3">
+                        Please select the question that best answers your concern
+                      </h4>
+                      <ol className="space-y-2">
+                        {questions.map((question, questionIndex) => (
+                          <li key={questionIndex}>
+                            <button
+                              onClick={() => handleButtonClick(question, "question")}
+                              disabled={isLoadingAnswer}
+                              className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors hover:bg-white hover:shadow-sm flex items-start justify-between group ${
+                                selectedButton === question
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "text-gray-700"
+                              } ${isLoadingAnswer ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            >
+                              <span className="flex items-start">
+                                <span className="text-gray-400 mr-2 flex-shrink-0 mt-0.5">
+                                  {questionIndex + 1}.
+                                </span>
+                                <span className="leading-relaxed">{question}</span>
+                              </span>
+                              <div className="flex items-center space-x-1">
+                                {isLoadingAnswer && selectedButton === question && (
+                                  <Loader2 className="w-4 h-4 animate-spin text-gray-400 mr-1" />
+                                )}
+                                <svg 
+                                  className="w-4 h-4 text-gray-400 group-hover:text-gray-600 flex-shrink-0" 
+                                  fill="none" 
+                                  stroke="currentColor" 
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path 
+                                    strokeLinecap="round" 
+                                    strokeLinejoin="round" 
+                                    strokeWidth={2} 
+                                    d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" 
+                                  />
+                                </svg>
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
                     </div>
                   </div>
                 )}
