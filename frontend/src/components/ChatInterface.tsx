@@ -761,7 +761,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
                 {msg.type === "assistant" ? (
                   <div>
                     <div className="flex items-center space-x-2">
-                      <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6 max-w-[80%]">
+                      <div className="bg-[#F4F4F4] rounded-[8px] shadow-lg p-6 max-w-[80%]">
                         <div className="flex items-start space-x-3">
                           {/* <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
                             <span className="text-white text-sm font-semibold">HR</span>
@@ -800,7 +800,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
                   </div>
                 ) : (
                   <div className="w-full flex justify-end">
-                    <div className="bg-[#F4F4F4] text-white rounded-xl px-4 py-3 max-w-xs shadow-md">
+                    <div className="bg-[#F4F4F4] text-white rounded-[8px] px-4 py-3 max-w-xs shadow-md">
                       <p className="text-sm" style={{color:"black"}}>{msg.content}</p>
                     </div>
                   </div>

@@ -18,6 +18,7 @@ const WelcomeScreen = ({ selectedLanguage }) => {
 
   // Expose the reset function globally for the sidebar to access
   window.resetWelcomeScreen = resetChat;
+  
   return (
     <div 
       className="flex-1 flex flex-col items-center justify-center p-6 lg:p-8 relative"
@@ -28,8 +29,12 @@ const WelcomeScreen = ({ selectedLanguage }) => {
         backgroundRepeat: 'no-repeat'
       }}
     >
-      {/* Optional overlay for better text readability */}
-      <div className="absolute inset-0 bg-white/10 backdrop-blur-[1px]"></div>
+      {/* Conditional overlay - changes when chat starts */}
+      <div className={`absolute inset-0 transition-all duration-300 ${
+        isExpanded 
+          ? 'bg-white/90 backdrop-blur-[2px]' 
+          : 'bg-white/10 backdrop-blur-[1px]'
+      }`}></div>
       
       {!isExpanded && (
         <div className="max-w-2xl mx-auto text-center relative z-10">
@@ -62,17 +67,18 @@ const WelcomeScreen = ({ selectedLanguage }) => {
           </div>
         </div>
       )}
+      
       <div 
-  className={`${isExpanded ? 'mt-20' : ''}`} 
-  style={{ width: '95%' }}
->
-  <ChatInterface
-    ref={chatInterfaceRef}
-    isExpanded={isExpanded}
-    setIsExpanded={setIsExpanded}
-    selectedLanguage={selectedLanguage}
-  />
-</div>
+        className={`${isExpanded ? 'mt-20' : ''}`} 
+        style={{ width: '95%' }}
+      >
+        <ChatInterface
+          ref={chatInterfaceRef}
+          isExpanded={isExpanded}
+          setIsExpanded={setIsExpanded}
+          selectedLanguage={selectedLanguage}
+        />
+      </div>
     </div>
   );
 };
