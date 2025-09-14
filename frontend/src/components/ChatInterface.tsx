@@ -55,6 +55,9 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
   const [isCategoryDisabled, setIsCategoryDisabled] = useState(false);
   const [isSubcategoryDisabled, setIsSubcategoryDisabled] = useState(false);
   const [clickedQuestions, setClickedQuestions] = useState([]);
+
+  // Feedback state
+  const [feedbackState, setFeedbackState] = useState({});
   
   const chatContainerRef = useRef(null);
   const inputRef = useRef(null);
@@ -225,6 +228,8 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
       setIsCategoryDisabled(false);
       setIsSubcategoryDisabled(false);
       setClickedQuestions([]);
+      // Clear feedback state
+      setFeedbackState({});
       // Clear suggestion state
       setSuggestions([]);
       setShowSuggestions(false);
@@ -601,10 +606,18 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
 
   const handleThumbsUp = (messageIndex) => {
     console.log("Thumbs up for message:", messageIndex);
+    setFeedbackState(prev => ({
+      ...prev,
+      [messageIndex]: prev[messageIndex] === 'up' ? null : 'up'
+    }));
   };
 
   const handleThumbsDown = (messageIndex) => {
     console.log("Thumbs down for message:", messageIndex);
+    setFeedbackState(prev => ({
+      ...prev,
+      [messageIndex]: prev[messageIndex] === 'down' ? null : 'down'
+    }));
   };
 
   return (
@@ -706,11 +719,25 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
                 </div>
               </div>
               <div className="flex space-x-1">
-                <button className="p-1 rounded transition-colors">
-                  <ThumbsUp className="w-4 h-4 text-gray-400 hover:text-green-500" />
+                <button
+                  className="p-1 rounded transition-colors"
+                  onClick={() => handleThumbsUp('welcome')}
+                >
+                  <ThumbsUp className={`w-4 h-4 transition-colors ${
+                    feedbackState['welcome'] === 'up'
+                      ? 'text-green-500'
+                      : 'text-gray-400 hover:text-green-500'
+                  }`} />
                 </button>
-                <button className="p-1 rounded transition-colors">
-                  <ThumbsDown className="w-4 h-4 text-gray-400 hover:text-red-500" />
+                <button
+                  className="p-1 rounded transition-colors"
+                  onClick={() => handleThumbsDown('welcome')}
+                >
+                  <ThumbsDown className={`w-4 h-4 transition-colors ${
+                    feedbackState['welcome'] === 'down'
+                      ? 'text-red-500'
+                      : 'text-gray-400 hover:text-red-500'
+                  }`} />
                 </button>
               </div>
             </div>
@@ -785,17 +812,25 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
                       </div>
                       {/* Feedback buttons on the side of the message box */}
                       <div className="flex space-x-1 pt-2">
-                        <button 
+                        <button
                           className="p-1 rounded transition-colors"
                           onClick={() => handleThumbsUp(index)}
                         >
-                          <ThumbsUp className="w-4 h-4 text-gray-400 hover:text-green-500" />
+                          <ThumbsUp className={`w-4 h-4 transition-colors ${
+                            feedbackState[index] === 'up'
+                              ? 'text-green-500'
+                              : 'text-gray-400 hover:text-green-500'
+                          }`} />
                         </button>
-                        <button 
+                        <button
                           className="p-1 rounded transition-colors"
                           onClick={() => handleThumbsDown(index)}
                         >
-                          <ThumbsDown className="w-4 h-4 text-gray-400 hover:text-red-500" />
+                          <ThumbsDown className={`w-4 h-4 transition-colors ${
+                            feedbackState[index] === 'down'
+                              ? 'text-red-500'
+                              : 'text-gray-400 hover:text-red-500'
+                          }`} />
                         </button>
                       </div>
                     </div>
