@@ -113,35 +113,43 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
               }
             }}
             size="icon"
-            className="mb-6 bg-[#C7F5FF] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px] w-12 h-12"
+            className="mb-6 bg-[#ECECEC] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px] w-12 h-12"
           >
             <img src={NewChat} alt="New Chat" className="w-6 h-6" />
           </Button>
 
           {/* Language Toggle Buttons for collapsed state */}
-          <div className="mt-auto mb-4 flex flex-col gap-2">
-            <button
-              onClick={() => onLanguageChange("Japanese")}
-              className={`w-12 h-8 text-xs font-medium rounded-full transition-all duration-200 ${
-                selectedLanguage === "Japanese"
-                  ? "text-white shadow-sm"
-                  : "text-gray-600 bg-gray-200 hover:bg-gray-300"
-              }`}
-              style={selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {}}
-            >
-              JP
-            </button>
-            <button
-              onClick={() => onLanguageChange("English")}
-              className={`w-12 h-8 text-xs font-medium rounded-full transition-all duration-200 ${
-                selectedLanguage === "English"
-                  ? "text-white shadow-sm"
-                  : "text-gray-600 bg-gray-200 hover:bg-gray-300"
-              }`}
-              style={selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {}}
-            >
-              EN
-            </button>
+          <div className="mt-auto mb-4">
+            <div className="flex flex-col bg-gray-200 rounded-full p-1">
+              <button
+                onClick={() => onLanguageChange("Japanese")}
+                className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
+                  selectedLanguage === "Japanese"
+                    ? "text-white shadow-sm"
+                    : "text-gray-600 bg-transparent hover:bg-gray-300"
+                }`}
+                style={{
+                  lineHeight: "2rem",
+                 ...(selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {})
+                }}
+              >
+                JP
+              </button>
+              <button
+                onClick={() => onLanguageChange("English")}
+                className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
+                  selectedLanguage === "English"
+                    ? "text-white shadow-sm"
+                    : "text-gray-600 bg-transparent hover:bg-gray-300"
+                }`}
+                style={{
+                  lineHeight: "2rem",
+                  ...(selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {})
+                }}
+              >
+                EN
+              </button>
+            </div>
           </div>
         </div>
       )}
