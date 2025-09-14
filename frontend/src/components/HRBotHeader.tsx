@@ -1,16 +1,48 @@
-import { Menu, Info, Mail, User } from "lucide-react";
+import { Menu, Info, Mail, User, LogOut, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useState, useRef, useEffect } from "react";
 // import UnionIcon from "@/assets/Union.svg";
 import HRIcon from "@/assets/HR Logo.svg";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
+  onLogout?: () => void;
 }
 
-const HRBotHeader = ({ onMenuClick }: HRBotHeaderProps) => {
+const HRBotHeader = ({ onMenuClick, onLogout }: HRBotHeaderProps) => {
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
   const handleEmailClick = () => {
     window.location.href = 'mailto:';
   };
+
+  const handleLogout = () => {
+    setIsDropdownOpen(false);
+    if (onLogout) {
+      onLogout();
+    }
+  };
+
+  const toggleDropdown = () => {
+    setIsDropdownOpen(!isDropdownOpen);
+  };
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+
+    if (isDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }
+  }, [isDropdownOpen]);
 
   return (
     <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-50">
@@ -35,11 +67,33 @@ const HRBotHeader = ({ onMenuClick }: HRBotHeaderProps) => {
             <Mail className="w-4 h-4 text-blue-600" />
           </div>
         </Button>
-        <Button variant="ghost" size="icon">
-          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
-            <User className="w-4 h-4 text-blue-600" />
-          </div>
-        </Button>
+
+        {/* Profile Dropdown */}
+        <div className="relative" ref={dropdownRef}>
+          <Button variant="ghost" size="icon" onClick={toggleDropdown}>
+            <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+              <User className="w-4 h-4 text-blue-600" />
+            </div>
+          </Button>
+
+          {/* Dropdown Menu */}
+          {isDropdownOpen && (
+            <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+              <div className="px-4 py-2 border-b border-gray-100">
+                <p className="text-sm font-medium text-gray-900">Admin</p>
+                <p className="text-xs text-gray-500">Admin@cubastion.com</p>
+              </div>
+
+              <button
+                onClick={handleLogout}
+                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                Logout
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
