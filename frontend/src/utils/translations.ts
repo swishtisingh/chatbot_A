@@ -82,7 +82,7 @@ export const translations = {
 
     // Language buttons
     japanese: "日本語",
-    english: "英語",
+    english: "English",
 
     // User profile
     adminName: "管理者",
