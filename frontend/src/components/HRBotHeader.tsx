@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 // import UnionIcon from "@/assets/Union.svg";
 import HRIcon from "@/assets/HR Logo.svg";
+import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
@@ -15,6 +16,11 @@ const HRBotHeader = ({ onMenuClick, onLogout }: HRBotHeaderProps) => {
 
   const handleEmailClick = () => {
     window.location.href = 'mailto:';
+  };
+
+  const handleInfoClick = () => {
+    // Open PDF file in new tab
+    window.open(pdf, '_blank');
   };
 
   const handleLogout = () => {
@@ -57,7 +63,7 @@ const HRBotHeader = ({ onMenuClick, onLogout }: HRBotHeaderProps) => {
       </div>
 
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" onClick={handleInfoClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Info className="w-4 h-4 text-blue-600" />
           </div>
