@@ -4,13 +4,16 @@ import { useState, useRef, useEffect } from "react";
 // import UnionIcon from "@/assets/Union.svg";
 import HRIcon from "@/assets/HR Logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
+import { useTranslation } from "@/utils/translations";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
   onLogout?: () => void;
+  selectedLanguage?: string;
 }
 
-const HRBotHeader = ({ onMenuClick, onLogout }: HRBotHeaderProps) => {
+const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderProps) => {
+  const { t } = useTranslation(selectedLanguage || 'English');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -95,7 +98,7 @@ const HRBotHeader = ({ onMenuClick, onLogout }: HRBotHeaderProps) => {
                 className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
-                Logout
+                {t('logout')}
               </button>
             </div>
           )}

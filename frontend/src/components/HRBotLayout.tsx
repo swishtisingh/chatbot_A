@@ -27,7 +27,7 @@ const HRBotLayout = () => {
 
   // Show login page if not authenticated
   if (!isAuthenticated) {
-    return <LoginPage onLogin={handleLogin} />;
+    return <LoginPage onLogin={handleLogin} selectedLanguage={selectedLanguage} onLanguageChange={handleLanguageChange} />;
   }
 
   return (
@@ -42,7 +42,7 @@ const HRBotLayout = () => {
 
       {/* Main Content Area - Header + Content */}
       <div className="flex-1 flex flex-col h-full min-w-0">
-        <HRBotHeader onLogout={handleLogout} />
+        <HRBotHeader onLogout={handleLogout} selectedLanguage={selectedLanguage} />
 
         <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
           <WelcomeScreen selectedLanguage={selectedLanguage} />

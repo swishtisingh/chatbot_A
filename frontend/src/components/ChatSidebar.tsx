@@ -2,8 +2,10 @@ import React, { useState } from "react";
 import { Menu, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewChat from "@/assets/NewChat.svg";
+import { useTranslation } from "@/utils/translations";
 
 const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange }) => {
+  const { t } = useTranslation(selectedLanguage);
   const recentChats = [
     "How to structure an eff...",
     "Best practices for cond...",
@@ -44,12 +46,12 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
             className="w-full justify-start gap-2 mb-6 bg-[#C7F5FF] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px]"
           >
             <img src={NewChat} alt="New Chat" />
-            New chat
+            {t('newChat')}
           </Button>
 
           {/* Recent Chats */}
           <div className="flex-1 overflow-y-auto">
-            <h3 className="text-sm font-medium text-gray-600 mb-3">Recents</h3>
+            <h3 className="text-sm font-medium text-gray-600 mb-3">{t('recents')}</h3>
             <div className="space-y-1">
               {recentChats.map((chat, index) => (
                 <button

@@ -21,8 +21,10 @@ import {
 } from "react";
 import SendButton from "@/assets/Send Button.svg";
 import { apiService } from "@/services/apiService";
+import { useTranslation } from "@/utils/translations";
 
 const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage }, ref) => {
+  const { t } = useTranslation(selectedLanguage);
   const [message, setMessage] = useState("");
   const [chatMessages, setChatMessages] = useState([]);
   
@@ -861,7 +863,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
                   <div className="mt-4 mb-4">
                     <div className="bg-gray-50 rounded-lg p-4">
                       <h4 className="text-sm font-medium text-gray-700 mb-3">
-                        Please select the question that best answers your concern
+                        {t('questionBest')}
                       </h4>
                       <ol className="space-y-2">
                         {questions.map((question, questionIndex) => {
@@ -932,7 +934,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
                       <div className="flex items-center space-x-2">
                         <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
                         <p className="text-gray-600 text-sm">
-                          Processing your question...
+                          {t('processingQuestion')}
                         </p>
                       </div>
                     </div>
@@ -958,7 +960,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
               {isLoadingSuggestions ? (
                 <div className="flex items-center justify-center p-3">
                   <Loader2 className="w-4 h-4 animate-spin text-gray-400 mr-2" />
-                  <span className="text-sm text-gray-500">Loading suggestions...</span>
+                  <span className="text-sm text-gray-500">{t('loadingSuggestions')}</span>
                 </div>
               ) : suggestions.length > 0 ? (
                 <ul className="py-1">
@@ -992,7 +994,7 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
             onChange={handleInputChange}
             onKeyDown={handleKeyPress}
             onClick={handleClick}
-            placeholder="Ask HR Bot"
+            placeholder={t('askHRBot')}
             style={{
               background: isExpanded ? "white" : "#F6F6F6",
               boxShadow: isExpanded ? "0px 0px 2px 0px #00000040" : "none"

@@ -3,8 +3,10 @@ import Vector from "@/assets/Vector 1.svg";
 import Background from "@/assets/Background.svg";
 import ChatInterface from "./ChatInterface";
 import { useState, useRef } from "react";
+import { useTranslation } from "@/utils/translations";
 
 const WelcomeScreen = ({ selectedLanguage }) => {
+  const { t } = useTranslation(selectedLanguage);
   const [isExpanded, setIsExpanded] = useState(false);
   const chatInterfaceRef = useRef();
 
@@ -55,14 +57,14 @@ const WelcomeScreen = ({ selectedLanguage }) => {
           {/* Welcome Content */}
           <div className="space-y-6 mb-6">
             <h1 className="text-4xl lg:text-[40px] xl:text-[40px] font-bold text-gray-900 leading-tight">
-              Welcome to HR Connect
+              {t('welcomeTitle')}
               {/* Enhanced Decorative Underline */}
               <div className="flex justify-center">
                    <img src={Vector} alt="Vector"></img>
               </div>
             </h1>
             <p className="text-xl lg:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed font-[400]">
-              Your personal HR assistant for leave requests, payslips, and more.
+              {t('welcomeSubtitle')}
             </p>
           </div>
         </div>

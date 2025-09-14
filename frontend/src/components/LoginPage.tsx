@@ -1,7 +1,9 @@
 import React from 'react';
 import Login from '@/assets/login.svg';
+import { useTranslation } from '@/utils/translations';
 
-const LoginPage = ({ onLogin }) => {
+const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
+  const { t } = useTranslation(selectedLanguage || 'English');
   const handleMicrosoftLogin = () => {
     // Here you would integrate with Microsoft OAuth
     // For now, we'll simulate a successful login
@@ -15,6 +17,34 @@ const LoginPage = ({ onLogin }) => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
+      {/* Language Toggle - Fixed position */}
+      <div className="fixed top-4 right-4 z-50">
+        <div className="flex bg-gray-200 rounded-full p-1">
+          <button
+            onClick={() => onLanguageChange("Japanese")}
+            className={`py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
+              selectedLanguage === "Japanese"
+                ? "text-white shadow-sm"
+                : "text-gray-600 bg-transparent hover:bg-gray-300"
+            }`}
+            style={selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {}}
+          >
+            Japanese
+          </button>
+          <button
+            onClick={() => onLanguageChange("English")}
+            className={`py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
+              selectedLanguage === "English"
+                ? "text-white shadow-sm"
+                : "text-gray-600 bg-transparent hover:bg-gray-300"
+            }`}
+            style={selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {}}
+          >
+            English
+          </button>
+        </div>
+      </div>
+
       <div className="w-full max-w-4xl mx-auto">
         <div className="flex flex-col items-center justify-center text-center space-y-12">
           
@@ -34,15 +64,15 @@ const LoginPage = ({ onLogin }) => {
           <div className="w-full text-center">
             {/* Main Heading */}
             <h1 className="text-4xl lg:text-[40px] font-bold text-gray-900 mb-6 leading-tight">
-              Simplifying Work,
+              {t('simplifyingWork')}
               <span className="bg-clip-text">
-                One Query at a Time
+                {t('oneQuery')}
               </span>
             </h1>
-            
+
             {/* Subtitle */}
             <p className="text-gray-600 text-lg mb-[24px] leading-relaxed">
-              Your one-stop assistant for all HR queries – salary, leave, benefits, and more.
+              {t('oneStopAssistant')}
             </p>
             
             {/* Microsoft Login Button */}
@@ -67,7 +97,7 @@ const LoginPage = ({ onLogin }) => {
                   <path d="M11.4 12.6H0V24h11.4V12.6z" fill="#05a6f0"/>
                   <path d="M24 12.6H12.6V24H24V12.6z" fill="#ffba08"/>
                 </svg>
-                <span>Login via Microsoft Account</span>
+                <span>{t('loginButton')}</span>
               </button>
             </div>
           </div>
