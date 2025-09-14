@@ -993,8 +993,11 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
             onKeyDown={handleKeyPress}
             onClick={handleClick}
             placeholder="Ask HR Bot"
-            style={{ background: "#C7F5FF" }}
-            className={`pr-16 bg-white border-gray-200 shadow-lg rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
+            style={{
+              background: isExpanded ? "white" : "#F6F6F6",
+              boxShadow: isExpanded ? "0px 0px 2px 0px #00000040" : "none"
+            }}
+            className={`pr-16 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
               isExpanded ? "h-16 w-full text-lg" : "h-10 w-full"
             }`}
             disabled={isLoadingUserQuery}

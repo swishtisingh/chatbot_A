@@ -8,6 +8,10 @@ interface HRBotHeaderProps {
 }
 
 const HRBotHeader = ({ onMenuClick }: HRBotHeaderProps) => {
+  const handleEmailClick = () => {
+    window.location.href = 'mailto:';
+  };
+
   return (
     <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-50">
       <div className="flex items-center gap-2">
@@ -26,7 +30,7 @@ const HRBotHeader = ({ onMenuClick }: HRBotHeaderProps) => {
             <Info className="w-4 h-4 text-blue-600" />
           </div>
         </Button>
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" onClick={handleEmailClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Mail className="w-4 h-4 text-blue-600" />
           </div>
