@@ -2,13 +2,20 @@ import CentralImg from "@/assets/Onboarding-bro 1.svg";
 import Vector from "@/assets/Vector 1.svg";
 import Background from "@/assets/Background.svg";
 import ChatInterface from "./ChatInterface";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useTranslation } from "@/utils/translations";
 
 const WelcomeScreen = ({ selectedLanguage }) => {
   const { t } = useTranslation(selectedLanguage);
+  console.log('WelcomeScreen selectedLanguage:', selectedLanguage);
+  console.log('WelcomeScreen welcomeTitle translation:', t('welcomeTitle'));
   const [isExpanded, setIsExpanded] = useState(false);
   const chatInterfaceRef = useRef();
+
+  // Force re-render when language changes
+  useEffect(() => {
+    console.log('WelcomeScreen useEffect - language changed to:', selectedLanguage);
+  }, [selectedLanguage]);
 
   // Expose reset function to be called from parent
   const resetChat = () => {
@@ -39,7 +46,7 @@ const WelcomeScreen = ({ selectedLanguage }) => {
       }`}></div>
       
       {!isExpanded && (
-        <div className="max-w-2xl mx-auto text-center relative z-10">
+        <div key={selectedLanguage} className="max-w-2xl mx-auto text-center relative z-10">
           {/* HR Team Illustration */}
           <div className="mb-2 lg:mb-6">
             <div className="w-full max-w-[289px] mx-auto rounded-3xl">

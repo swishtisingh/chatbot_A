@@ -28,6 +28,23 @@ export const translations = {
     thumbsDown: "Thumbs down",
     loadingSuggestions: "Loading suggestions...",
 
+    // Language buttons
+    japanese: "Japanese",
+    english: "English",
+
+    // User profile
+    adminName: "Admin",
+    adminEmail: "Admin@cubastion.com",
+
+    // Fallback messages
+    fallbackWelcome: "Welcome! I'm ready to help with your HR queries.",
+
+    // Categories
+    leaveRequest: "Leave Request",
+    payslip: "Payslip",
+    benefits: "Benefits",
+    policies: "Policies",
+
     // Welcome message variations
     simplifyingWork: "Simplifying Work,",
     oneQuery: "One Query at a Time",
@@ -63,6 +80,23 @@ export const translations = {
     thumbsDown: "よくない",
     loadingSuggestions: "候補を読み込み中...",
 
+    // Language buttons
+    japanese: "日本語",
+    english: "英語",
+
+    // User profile
+    adminName: "管理者",
+    adminEmail: "Admin@cubastion.com",
+
+    // Fallback messages
+    fallbackWelcome: "ようこそ！HRクエリのお手伝いをいたします。",
+
+    // Categories
+    leaveRequest: "休暇申請",
+    payslip: "給与明細",
+    benefits: "福利厚生",
+    policies: "ポリシー",
+
     // Welcome message variations
     simplifyingWork: "仕事を簡素化し、",
     oneQuery: "一度に一つのクエリ",
@@ -74,7 +108,10 @@ export const useTranslation = (language: string) => {
   const currentLanguage = language === "Japanese" ? "Japanese" : "English";
   return {
     t: (key: string) => {
-      return translations[currentLanguage][key] || translations.English[key] || key;
+      const translation = translations[currentLanguage]?.[key] || translations.English[key] || key;
+      // Debug logging (remove in production)
+      // console.log(`Translation for "${key}" in ${currentLanguage}: "${translation}"`);
+      return translation;
     },
     language: currentLanguage
   };

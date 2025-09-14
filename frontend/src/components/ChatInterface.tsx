@@ -585,15 +585,15 @@ const ChatInterface = forwardRef(({ isExpanded, setIsExpanded, selectedLanguage 
         
       } else {
         // Set fallback message if API fails
-        setWelcomeMessage("Welcome! I'm ready to help with your HR queries.");
+        setWelcomeMessage(t('fallbackWelcome'));
       }
     } catch (error) {
       console.error('API call failed:', error);
       // Set fallback message if API fails
-      setWelcomeMessage("Welcome! I'm ready to help with your HR queries.");
-      
+      setWelcomeMessage(t('fallbackWelcome'));
+
       // Set fallback categories
-      setCategories(["Leave Request", "Payslip", "Benefits", "Policies"]);
+      setCategories([t('leaveRequest'), t('payslip'), t('benefits'), t('policies')]);
     }
   }
   // If already expanded, do nothing - just allow normal input focus

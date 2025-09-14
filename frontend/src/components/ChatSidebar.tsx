@@ -77,7 +77,7 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
                 }`}
                 style={selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {}}
               >
-                Japanese
+                {t('japanese')}
               </button>
               <button
                 onClick={() => onLanguageChange("English")}
@@ -88,7 +88,7 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
                 }`}
                 style={selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {}}
               >
-                English
+                {t('english')}
               </button>
             </div>
           </div>

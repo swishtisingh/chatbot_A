@@ -18,7 +18,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
       {/* Language Toggle - Fixed position */}
-      <div className="fixed top-4 right-4 z-50">
+      {/* <div className="fixed top-4 right-4 z-50">
         <div className="flex bg-gray-200 rounded-full p-1">
           <button
             onClick={() => onLanguageChange("Japanese")}
@@ -29,7 +29,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
             }`}
             style={selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {}}
           >
-            Japanese
+            {t('japanese')}
           </button>
           <button
             onClick={() => onLanguageChange("English")}
@@ -40,10 +40,10 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
             }`}
             style={selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {}}
           >
-            English
+            {t('english')}
           </button>
         </div>
-      </div>
+      </div> */}
 
       <div className="w-full max-w-4xl mx-auto">
         <div className="flex flex-col items-center justify-center text-center space-y-12">
