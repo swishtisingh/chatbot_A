@@ -269,7 +269,7 @@ const ChatInterface = forwardRef(
 
         try {
           // Map the UI language to the API language code
-          const languageCode = selectedLanguage === "Japanese" ? "jp" : "en";
+          const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
 
           // Call the new /ask API with the selected language
           const askResponse = await apiService.askQuestion(
