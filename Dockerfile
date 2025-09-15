@@ -83,13 +83,15 @@ COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 RUN addgroup -g 1001 -S appgroup && \
     adduser -S appuser -u 1001 -G appgroup
 
-# Set permissions
-RUN chown -R appuser:appgroup /app && \
+# Create necessary directories and set proper permissions
+RUN mkdir -p /tmp && \
+    chown -R appuser:appgroup /app && \
     chown -R appuser:appgroup /var/cache/nginx && \
     chown -R appuser:appgroup /var/log/nginx && \
     chown -R appuser:appgroup /etc/nginx/conf.d && \
     touch /var/run/nginx.pid && \
-    chown -R appuser:appgroup /var/run/nginx.pid
+    chown -R appuser:appgroup /var/run/nginx.pid && \
+    chown -R appuser:appgroup /tmp
 
 # Switch to non-root user
 USER appuser
