@@ -62,8 +62,12 @@ RUN apk add --no-cache \
 # Create application directory
 WORKDIR /app
 
-# Copy backend venv and app
-COPY --from=backend-builder /app/venv /app/venv
+# Install Python dependencies directly in the final stage
+COPY backend/requirements.txt ./backend/
+RUN python3 -m pip install --no-cache-dir --upgrade pip && \
+    python3 -m pip install --no-cache-dir -r ./backend/requirements.txt
+
+# Copy backend application
 COPY --from=backend-builder /app/backend ./backend
 
 # Ensure venv is active
