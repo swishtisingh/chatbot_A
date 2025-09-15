@@ -12,6 +12,12 @@ export const translations = {
     // Sidebar
     newChat: "New chat",
     recents: "Recents",
+    clearHistory: "Clear History",
+    clearHistoryConfirm: "Are you sure you want to clear all chat history?",
+    delete: "Delete",
+    deleteChat: "Delete Chat",
+    deleteChatConfirm: "Are you sure you want to delete this chat? This action cannot be undone.",
+    cancel: "Cancel",
 
     // Header
     logout: "Logout",
@@ -34,7 +40,7 @@ export const translations = {
 
     // User profile
     adminName: "Admin",
-    adminEmail: "Admin@cubastion.com",
+    adminEmail: "Admin@daimlertruck.com",
 
     // Fallback messages
     fallbackWelcome: "Welcome! I'm ready to help with your HR queries.",
@@ -64,6 +70,12 @@ export const translations = {
     // Sidebar
     newChat: "新しいチャット",
     recents: "最近の履歴",
+    clearHistory: "履歴をクリア",
+    clearHistoryConfirm: "すべてのチャット履歴をクリアしてもよろしいですか？",
+    delete: "削除",
+    deleteChat: "チャットを削除",
+    deleteChatConfirm: "このチャットを削除してもよろしいですか？この操作は元に戻せません。",
+    cancel: "キャンセル",
 
     // Header
     logout: "ログアウト",
@@ -86,7 +98,7 @@ export const translations = {
 
     // User profile
     adminName: "管理者",
-    adminEmail: "Admin@cubastion.com",
+    adminEmail: "Admin@daimlertruck.com",
 
     // Fallback messages
     fallbackWelcome: "ようこそ！HRクエリのお手伝いをいたします。",
