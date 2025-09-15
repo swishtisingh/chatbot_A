@@ -747,32 +747,35 @@ const ChatInterface = forwardRef(
                     </div>
                   </div>
                 </div>
-                <div className="flex space-x-1">
-                  <button
-                    className="p-1 rounded transition-colors"
-                    onClick={() => handleThumbsUp("welcome")}
-                  >
-                    <ThumbsUp
-                      className={`w-4 h-4 transition-colors ${
-                        feedbackState["welcome"] === "up"
-                          ? "text-green-500"
-                          : "text-gray-400 hover:text-green-500"
-                      }`}
-                    />
-                  </button>
-                  <button
-                    className="p-1 rounded transition-colors"
-                    onClick={() => handleThumbsDown("welcome")}
-                  >
-                    <ThumbsDown
-                      className={`w-4 h-4 transition-colors ${
-                        feedbackState["welcome"] === "down"
-                          ? "text-red-500"
-                          : "text-gray-400 hover:text-red-500"
-                      }`}
-                    />
-                  </button>
-                </div>
+                {/* Only show feedback buttons when welcomeMessage exists and not in any loading state */}
+                {welcomeMessage && !isLoadingSubcategories && !isLoadingQuestions && !isLoadingAnswer && !isLoadingUserQuery && (
+                  <div className="flex space-x-1">
+                    <button
+                      className="p-1 rounded transition-colors"
+                      onClick={() => handleThumbsUp("welcome")}
+                    >
+                      <ThumbsUp
+                        className={`w-4 h-4 transition-colors ${
+                          feedbackState["welcome"] === "up"
+                            ? "text-green-500"
+                            : "text-gray-400 hover:text-green-500"
+                        }`}
+                      />
+                    </button>
+                    <button
+                      className="p-1 rounded transition-colors"
+                      onClick={() => handleThumbsDown("welcome")}
+                    >
+                      <ThumbsDown
+                        className={`w-4 h-4 transition-colors ${
+                          feedbackState["welcome"] === "down"
+                            ? "text-red-500"
+                            : "text-gray-400 hover:text-red-500"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Quick Action Buttons - Show categories from API below the welcome message */}
