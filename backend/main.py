@@ -16,7 +16,7 @@ import unicodedata
 
 # --- load .env relative to THIS file ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
-load_dotenv(ENV_PATH)
+load_dotenv(ENV_PATH)  # <- no need to cd into the folder anymore
 
 # === Env ===
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
@@ -31,13 +31,8 @@ CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.60"))
 TOP_K                = int(os.getenv("TOP_K", "3"))
 ALLOWED_ORIGINS      = os.getenv("ALLOWED_ORIGINS", "*")
 
-# Resolve TSV paths relative to this file (so 'data/...' works from anywhere)
-BASE_DIR = Path(__file__).resolve().parent
-def _resolve(p: str) -> str:
-    if not p:
-        return ""
-    p = p.strip()
-    return p if p.startswith("/") else str((BASE_DIR / p).resolve())
+SUGGEST_TSV_EN = os.getenv("SUGGEST_TSV_EN", "")
+SUGGEST_TSV_JP = os.getenv("SUGGEST_TSV_JP", "")
 
 # === App ===
 app = FastAPI(title="HR Chatbot Backend", version="1.0.0")
@@ -49,46 +44,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ===== Lang helpers (from version A) =====
-def _norm_lang(v: Optional[str]) -> str:
-    """
-    Normalize FE values:
-      - 'jp', 'jpn', 'ja-jp' => 'ja'
-      - 'en', 'en-US'        => 'en'
-      - else DEFAULT_LANG
-    """
-    l = (v or DEFAULT_LANG).lower()
-    if l in ("ja", "jp", "jpn", "ja-jp"):
-        return "ja"
-    if l.startswith("en"):
-        return "en"
-    return DEFAULT_LANG
+# === Suggest index boot ===
+index.load_tsv(SUGGEST_TSV_EN, "en")
+index.load_tsv(SUGGEST_TSV_JP, "ja")
 
-def pick_project(lang: Optional[str]) -> str:
-    """Select Azure QnA project per language (ja -> JP project, else EN)."""
-    nl = _norm_lang(lang)
-    if nl == "ja" and AZURE_QNA_PROJECT_JP:
-        return AZURE_QNA_PROJECT_JP
-    return AZURE_QNA_PROJECT_EN
-
-def _mask(s: str, keep: int = 4) -> str:
-    if not s: return ""
-    return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
-
-# ===== Suggest preload on startup (from version A) =====
-@app.on_event("startup")
-def _load_suggest():
-    try:
-        index.load_tsv(SUGGEST_TSV_EN, "en")
-        index.load_tsv(SUGGEST_TSV_JP, "ja")  # keep 'ja' as key in index
-    except Exception as e:
-        print("[startup] suggest load error:", e)
-
-# ===== Models =====
+# === Models ===
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1)
-    # Accept "jp" too; will be normalized to "ja"
-    lang: Optional[Literal["en", "ja", "jp"]] = None
+    lang: Optional[Literal["en", "ja"]] = None
     top: int = TOP_K
 
 class AskResponse(BaseModel):
@@ -97,7 +60,6 @@ class AskResponse(BaseModel):
     confidence: Optional[float] = None
     source: Optional[str] = None
 
-# ---- Flow/FAQ response models (from version B) ----
 class CategoriesResponse(BaseModel):
     global_description: str
     categories: List[str]
@@ -122,7 +84,17 @@ class FlowRequest(BaseModel):
     question: Optional[str] = None
 
 
-# ===== Content loaders (from version B, kept as-is) =====
+# === Helpers ===
+def pick_project(lang: Optional[str]) -> str:
+    l = (lang or DEFAULT_LANG).lower()
+    if l == "ja" and AZURE_QNA_PROJECT_JP:
+        return AZURE_QNA_PROJECT_JP
+    return AZURE_QNA_PROJECT_EN
+
+def _mask(s: str, keep: int = 4) -> str:
+    if not s: return ""
+    return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
+
 def load_flow_data(lang: str) -> List[dict]:
     try:
         file_suffix = "en" if lang.lower() == "en" else "jp"
@@ -160,7 +132,6 @@ def load_faq_data(lang: str) -> dict:
         print(f"Error loading FAQ data for {lang}: {e}")
         return {}
 
-
 # === Endpoints ===
 @app.get("/health")
 def health():
@@ -168,6 +139,7 @@ def health():
 
 @app.get("/config")
 def show_config():
+    # Verify the app sees the same values as your test script
     return {
         "DEFAULT_LANG": DEFAULT_LANG,
         "PROJECT_EN": AZURE_QNA_PROJECT_EN,
@@ -183,7 +155,7 @@ def show_config():
 
 @app.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest):
-    proj = pick_project(req.lang)  # normalization inside
+    proj = pick_project(req.lang)
     try:
         raw = query_kb(
             question=req.question,
@@ -191,7 +163,7 @@ def ask(req: AskRequest):
             top=max(req.top, TOP_K)
         )
     except QnAError as e:
-        print("AZURE_QNA_ERROR:", e)
+        print("AZURE_QNA_ERROR:", e)  # show upstream status/body in console
         return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
 
     answers = raw.get("answers") or []
@@ -210,22 +182,13 @@ def ask(req: AskRequest):
 
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
-    lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
     return {"items": index.suggest(q, lang, k)}
 
 @app.post("/suggest/reload")
 def suggest_reload():
-    """
-    Reload EN+JA suggestion TSVs at runtime (no restart needed).
-    Use when you update files in ./data.
-    """
     index.load_tsv(SUGGEST_TSV_EN, "en")
     index.load_tsv(SUGGEST_TSV_JP, "ja")
-    return {
-        "ok": True,
-        "en_count": len(index.q_by_lang.get("en", [])),
-        "jp_count": len(index.q_by_lang.get("ja", [])),
-    }
+    return {"ok": True, "en_count": len(index.q_by_lang.get("en", [])), "jp_count": len(index.q_by_lang.get("ja", []))}
 
 
 # --- Flow GET endpoints ---
