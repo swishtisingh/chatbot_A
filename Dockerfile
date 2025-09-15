@@ -94,11 +94,11 @@ RUN mkdir -p /tmp && \
 USER appuser
 
 # Expose ports
-EXPOSE 80 8000
+EXPOSE 8080 8000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=30s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost/health && curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://localhost:8080/health && curl -f http://localhost:8000/health || exit 1
 
 # Labels
 LABEL maintainer="HR Chatbot Team"
