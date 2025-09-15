@@ -4,7 +4,7 @@
 
 **Q:** 既に他部に移った元配下の Smart Life の勤怠入力や承認につ いてのリマインダーメールが届きます。どうしたら良いですか。
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください</p>
 
 ---
 
@@ -12,14 +12,14 @@
 
 **Q:** Smart Life の承認をしようとしていますが、承認で きませ ん。どうしたら良いですか。
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>エラーのスクリーンショットを添えて<a href="mftbc_hr_service.desk@daimlertruck.com" target="_blank">HRサービスデスク</a>に連絡ください。</p>
 
 ---
 ## MFTBC_HR_JP000C
 
 **Q:** 在宅勤務  (work at home) について  Work from home ( テレワー ク) とは  在宅勤務制度の取扱
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>三菱ふそうでは、社員満足度向上を掲げ、2014年1月に「在宅勤務制度」を導入いたしました。 ワークライフバランス推進の取り組みの一環として始まったこの制度は、様々なライフイベント（育児や介護など）に直面している社員、また効率性や生産性をあげたい社員に働き方の柔軟性を提供します。<a href="https://social.cloud.tbintra.net/docs/DOC-98397" target="_blank">在宅勤務制度に関するご案内 </a></p>
 
 ---
 ## MFTBC_HR_JP000D
