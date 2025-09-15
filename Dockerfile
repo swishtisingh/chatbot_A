@@ -1,5 +1,6 @@
+# ============================================================
 # Multi-stage Dockerfile for HR Chatbot (Frontend + Backend)
-# This builds both React frontend and FastAPI backend in a single container
+# ============================================================
 
 # ===== FRONTEND BUILD STAGE =====
 FROM node:18-alpine AS frontend-builder
@@ -21,6 +22,7 @@ COPY frontend/ ./
 # Build the frontend
 RUN npm run build
 
+
 # ===== BACKEND BUILD STAGE =====
 FROM python:3.11-slim AS backend-builder
 
@@ -32,14 +34,16 @@ RUN apt-get update && apt-get install -y \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy backend requirements
+# Copy backend requirements and install into a venv
 COPY backend/requirements.txt ./
-
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m venv /app/venv \
+    && /app/venv/bin/pip install --no-cache-dir -r requirements.txt
 
 # Copy backend source code
 COPY backend/ ./
+
+ENV PATH="/app/venv/bin:$PATH"
+
 
 # ===== FINAL PRODUCTION STAGE =====
 FROM nginx:alpine AS production
@@ -58,12 +62,12 @@ RUN apk add --no-cache \
 # Create application directory
 WORKDIR /app
 
-# Install Python dependencies directly in the final stage
-COPY backend/requirements.txt ./backend/
-RUN pip3 install --no-cache-dir --break-system-packages -r ./backend/requirements.txt
-
-# Copy backend application
+# Copy backend venv and app
+COPY --from=backend-builder /app/venv /app/venv
 COPY --from=backend-builder /app/backend ./backend
+
+# Ensure venv is active
+ENV PATH="/app/venv/bin:$PATH"
 
 # Copy built frontend files
 COPY --from=frontend-builder /app/frontend/dist /usr/share/nginx/html
@@ -79,7 +83,7 @@ COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 RUN addgroup -g 1001 -S appgroup && \
     adduser -S appuser -u 1001 -G appgroup
 
-# Set proper permissions
+# Set permissions
 RUN chown -R appuser:appgroup /app && \
     chown -R appuser:appgroup /var/cache/nginx && \
     chown -R appuser:appgroup /var/log/nginx && \
