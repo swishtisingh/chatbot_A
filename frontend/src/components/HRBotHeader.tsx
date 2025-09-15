@@ -23,7 +23,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderPro
 
   const handleInfoClick = () => {
     // Open PDF file in new tab
-    window.open(pdf, '_blank');
+    // window.open(pdf, '_blank');
   };
 
   const handleLogout = () => {
