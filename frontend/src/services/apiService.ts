@@ -52,13 +52,16 @@ interface AskResponse {
 }
 
 export const apiService = {
-  async getCategories(): Promise<ApiResponse> {
+  async getCategories(language: string = 'en'): Promise<ApiResponse> {
     try {
-      const response = await fetch(`${API_BASE_URL}/categories`, {
-        method: 'GET',
+      const response = await fetch(`${API_BASE_URL}/flow/categories`, {
+        method: 'POST',
         headers: {
           'Content-Type': 'application/json'
-        }
+        },
+        body: JSON.stringify({
+          lang: language
+        })
       });
 
       if (!response.ok) {
@@ -95,24 +98,17 @@ export const apiService = {
     }
   },
 
-  async getSubcategories(category: string): Promise<SubcategoriesResponse> {
+  async getSubcategories(category: string, language: string = 'en'): Promise<SubcategoriesResponse> {
     try {
-      // URL encode the category parameter
-      const encodedCategory = encodeURIComponent(category);
-      
-      const response = await fetch(`${API_BASE_URL}/subcategories?category=${encodedCategory}`, {
-        method: 'GET',
+      const response = await fetch(`${API_BASE_URL}/flow/subcategories`, {
+        method: 'POST',
         headers: {
-          'Accept': 'application/json, text/plain, */*',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Connection': 'keep-alive',
-          'Origin': 'http://localhost:3001',
-          'Referer': 'http://localhost:3001/',
-          'Sec-Fetch-Dest': 'empty',
-          'Sec-Fetch-Mode': 'cors',
-          'Sec-Fetch-Site': 'same-site',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36'
-        }
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          lang: language,
+          category: category
+        })
       });
 
       if (!response.ok) {
@@ -149,29 +145,18 @@ export const apiService = {
     }
   },
 
-  async getQuestions(category: string, subcategory: string): Promise<QuestionsResponse> {
+  async getQuestions(category: string, subcategory: string, language: string = 'en'): Promise<QuestionsResponse> {
     try {
-      // URL encode both parameters
-      const encodedCategory = encodeURIComponent(category);
-      const encodedSubcategory = encodeURIComponent(subcategory);
-      
-      const response = await fetch(`${API_BASE_URL}/questions?category=${encodedCategory}&subcategory=${encodedSubcategory}`, {
-        method: 'GET',
+      const response = await fetch(`${API_BASE_URL}/flow/questions`, {
+        method: 'POST',
         headers: {
-          'Accept': 'application/json, text/plain, */*',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Connection': 'keep-alive',
-          'Origin': 'http://localhost:3001',
-          'Referer': 'http://localhost:3001/',
-          'Sec-Fetch-Dest': 'empty',
-          'Sec-Fetch-Mode': 'cors',
-          'Sec-Fetch-Site': 'same-site',
-          'Sec-GPC': '1',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36',
-          'sec-ch-ua': '"Not;A=Brand";v="99", "Brave";v="139", "Chromium";v="139"',
-          'sec-ch-ua-mobile': '?0',
-          'sec-ch-ua-platform': '"Windows"'
-        }
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          lang: language,
+          category: category,
+          subcategory: subcategory
+        })
       });
 
       if (!response.ok) {
@@ -207,28 +192,17 @@ export const apiService = {
     }
   },
 
-  async getAnswer(question: string): Promise<AnswerResponse> {
+  async getAnswer(question: string, language: string = 'en'): Promise<AnswerResponse> {
     try {
-      // URL encode the question parameter
-      const encodedQuestion = encodeURIComponent(question);
-      
-      const response = await fetch(`${API_BASE_URL}/answer?question=${encodedQuestion}`, {
-        method: 'GET',
+      const response = await fetch(`${API_BASE_URL}/flow/answer`, {
+        method: 'POST',
         headers: {
-          'Accept': 'application/json, text/plain, */*',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Connection': 'keep-alive',
-          'Origin': 'http://localhost:3001',
-          'Referer': 'http://localhost:3001/',
-          'Sec-Fetch-Dest': 'empty',
-          'Sec-Fetch-Mode': 'cors',
-          'Sec-Fetch-Site': 'same-site',
-          'Sec-GPC': '1',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36',
-          'sec-ch-ua': '"Not;A=Brand";v="99", "Brave";v="139", "Chromium";v="139"',
-          'sec-ch-ua-mobile': '?0',
-          'sec-ch-ua-platform': '"Windows"'
-        }
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          lang: language,
+          question: question
+        })
       });
 
       if (!response.ok) {
