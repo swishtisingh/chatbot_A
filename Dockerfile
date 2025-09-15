@@ -10,13 +10,13 @@ WORKDIR /app/frontend
 # Install build dependencies
 RUN apk add --no-cache libc6-compat
 
-# Copy frontend package files
+# Copy package files
 COPY frontend/package.json frontend/package-lock.json* ./
 
-# Install frontend dependencies
-RUN npm ci --only=production && npm cache clean --force
+# Install ALL dependencies (including devDependencies for vite)
+RUN npm ci && npm cache clean --force
 
-# Copy frontend source code
+# Copy frontend source
 COPY frontend/ ./
 
 # Build the frontend
