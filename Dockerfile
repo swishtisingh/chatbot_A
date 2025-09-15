@@ -64,8 +64,8 @@ WORKDIR /app
 
 # Install Python dependencies directly in the final stage
 COPY backend/requirements.txt ./backend/
-RUN python3 -m pip install --no-cache-dir --upgrade pip && \
-    python3 -m pip install --no-cache-dir -r ./backend/requirements.txt
+RUN python3 -m pip install --no-cache-dir --upgrade pip --break-system-packages && \
+    python3 -m pip install --no-cache-dir -r ./backend/requirements.txt --break-system-packages
 
 # Copy backend application
 COPY --from=backend-builder /app/backend ./backend
