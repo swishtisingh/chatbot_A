@@ -370,8 +370,11 @@ const ChatInterface = forwardRef(
         setQuestions([]); // Clear questions when selecting new category
 
         try {
+          // Map the UI language to the API language code
+          const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
           const subcategoriesResponse = await apiService.getSubcategories(
-            buttonText
+            buttonText,
+            languageCode
           );
 
           if (subcategoriesResponse.success && subcategoriesResponse.data) {
@@ -430,9 +433,12 @@ const ChatInterface = forwardRef(
         setQuestions([]); // Clear previous questions
 
         try {
+          // Map the UI language to the API language code
+          const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
           const questionsResponse = await apiService.getQuestions(
             selectedCategory,
-            buttonText
+            buttonText,
+            languageCode
           );
 
           if (questionsResponse.success && questionsResponse.data) {
@@ -482,7 +488,9 @@ const ChatInterface = forwardRef(
         setSelectedQuestion(buttonText);
 
         try {
-          const answerResponse = await apiService.getAnswer(buttonText);
+          // Map the UI language to the API language code
+          const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
+          const answerResponse = await apiService.getAnswer(buttonText, languageCode);
 
           if (answerResponse.success && answerResponse.data) {
             // Updated to use the correct field names from the API response
@@ -597,7 +605,9 @@ const ChatInterface = forwardRef(
 
         // Call API to get categories
         try {
-          const apiResponse = await apiService.getCategories();
+          // Map the UI language to the API language code
+          const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
+          const apiResponse = await apiService.getCategories(languageCode);
 
           if (apiResponse.success && apiResponse.data) {
             const { global_description, categories: apiCategories } =
