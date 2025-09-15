@@ -11,11 +11,14 @@ from pathlib import Path
 from azure_qna import query_kb, QnAError
 from suggest import index
 
+import difflib
+import unicodedata
+
 # --- load .env relative to THIS file (safer) ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
-load_dotenv(ENV_PATH)  # <- no need to cd into the folder anymore
+load_dotenv(ENV_PATH)
 
-# === Env: EXACTLY as in your working setup ===
+# ===== Env =====
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
 
 AZURE_QNA_ENDPOINT   = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
@@ -28,11 +31,19 @@ CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.60"))
 TOP_K                = int(os.getenv("TOP_K", "3"))
 ALLOWED_ORIGINS      = os.getenv("ALLOWED_ORIGINS", "*")
 
-SUGGEST_TSV_EN = os.getenv("SUGGEST_TSV_EN", "")
-SUGGEST_TSV_JP = os.getenv("SUGGEST_TSV_JP", "")
+# Resolve TSV paths relative to this file (so 'data/...' works from anywhere)
+BASE_DIR = Path(__file__).resolve().parent
+def _resolve(p: str) -> str:
+    if not p:
+        return ""
+    p = p.strip()
+    return p if p.startswith("/") else str((BASE_DIR / p).resolve())
 
-# === App ===
-app = FastAPI(title="Azure KB Backend (minimal)", version="1.0.0")
+SUGGEST_TSV_EN = _resolve(os.getenv("SUGGEST_TSV_EN", ""))
+SUGGEST_TSV_JP = _resolve(os.getenv("SUGGEST_TSV_JP", ""))
+
+# ===== App =====
+app = FastAPI(title="HR Chatbot Backend", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if ALLOWED_ORIGINS == "*" else [o.strip() for o in ALLOWED_ORIGINS.split(",")],
@@ -41,13 +52,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# === Suggest index boot ===
-index.load_tsv(SUGGEST_TSV_EN, "en")
-index.load_tsv(SUGGEST_TSV_JP, "ja")
+# Preload suggestions on startup (EN + JA)
+@app.on_event("startup")
+def _load_suggest():
+    try:
+        if SUGGEST_TSV_EN:
+            index.load_tsv(SUGGEST_TSV_EN, "en")
+        if SUGGEST_TSV_JP:
+            index.load_tsv(SUGGEST_TSV_JP, "ja")
+    except Exception as e:
+        print("[startup] suggest load error:", e)
 
-# === Models ===
+# ===== Models =====
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1)
+    # FE may send "jp" → accept and normalize to "ja"
     lang: Optional[Literal["en", "ja", "jp"]] = None
     top: int = TOP_K
 
@@ -70,10 +89,17 @@ class QuestionsResponse(BaseModel):
     questions: List[str]
 
 class AnswerResponse(BaseModel):
-    answer_html: str
-    matched_question: str
+    answer_html: Optional[str] = None
+    matched_question: Optional[str] = None
 
-# === Helpers ===
+# --- POST flow request model ---
+class FlowRequest(BaseModel):
+    lang: Literal["en", "ja"]
+    category: Optional[str] = None
+    subcategory: Optional[str] = None
+    question: Optional[str] = None
+
+# ===== Helpers =====
 def _norm_lang(v: Optional[str]) -> str:
     l = (v or DEFAULT_LANG).lower()
     if l in ("ja", "jp", "jpn", "ja-jp"):  # normalize variants
@@ -93,10 +119,9 @@ def _mask(s: str, keep: int = 4) -> str:
     return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
 
 def load_flow_data(lang: str) -> List[dict]:
-    """Load flow data from JSON files"""
     try:
         file_suffix = "en" if lang.lower() == "en" else "jp"
-        file_path = Path(__file__).parent / "data" / f"flow_{file_suffix}.json"
+        file_path = BASE_DIR / "data" / f"flow_{file_suffix}.json"
         with open(file_path, 'r', encoding='utf-8') as f:
             return json.load(f)
     except Exception as e:
@@ -104,14 +129,12 @@ def load_flow_data(lang: str) -> List[dict]:
         return []
 
 def load_faq_data(lang: str) -> dict:
-    """Load FAQ data from markdown files"""
     try:
         file_suffix = "en" if lang.lower() == "en" else "jp"
-        file_path = Path(__file__).parent / "data" / f"HR_FAQ_{file_suffix}.md"
+        file_path = BASE_DIR / "data" / f"HR_FAQ_{file_suffix}.md"
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
 
-        # Parse markdown content into Q&A pairs
         faq_dict = {}
         sections = content.split('---')
 
@@ -120,7 +143,6 @@ def load_faq_data(lang: str) -> dict:
                 try:
                     q_match = re.search(r'\*\*Q:\*\*\s*(.+?)\s*\*\*A:\*\*', section, re.DOTALL)
                     a_match = re.search(r'\*\*A:\*\*\s*(.+)', section, re.DOTALL)
-
                     if q_match and a_match:
                         question = q_match.group(1).strip()
                         answer = a_match.group(1).strip()
@@ -128,20 +150,28 @@ def load_faq_data(lang: str) -> dict:
                 except Exception as e:
                     print(f"Error parsing FAQ section: {e}")
                     continue
-
         return faq_dict
     except Exception as e:
         print(f"Error loading FAQ data for {lang}: {e}")
         return {}
 
-# === Endpoints ===
+def normalize_text(s: str) -> str:
+    """Normalize Japanese/English text for comparison."""
+    if not s:
+        return ""
+    # Normalize fullwidth/halfwidth forms
+    s = unicodedata.normalize("NFKC", s)
+    # Remove extra spaces
+    s = re.sub(r"\s+", "", s)
+    return s.strip().lower()
+
+# ===== Endpoints =====
 @app.get("/health")
 def health():
     return {"ok": True, "version": "1.0.0"}
 
 @app.get("/config")
 def show_config():
-    # Verify the app sees the same values as your test script
     return {
         "DEFAULT_LANG": DEFAULT_LANG,
         "PROJECT_EN": AZURE_QNA_PROJECT_EN,
@@ -184,97 +214,98 @@ def ask(req: AskRequest):
 
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
-    lang = _norm_lang(lang) 
+    lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
     return {"items": index.suggest(q, lang, k)}
 
 @app.post("/suggest/reload")
 def suggest_reload():
-    index.load_tsv(SUGGEST_TSV_EN, "en")
-    index.load_tsv(SUGGEST_TSV_JP, "ja")
-    return {"ok": True, "en_count": len(index.q_by_lang.get("en", [])), "jp_count": len(index.q_by_lang.get("ja", []))}
+    if SUGGEST_TSV_EN:
+        index.load_tsv(SUGGEST_TSV_EN, "en")
+    if SUGGEST_TSV_JP:
+        index.load_tsv(SUGGEST_TSV_JP, "ja")
+    return {
+        "ok": True,
+        "en_count": len(index.q_by_lang.get("en", [])),
+        "jp_count": len(index.q_by_lang.get("ja", [])),
+    }
 
+# --- Flow GET endpoints ---
 @app.get("/categories", response_model=CategoriesResponse)
 def get_categories(lang: str = "en"):
-    """Get all categories with global description"""
     flow_data = load_flow_data(lang)
     if not flow_data:
         raise HTTPException(status_code=500, detail="Could not load flow data")
-
-    # Get unique categories and global description
     categories = list(dict.fromkeys([item["category"] for item in flow_data]))
-    global_description = flow_data[0].get("global_description", "") if flow_data else ""
-
-    return CategoriesResponse(
-        global_description=global_description,
-        categories=categories
-    )
+    global_description = flow_data[0].get("global_description", "")
+    return CategoriesResponse(global_description=global_description, categories=categories)
 
 @app.get("/subcategories", response_model=SubcategoriesResponse)
 def get_subcategories(category: str, lang: str = "en"):
-    """Get subcategories for a specific category"""
     flow_data = load_flow_data(lang)
-    if not flow_data:
-        raise HTTPException(status_code=500, detail="Could not load flow data")
-
-    # Filter by category and get unique subcategories
     category_items = [item for item in flow_data if item["category"] == category]
     if not category_items:
         raise HTTPException(status_code=404, detail=f"Category '{category}' not found")
-
     subcategories = list(dict.fromkeys([item["sub_category"] for item in category_items]))
     sub_category_description = category_items[0].get("sub_category_description", "")
-
-    return SubcategoriesResponse(
-        subcategories=subcategories,
-        sub_category_description=sub_category_description
-    )
+    return SubcategoriesResponse(subcategories=subcategories, sub_category_description=sub_category_description)
 
 @app.get("/questions", response_model=QuestionsResponse)
 def get_questions(category: str, subcategory: str, lang: str = "en"):
-    """Get questions for a specific category and subcategory"""
     flow_data = load_flow_data(lang)
-    if not flow_data:
-        raise HTTPException(status_code=500, detail="Could not load flow data")
-
-    # Find matching item
-    matching_item = None
     for item in flow_data:
         if item["category"] == category and item["sub_category"] == subcategory:
-            matching_item = item
-            break
-
-    if not matching_item:
-        raise HTTPException(status_code=404, detail=f"No questions found for category '{category}' and subcategory '{subcategory}'")
-
-    return QuestionsResponse(
-        description=matching_item.get("description", ""),
-        questions=matching_item.get("questions", [])
-    )
+            return QuestionsResponse(description=item.get("description", ""), questions=item.get("questions", []))
+    raise HTTPException(status_code=404, detail=f"No questions found for category '{category}' and subcategory '{subcategory}'")
 
 @app.get("/answer", response_model=AnswerResponse)
 def get_answer(question: str, lang: str = "en"):
-    """Get answer for a specific question from FAQ data"""
     faq_data = load_faq_data(lang)
     if not faq_data:
-        raise HTTPException(status_code=500, detail="Could not load FAQ data")
+        raise HTTPException(status_code=500, detail="FAQ data not loaded")
 
-    # Try to find exact match first
-    if question in faq_data:
-        return AnswerResponse(
-            answer_html=faq_data[question],
-            matched_question=question
-        )
+    norm_q = normalize_text(question)
 
-    # Try to find partial match
+    # Try exact normalized match
     for faq_question, answer in faq_data.items():
-        if question.lower() in faq_question.lower() or faq_question.lower() in question.lower():
-            return AnswerResponse(
-                answer_html=answer,
-                matched_question=faq_question
-            )
+        if normalize_text(faq_question) == norm_q:
+            return AnswerResponse(answer_html=answer, matched_question=faq_question)
 
-    # If no match found, return a generic response
+    # Try fuzzy match
+    questions = list(faq_data.keys())
+    norm_questions = [normalize_text(q) for q in questions]
+    matches = difflib.get_close_matches(norm_q, norm_questions, n=1, cutoff=0.6)
+
+    if matches:
+        best_norm = matches[0]
+        # Map back to original question
+        for fq, norm_fq in zip(questions, norm_questions):
+            if norm_fq == best_norm:
+                return AnswerResponse(answer_html=faq_data[fq], matched_question=fq)
+
     raise HTTPException(status_code=404, detail="No answer found for the question")
+
+# --- Flow POST endpoints (for frontend) ---
+@app.post("/flow/categories", response_model=CategoriesResponse)
+def post_categories(req: FlowRequest):
+    return get_categories(req.lang)
+
+@app.post("/flow/subcategories", response_model=SubcategoriesResponse)
+def post_subcategories(req: FlowRequest):
+    if not req.category:
+        raise HTTPException(status_code=400, detail="category is required")
+    return get_subcategories(req.category, req.lang)
+
+@app.post("/flow/questions", response_model=QuestionsResponse)
+def post_questions(req: FlowRequest):
+    if not req.category or not req.subcategory:
+        raise HTTPException(status_code=400, detail="category and subcategory are required")
+    return get_questions(req.category, req.subcategory, req.lang)
+
+@app.post("/flow/answer", response_model=AnswerResponse)
+def post_answer(req: FlowRequest):
+    if not req.question:
+        raise HTTPException(status_code=400, detail="question is required")
+    return get_answer(req.question, req.lang)
 
 @app.get("/diag/ping")
 def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
