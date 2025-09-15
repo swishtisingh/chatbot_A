@@ -28,16 +28,8 @@ CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.60"))
 TOP_K                = int(os.getenv("TOP_K", "3"))
 ALLOWED_ORIGINS      = os.getenv("ALLOWED_ORIGINS", "*")
 
-# === Resolve TSV paths relative to this file (so 'data/...' works from anywhere) ===
-BASE_DIR = Path(__file__).resolve().parent
-def _resolve(p: str) -> str:
-    if not p:
-        return ""
-    p = p.strip()
-    return p if p.startswith("/") else str((BASE_DIR / p).resolve())
-
-SUGGEST_TSV_EN = _resolve(os.getenv("SUGGEST_TSV_EN", ""))
-SUGGEST_TSV_JP = _resolve(os.getenv("SUGGEST_TSV_JP", ""))
+SUGGEST_TSV_EN = os.getenv("SUGGEST_TSV_EN", "")
+SUGGEST_TSV_JP = os.getenv("SUGGEST_TSV_JP", "")
 
 # === App ===
 app = FastAPI(title="Azure KB Backend (minimal)", version="1.0.0")
@@ -49,54 +41,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# === Lang helpers ===
-def _norm_lang(v: Optional[str]) -> str:
-    l = (v or DEFAULT_LANG).lower()
-    if l in ("ja", "jp", "jpn", "ja-jp"):  # normalize variants
-        return "ja"
-    if l.startswith("en"):
-        return "en"
-    return DEFAULT_LANG
-
-def pick_project(lang: Optional[str]) -> str:
-    l = _norm_lang(lang)
-    if l == "ja" and AZURE_QNA_PROJECT_JP:
-        return AZURE_QNA_PROJECT_JP
-    return AZURE_QNA_PROJECT_EN
-
-def _mask(s: str, keep: int = 4) -> str:
-    if not s: return ""
-    return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
-
-# --- strip auto-intros like "Thank you for your question..." / JP polite intros ---
-INTRO_PATTERNS = [
-    # EN variants
-    r"^\s*Thank you for your question[:：].*?(?:I'm here to help.*?(?:information\.)?)?\s*",
-    r"^\s*Thank you for your question\.?\s*",
-    r"^\s*I['’]m here to help.*?\s*",
-    # JP variants
-    r"^\s*ご質問いただきありがとうございます[。．]?\s*",
-    r"^\s*ご質問ありがとうございます[。．]?\s*",
-    r"^\s*お問い合わせありがとうございます[。．]?\s*",
-]
-def clean_answer(s: str) -> str:
-    if not s:
-        return s
-    out = s
-    for pat in INTRO_PATTERNS:
-        out = re.sub(pat, "", out, flags=re.IGNORECASE | re.DOTALL)
-    return out.strip()
-
-# === Suggest index boot (moved to startup; safer for docker/uvicorn) ===
-@app.on_event("startup")
-def _load_suggest():
-    try:
-        if SUGGEST_TSV_EN:
-            index.load_tsv(SUGGEST_TSV_EN, "en")
-        if SUGGEST_TSV_JP:
-            index.load_tsv(SUGGEST_TSV_JP, "ja")
-    except Exception as e:
-        print("[startup] suggest load error:", e)
+# === Suggest index boot ===
+index.load_tsv(SUGGEST_TSV_EN, "en")
+index.load_tsv(SUGGEST_TSV_JP, "ja")
 
 # === Models ===
 class AskRequest(BaseModel):
@@ -126,12 +73,30 @@ class AnswerResponse(BaseModel):
     answer_html: str
     matched_question: str
 
-# === Helpers for Flow/FAQ ===
+# === Helpers ===
+def _norm_lang(v: Optional[str]) -> str:
+    l = (v or DEFAULT_LANG).lower()
+    if l in ("ja", "jp", "jpn", "ja-jp"):  # normalize variants
+        return "ja"
+    if l.startswith("en"):
+        return "en"
+    return DEFAULT_LANG
+
+def pick_project(lang: Optional[str]) -> str:
+    l = _norm_lang(lang)
+    if l == "ja" and AZURE_QNA_PROJECT_JP:
+        return AZURE_QNA_PROJECT_JP
+    return AZURE_QNA_PROJECT_EN
+
+def _mask(s: str, keep: int = 4) -> str:
+    if not s: return ""
+    return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
+
 def load_flow_data(lang: str) -> List[dict]:
     """Load flow data from JSON files"""
     try:
         file_suffix = "en" if lang.lower() == "en" else "jp"
-        file_path = BASE_DIR / "data" / f"flow_{file_suffix}.json"
+        file_path = Path(__file__).parent / "data" / f"flow_{file_suffix}.json"
         with open(file_path, 'r', encoding='utf-8') as f:
             return json.load(f)
     except Exception as e:
@@ -142,7 +107,7 @@ def load_faq_data(lang: str) -> dict:
     """Load FAQ data from markdown files"""
     try:
         file_suffix = "en" if lang.lower() == "en" else "jp"
-        file_path = BASE_DIR / "data" / f"HR_FAQ_{file_suffix}.md"
+        file_path = Path(__file__).parent / "data" / f"HR_FAQ_{file_suffix}.md"
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
 
@@ -208,7 +173,7 @@ def ask(req: AskRequest):
         return AskResponse(mode="fallback", answer="No answer found. Please rephrase.")
 
     best = answers[0]
-    ans = clean_answer((best.get("answer") or "").strip())  # << change #2: strip intros
+    ans = (best.get("answer") or "").strip()
     conf = float(best.get("confidenceScore") or 0.0)
     src = best.get("source")
 
@@ -224,11 +189,8 @@ def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
 
 @app.post("/suggest/reload")
 def suggest_reload():
-    # runtime reload (no restart needed)
-    if SUGGEST_TSV_EN:
-        index.load_tsv(SUGGEST_TSV_EN, "en")
-    if SUGGEST_TSV_JP:
-        index.load_tsv(SUGGEST_TSV_JP, "ja")
+    index.load_tsv(SUGGEST_TSV_EN, "en")
+    index.load_tsv(SUGGEST_TSV_JP, "ja")
     return {"ok": True, "en_count": len(index.q_by_lang.get("en", [])), "jp_count": len(index.q_by_lang.get("ja", []))}
 
 @app.get("/categories", response_model=CategoriesResponse)
