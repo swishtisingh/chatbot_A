@@ -252,6 +252,10 @@ const ChatInterface = forwardRef(
         setSuggestions([]);
         setSelectedSuggestionIndex(-1);
 
+        // Disable category and subcategory buttons when new message comes
+        setIsCategoryDisabled(true);
+        setIsSubcategoryDisabled(true);
+
         // Add user message
         const userMessage = {
           type: "user",
