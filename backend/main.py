@@ -13,9 +13,9 @@ from suggest import index
 
 # --- load .env relative to THIS file (safer) ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
-load_dotenv(ENV_PATH)  # <- no need to cd into the folder anymore
+load_dotenv(ENV_PATH)
 
-# === Env: EXACTLY as in your working setup ===
+# ===== Env =====
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
 
 AZURE_QNA_ENDPOINT   = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
@@ -28,10 +28,18 @@ CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.60"))
 TOP_K                = int(os.getenv("TOP_K", "3"))
 ALLOWED_ORIGINS      = os.getenv("ALLOWED_ORIGINS", "*")
 
-SUGGEST_TSV_EN = os.getenv("SUGGEST_TSV_EN", "")
-SUGGEST_TSV_JP = os.getenv("SUGGEST_TSV_JP", "")
+# Resolve TSV paths relative to this file (so 'data/...' works from anywhere)
+BASE_DIR = Path(__file__).resolve().parent
+def _resolve(p: str) -> str:
+    if not p:
+        return ""
+    p = p.strip()
+    return p if p.startswith("/") else str((BASE_DIR / p).resolve())
 
-# === App ===
+SUGGEST_TSV_EN = _resolve(os.getenv("SUGGEST_TSV_EN", ""))
+SUGGEST_TSV_JP = _resolve(os.getenv("SUGGEST_TSV_JP", ""))
+
+# ===== App =====
 app = FastAPI(title="Azure KB Backend (minimal)", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
@@ -41,14 +49,46 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# === Suggest index boot ===
-index.load_tsv(SUGGEST_TSV_EN, "en")
-index.load_tsv(SUGGEST_TSV_JP, "ja")
+# ===== Lang helpers (from version A) =====
+def _norm_lang(v: Optional[str]) -> str:
+    """
+    Normalize FE values:
+      - 'jp', 'jpn', 'ja-jp' => 'ja'
+      - 'en', 'en-US'        => 'en'
+      - else DEFAULT_LANG
+    """
+    l = (v or DEFAULT_LANG).lower()
+    if l in ("ja", "jp", "jpn", "ja-jp"):
+        return "ja"
+    if l.startswith("en"):
+        return "en"
+    return DEFAULT_LANG
 
-# === Models ===
+def pick_project(lang: Optional[str]) -> str:
+    """Select Azure QnA project per language (ja -> JP project, else EN)."""
+    nl = _norm_lang(lang)
+    if nl == "ja" and AZURE_QNA_PROJECT_JP:
+        return AZURE_QNA_PROJECT_JP
+    return AZURE_QNA_PROJECT_EN
+
+def _mask(s: str, keep: int = 4) -> str:
+    if not s: return ""
+    return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
+
+# ===== Suggest preload on startup (from version A) =====
+@app.on_event("startup")
+def _load_suggest():
+    try:
+        index.load_tsv(SUGGEST_TSV_EN, "en")
+        index.load_tsv(SUGGEST_TSV_JP, "ja")  # keep 'ja' as key in index
+    except Exception as e:
+        print("[startup] suggest load error:", e)
+
+# ===== Models =====
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1)
-    lang: Optional[Literal["en", "ja"]] = None
+    # Accept "jp" too; will be normalized to "ja"
+    lang: Optional[Literal["en", "ja", "jp"]] = None
     top: int = TOP_K
 
 class AskResponse(BaseModel):
@@ -57,6 +97,7 @@ class AskResponse(BaseModel):
     confidence: Optional[float] = None
     source: Optional[str] = None
 
+# ---- Flow/FAQ response models (from version B) ----
 class CategoriesResponse(BaseModel):
     global_description: str
     categories: List[str]
@@ -73,17 +114,7 @@ class AnswerResponse(BaseModel):
     answer_html: str
     matched_question: str
 
-# === Helpers ===
-def pick_project(lang: Optional[str]) -> str:
-    l = (lang or DEFAULT_LANG).lower()
-    if l == "ja" and AZURE_QNA_PROJECT_JP:
-        return AZURE_QNA_PROJECT_JP
-    return AZURE_QNA_PROJECT_EN
-
-def _mask(s: str, keep: int = 4) -> str:
-    if not s: return ""
-    return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
-
+# ===== Content loaders (from version B, kept as-is) =====
 def load_flow_data(lang: str) -> List[dict]:
     """Load flow data from JSON files"""
     try:
@@ -126,14 +157,13 @@ def load_faq_data(lang: str) -> dict:
         print(f"Error loading FAQ data for {lang}: {e}")
         return {}
 
-# === Endpoints ===
+# ===== Endpoints (union of both) =====
 @app.get("/health")
 def health():
     return {"ok": True, "version": "1.0.0"}
 
 @app.get("/config")
 def show_config():
-    # Verify the app sees the same values as your test script
     return {
         "DEFAULT_LANG": DEFAULT_LANG,
         "PROJECT_EN": AZURE_QNA_PROJECT_EN,
@@ -149,7 +179,7 @@ def show_config():
 
 @app.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest):
-    proj = pick_project(req.lang)
+    proj = pick_project(req.lang)  # normalization inside
     try:
         raw = query_kb(
             question=req.question,
@@ -157,7 +187,7 @@ def ask(req: AskRequest):
             top=max(req.top, TOP_K)
         )
     except QnAError as e:
-        print("AZURE_QNA_ERROR:", e)  # show upstream status/body in console
+        print("AZURE_QNA_ERROR:", e)
         return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
 
     answers = raw.get("answers") or []
@@ -176,14 +206,24 @@ def ask(req: AskRequest):
 
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
+    lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
     return {"items": index.suggest(q, lang, k)}
 
 @app.post("/suggest/reload")
 def suggest_reload():
+    """
+    Reload EN+JA suggestion TSVs at runtime (no restart needed).
+    Use when you update files in ./data.
+    """
     index.load_tsv(SUGGEST_TSV_EN, "en")
     index.load_tsv(SUGGEST_TSV_JP, "ja")
-    return {"ok": True, "en_count": len(index.q_by_lang.get("en", [])), "jp_count": len(index.q_by_lang.get("ja", []))}
+    return {
+        "ok": True,
+        "en_count": len(index.q_by_lang.get("en", [])),
+        "jp_count": len(index.q_by_lang.get("ja", [])),
+    }
 
+# ---- Flow/FAQ endpoints (from version B, unchanged) ----
 @app.get("/categories", response_model=CategoriesResponse)
 def get_categories(lang: str = "en"):
     """Get all categories with global description"""
@@ -191,7 +231,6 @@ def get_categories(lang: str = "en"):
     if not flow_data:
         raise HTTPException(status_code=500, detail="Could not load flow data")
 
-    # Get unique categories and global description
     categories = list(dict.fromkeys([item["category"] for item in flow_data]))
     global_description = flow_data[0].get("global_description", "") if flow_data else ""
 
@@ -207,7 +246,6 @@ def get_subcategories(category: str, lang: str = "en"):
     if not flow_data:
         raise HTTPException(status_code=500, detail="Could not load flow data")
 
-    # Filter by category and get unique subcategories
     category_items = [item for item in flow_data if item["category"] == category]
     if not category_items:
         raise HTTPException(status_code=404, detail=f"Category '{category}' not found")
@@ -227,7 +265,6 @@ def get_questions(category: str, subcategory: str, lang: str = "en"):
     if not flow_data:
         raise HTTPException(status_code=500, detail="Could not load flow data")
 
-    # Find matching item
     matching_item = None
     for item in flow_data:
         if item["category"] == category and item["sub_category"] == subcategory:
@@ -249,22 +286,17 @@ def get_answer(question: str, lang: str = "en"):
     if not faq_data:
         raise HTTPException(status_code=500, detail="Could not load FAQ data")
 
-    # Try to find exact match first
+    # exact match
     if question in faq_data:
-        return AnswerResponse(
-            answer_html=faq_data[question],
-            matched_question=question
-        )
+        return AnswerResponse(answer_html=faq_data[question], matched_question=question)
 
-    # Try to find partial match
+    # partial contains
+    qlow = question.lower()
     for faq_question, answer in faq_data.items():
-        if question.lower() in faq_question.lower() or faq_question.lower() in question.lower():
-            return AnswerResponse(
-                answer_html=answer,
-                matched_question=faq_question
-            )
+        fq = faq_question.lower()
+        if qlow in fq or fq in qlow:
+            return AnswerResponse(answer_html=answer, matched_question=faq_question)
 
-    # If no match found, return a generic response
     raise HTTPException(status_code=404, detail="No answer found for the question")
 
 @app.get("/diag/ping")
