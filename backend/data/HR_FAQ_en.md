@@ -9580,12 +9580,7 @@ In case there is a fire or another disaster please instantly inform your supervi
 
 **Q:** How can I take child nursing & family nursing leave by hour
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>Please be informed the change in MFTBC child nursing and family nursing care holiday in accordance with the revision of the related Law, which came into effect on January 1, 2021.　　　　　　　　　　　　　
-<br>Employees with flextime (FT) eligibility will be allowed to take such holidays on a hourly basis in addition to a day and a half day basis. <br>　　　　　　
-There is no change in the number of days that can be taken annually.　　　　
-<br>Employees without flextime eligibility will be out of scope for this change as they are engaged in work that is difficult to take the same holiday on a hourly basis.　　　　　　　　　　　　
-However, such employees can still take the holidays on a day and a half day basis.　　　　　　　　
-<br>For more details about this change, please refer <a href="https://social.intra.corpintra.net/docs/DOC-362883" target=" blank"> here</a>.　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>Please be informed the change in MFTBC child nursing and family nursing care holiday in accordance with the revision of the related Law, which came into effect on January 1, 2021. <br>Employees with flextime (FT) eligibility will be allowed to take such holidays on a hourly basis in addition to a day and a half day basis. <br>There is no change in the number of days that can be taken annually. <br>Employees without flextime eligibility will be out of scope for this change as they are engaged in work that is difficult to take the same holiday on a hourly basis.However, such employees can still take the holidays on a day and a half day basis.<br>For more details about this change, please refer <a href="https://social.intra.corpintra.net/docs/DOC-362883" target=" blank"> here</a>.　</p>
 
 ---
 
