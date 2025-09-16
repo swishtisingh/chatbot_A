@@ -26,7 +26,7 @@
 
 **Q:** 36協定とは何ですか
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p> 残業については、労働組合と残業を行なう限度時間に合意する必要があり、それを 36協定と言います （労基法第 36条に定められているため、36協定といいます）。これに合意していない場合は、残業を行なうことはできません。また、この協定に違反すると 6ヶ月以下の懲役、30万円以下の罰金が科される場合があります。 <br> 36協定及び残業協定超過時事前届出については <a href="https://social.cloud.tbintra.net/docs/DOC-95242" target="_blank">こちら</a>をご覧ください。</p>
 
 ---
 
@@ -34,63 +34,46 @@
 
 **Q:** 家族・子供を扶養したい  (扶養控除 )、扶養から外 したい  扶養 家族  (扶養・子供手当 ) の追加・変更手続きについて
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
-
----
-## MFTBC_HR_JP000F
-
-**Q:** 家族・子供を扶養したい  (扶養控除 )、扶養 から外したい  扶養 家族  (扶養・子供手当 ) の追加・変更手続きについて
-
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p><a href="https://social.cloud.tbintra.net/docs/DOC-66477" target="_blank">規則上及び税法上の扶養家族の変更手続き</a><br><a href="https://social.cloud.tbintra.net/docs/DOC-66449" target="_blank">健康保険被扶養者届</a></p>
 
 ---
 ## MFTBC_HR_JP000G
 
 **Q:** 健康保険各種手続き教えて欲しい
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>自動車振興会健康保険組合に加入し、健康保険証をお持ちの方は保険適用内の病気やけがの医療費の7割がカバーされ、清算時に提示することで、自己負担3割で済みます。但し、保険適用外の医療費や入院費（差額ベッドへの入院）や歯の治療で保険が認められていない方法や材料で治療する場合は自費診療となります。</p>
 
 ---
 ## MFTBC_HR_JP000H
 
 **Q:** 雇用保険
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください</p>
 
 ---
 ## MFTBC_HR_JP000I
 
 **Q:** 厚生年金保険
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>近年、少子高齢化が進む中では、高齢者が自立した老後の生活を送るために必要不可欠な社会保険制度です。<br> 在職中にご自身で行っていただく手続きは、<a href="https://social.cloud.tbintra.net/docs/DOC-62715" target="_blank">厚生年金手続き</a>をご覧下さい。</p>
 
 ---
 ## MFTBC_HR_JP000J
 
 **Q:** リロクラブ
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください</p>
 
----
-## MFTBC_HR_JP000K
-
-**Q:** 家族・子供を扶養したい  (扶養控除 )、扶 養から外したい  扶養 家族  (扶養・子供手当 ) の追加・変更手続きについて
-
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+Japanese extra questions
 
 ---
 ## MFTBC_HR_JP000L
 
 **Q:** 入社] 新入社員向け情報
 
-**A:** <b>Q) {{input.text}}</b><p></p><p>個人情報は<a href="https://mftbc-ess.oshrs.com/" target="_blank">OS HRS ESS</a>でご確認になれます。</p>
+**A:** <b>Q) {{input.text}}</b><p></p><p>三菱ふそうトラック・バス株式会社へようこそ！この <a href="https://social.cloud.tbintra.net/docs/DOC-62375" target="_blank">ページ</a>では入社サポートのために最も重要な情報についての概要を提供しています。</p>
 
 ---
-
-
-
-
-
 
 ## QACommuting17
 
