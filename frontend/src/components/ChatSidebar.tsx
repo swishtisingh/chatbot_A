@@ -2,9 +2,16 @@ import React, { useState, useRef, useEffect } from "react";
 import { Menu, MessageSquare, MoreVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewChat from "@/assets/NewChat.svg";
+import HRLogo from "@/assets/HR Logo.svg";
 import { useTranslation } from "@/utils/translations";
+import MenuToggle from "@/assets/Menu.svg";
 
-const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange }) => {
+const ChatSidebar = ({
+  isExpanded,
+  onToggle,
+  selectedLanguage,
+  onLanguageChange,
+}) => {
   const { t } = useTranslation(selectedLanguage);
   const [recentChats, setRecentChats] = useState([
     "How to structure an eff...",
@@ -25,16 +32,18 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
   // Handle clicking outside to close dropdown
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (activeDropdown !== null &&
-          dropdownRefs.current[activeDropdown] &&
-          !dropdownRefs.current[activeDropdown].contains(event.target)) {
+      if (
+        activeDropdown !== null &&
+        dropdownRefs.current[activeDropdown] &&
+        !dropdownRefs.current[activeDropdown].contains(event.target)
+      ) {
         setActiveDropdown(null);
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [activeDropdown]);
 
@@ -46,7 +55,9 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
 
   const confirmDelete = () => {
     if (chatToDelete !== null) {
-      setRecentChats(prevChats => prevChats.filter((_, index) => index !== chatToDelete));
+      setRecentChats((prevChats) =>
+        prevChats.filter((_, index) => index !== chatToDelete)
+      );
     }
     setShowDeleteModal(false);
     setChatToDelete(null);
@@ -86,198 +97,224 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
           isExpanded ? "w-64" : "w-20"
         }`}
       >
-      {isExpanded ? (
-        <div className="p-4 h-full flex flex-col">
-          {/* Toggle Button */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onToggle}
-            className="mb-4 hover:bg-gray-200 self-start"
-          >
-            <Menu className="w-5 h-5" />
-          </Button>
+        {isExpanded ? (
+          <div className="p-4 h-full flex flex-col">
+            {/* Toggle Button */}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onToggle}
+              className="mb-4 hover:bg-gray-200 self-start "
+            >
+              {/* <Menu className="w-5 h-5" /> */}
+              <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
+            </Button>
 
-          {/* New Chat Button */}
-          <Button 
-            onClick={() => {
-              if (window.resetWelcomeScreen) {
-                window.resetWelcomeScreen();
-              }
-            }}
-            className="w-full justify-start gap-2 mb-6 bg-[#C7F5FF] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px]"
-          >
-            <img src={NewChat} alt="New Chat" />
-            {t('newChat')}
-          </Button>
+            {/* HR Chatbot Logo */}
+            <div className="flex justify-left mb-4">
+              <img src={HRLogo} alt="HR Chatbot" className="w-32 h-[42px]" />
+            </div>
 
-          {/* Recent Chats */}
-          <div className="flex-1 overflow-y-auto sidebar-scroll">
-            <h3 className="text-sm font-medium text-gray-600 mb-3">{t('recents')}</h3>
-            <div className="space-y-1">
-              {recentChats.length === 0 ? (
-                <div className="text-center py-8 text-gray-400 text-sm">
-                  <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p>No recent chats</p>
-                </div>
-              ) : (
-                recentChats.map((chat, index) => (
-                  <div key={index} className="relative" ref={el => dropdownRefs.current[index] = el}>
-                    <div className="w-full text-left p-3 rounded-lg text-sm text-gray-700 hover:bg-gray-200 transition-colors duration-150 flex items-center gap-2 group">
-                      <MessageSquare className="w-4 h-4 text-gray-500 flex-shrink-0" />
-                      <span className="truncate flex-1">{chat}</span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleDropdown(index);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-gray-600 transition-opacity duration-200 p-1"
-                      >
-                        <MoreVertical className="w-4 h-4" />
-                      </button>
-                    </div>
+            {/* New Chat Button */}
+            <Button
+              onClick={() => {
+                if (window.resetWelcomeScreen) {
+                  window.resetWelcomeScreen();
+                }
+              }}
+              className="w-full justify-start gap-2 mb-6 bg-[#ECECEC] text-gray-800 rounded-[20px] hover:bg-[#ECECEC] hover:text-gray-800"
+            >
+              <img src={NewChat} alt="New Chat" />
+              {t("newChat")}
+            </Button>
 
-                    {/* Dropdown Menu */}
-                    {activeDropdown === index && (
-                      <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
+            {/* Recent Chats */}
+            <div className="flex-1 overflow-y-auto sidebar-scroll">
+              <h3 className="text-sm font-medium text-gray-600 mb-3">
+                {t("recents")}
+              </h3>
+              <div className="space-y-1">
+                {recentChats.length === 0 ? (
+                  <div className="text-center py-8 text-gray-400 text-sm">
+                    <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>No recent chats</p>
+                  </div>
+                ) : (
+                  recentChats.map((chat, index) => (
+                    <div
+                      key={index}
+                      className="relative"
+                      ref={(el) => (dropdownRefs.current[index] = el)}
+                    >
+                      <div className="w-full text-left p-3 rounded-lg text-sm text-gray-700 hover:bg-gray-200 transition-colors duration-150 flex items-center gap-2 group">
+                        <MessageSquare className="w-4 h-4 text-gray-500 flex-shrink-0" />
+                        <span className="truncate flex-1">{chat}</span>
                         <button
-                          onClick={() => handleDeleteClick(index)}
-                          className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleDropdown(index);
+                          }}
+                          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-gray-600 transition-opacity duration-200 p-1"
                         >
-                          <Trash2 className="w-3 h-3" />
-                          {t('delete')}
+                          <MoreVertical className="w-4 h-4" />
                         </button>
                       </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
 
-          {/* Language Toggle Buttons */}
-          <div className="mt-4 pt-4 border-t border-gray-200">
-            <div className="flex bg-gray-200 rounded-full p-1">
-              <button
-                onClick={() => onLanguageChange("Japanese")}
-                className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
-                  selectedLanguage === "Japanese"
-                    ? "text-white shadow-sm"
-                    : "text-gray-600 bg-transparent hover:bg-gray-300"
-                }`}
-                style={selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {}}
-              >
-                {t('japanese')}
-              </button>
-              <button
-                onClick={() => onLanguageChange("English")}
-                className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
-                  selectedLanguage === "English"
-                    ? "text-white shadow-sm"
-                    : "text-gray-600 bg-transparent hover:bg-gray-300"
-                }`}
-                style={selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {}}
-              >
-                {t('english')}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="h-full bg-gray-50 border-r border-gray-200 w-20 flex flex-col items-center py-4">
-          {/* Toggle Button for collapsed state */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onToggle}
-            className="mb-4 hover:bg-gray-200 w-8 h-8"
-          >
-            <Menu className="w-4 h-4" />
-          </Button>
-
-          {/* New Chat Button for collapsed state */}
-          <Button 
-            onClick={() => {
-              if (window.resetWelcomeScreen) {
-                window.resetWelcomeScreen();
-              }
-            }}
-            size="icon"
-            className="mb-6 bg-[#ECECEC] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px] w-12 h-12"
-          >
-            <img src={NewChat} alt="New Chat" className="w-6 h-6" />
-          </Button>
-
-          {/* Language Toggle Buttons for collapsed state */}
-          <div className="mt-auto mb-4">
-            <div className="flex flex-col bg-gray-200 rounded-full p-1">
-              <button
-                onClick={() => onLanguageChange("Japanese")}
-                className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
-                  selectedLanguage === "Japanese"
-                    ? "text-white shadow-sm"
-                    : "text-gray-600 bg-transparent hover:bg-gray-300"
-                }`}
-                style={{
-                  lineHeight: "2rem",
-                 ...(selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {})
-                }}
-              >
-                JP
-              </button>
-              <button
-                onClick={() => onLanguageChange("English")}
-                className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
-                  selectedLanguage === "English"
-                    ? "text-white shadow-sm"
-                    : "text-gray-600 bg-transparent hover:bg-gray-300"
-                }`}
-                style={{
-                  lineHeight: "2rem",
-                  ...(selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {})
-                }}
-              >
-                EN
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center delete-modal-open">
-          <div className="bg-white rounded-lg p-6 max-w-sm mx-4 shadow-xl">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
-                <Trash2 className="w-5 h-5 text-red-600" />
-              </div>
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900">{t('deleteChat')}</h3>
+                      {/* Dropdown Menu */}
+                      {activeDropdown === index && (
+                        <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
+                          <button
+                            onClick={() => handleDeleteClick(index)}
+                            className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            {t("delete")}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
             </div>
-            <p className="text-gray-600 mb-6 text-sm leading-relaxed">
-              {t('deleteChatConfirm')}
-            </p>
-            <div className="flex gap-3 justify-end">
-              <Button
-                variant="outline"
-                onClick={cancelDelete}
-                className="text-gray-600 hover:bg-gray-50"
-              >
-                {t('cancel')}
-              </Button>
-              <Button
-                onClick={confirmDelete}
-                className="bg-red-600 hover:bg-red-700 text-white"
-              >
-                {t('delete')}
-              </Button>
+
+            {/* Language Toggle Buttons */}
+            <div className="mt-4 pt-4 border-t border-gray-200">
+              <div className="flex bg-gray-200 rounded-full p-1">
+                <button
+                  onClick={() => onLanguageChange("Japanese")}
+                  className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "Japanese"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={
+                    selectedLanguage === "Japanese"
+                      ? { backgroundColor: "#006F88" }
+                      : {}
+                  }
+                >
+                  {t("japanese")}
+                </button>
+                <button
+                  onClick={() => onLanguageChange("English")}
+                  className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "English"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={
+                    selectedLanguage === "English"
+                      ? { backgroundColor: "#006F88" }
+                      : {}
+                  }
+                >
+                  {t("english")}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </aside>
+        ) : (
+          <div className="h-full bg-gray-50 border-r border-gray-200 w-20 flex flex-col items-center py-4">
+            {/* Toggle Button for collapsed state */}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onToggle}
+              className="mb-4 hover:bg-gray-200 w-8 h-8"
+            >
+              <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
+            </Button>
+
+            {/* New Chat Button for collapsed state */}
+            <Button
+              onClick={() => {
+                if (window.resetWelcomeScreen) {
+                  window.resetWelcomeScreen();
+                }
+              }}
+              size="icon"
+              className="mb-6 bg-[#ECECEC] hover:bg-[#ECECEC] text-gray-800 rounded-[20px] w-12 h-12"
+            >
+              <img src={NewChat} alt="New Chat" className="w-6 h-6" />
+            </Button>
+
+            {/* Language Toggle Buttons for collapsed state */}
+            <div className="mt-auto mb-4">
+              <div className="flex flex-col bg-gray-200 rounded-full p-1">
+                <button
+                  onClick={() => onLanguageChange("Japanese")}
+                  className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "Japanese"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={{
+                    lineHeight: "2rem",
+                    ...(selectedLanguage === "Japanese"
+                      ? { backgroundColor: "#006F88" }
+                      : {}),
+                  }}
+                >
+                  JP
+                </button>
+                <button
+                  onClick={() => onLanguageChange("English")}
+                  className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "English"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={{
+                    lineHeight: "2rem",
+                    ...(selectedLanguage === "English"
+                      ? { backgroundColor: "#006F88" }
+                      : {}),
+                  }}
+                >
+                  EN
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delete Confirmation Modal */}
+        {showDeleteModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center delete-modal-open">
+            <div className="bg-white rounded-lg p-6 max-w-sm mx-4 shadow-xl">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
+                  <Trash2 className="w-5 h-5 text-red-600" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900">
+                    {t("deleteChat")}
+                  </h3>
+                </div>
+              </div>
+              <p className="text-gray-600 mb-6 text-sm leading-relaxed">
+                {t("deleteChatConfirm")}
+              </p>
+              <div className="flex gap-3 justify-end">
+                <Button
+                  variant="outline"
+                  onClick={cancelDelete}
+                  className="text-gray-600 hover:bg-gray-50"
+                >
+                  {t("cancel")}
+                </Button>
+                <Button
+                  onClick={confirmDelete}
+                  className="bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {t("delete")}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </aside>
     </>
   );
 };

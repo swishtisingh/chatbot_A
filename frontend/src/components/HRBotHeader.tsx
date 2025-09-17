@@ -2,7 +2,8 @@ import { Menu, Info, Mail, User, LogOut, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 // import UnionIcon from "@/assets/Union.svg";
-import HRIcon from "@/assets/HR Logo.svg";
+// import HRIcon from "@/assets/HR Logo.svg";
+import HRIcon from "@/assets/fuso-logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
 
@@ -60,7 +61,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderPro
           <img 
             src={HRIcon} 
             alt="Union Logo" 
-            className="w-26 h-11"
+            className="w-26 h-6"
           />
         </div>
       </div>
