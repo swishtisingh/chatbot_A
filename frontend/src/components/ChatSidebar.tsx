@@ -2,7 +2,9 @@ import React, { useState, useRef, useEffect } from "react";
 import { Menu, MessageSquare, MoreVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewChat from "@/assets/NewChat.svg";
+import HRLogo from "@/assets/HR Logo.svg";
 import { useTranslation } from "@/utils/translations";
+import MenuToggle from "@/assets/Menu.svg";
 
 const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange }) => {
   const { t } = useTranslation(selectedLanguage);
@@ -93,10 +95,16 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
             variant="ghost"
             size="icon"
             onClick={onToggle}
-            className="mb-4 hover:bg-gray-200 self-start"
+            className="mb-4 hover:bg-gray-200 self-start "
           >
-            <Menu className="w-5 h-5" />
+            {/* <Menu className="w-5 h-5" /> */}
+            <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
           </Button>
+
+          {/* HR Chatbot Logo */}
+          <div className="flex justify-left mb-4" style={{paddingLeft:'10px'}}>
+            <img src={HRLogo} alt="HR Chatbot" className="w-44 h-14" />
+          </div>
 
           {/* New Chat Button */}
           <Button 
@@ -194,6 +202,11 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
           >
             <Menu className="w-4 h-4" />
           </Button>
+
+          {/* HR Chatbot Logo for collapsed state */}
+          <div className="flex justify-center mb-4">
+            <img src={HRLogo} alt="HR Chatbot" className="w-10 h-10" />
+          </div>
 
           {/* New Chat Button for collapsed state */}
           <Button 
