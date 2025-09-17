@@ -102,7 +102,7 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
           </Button>
 
           {/* HR Chatbot Logo */}
-          <div className="flex justify-left mb-4" style={{paddingLeft:'10px'}}>
+          <div className="flex justify-left mb-4">
             <img src={HRLogo} alt="HR Chatbot" className="w-44 h-14" />
           </div>
 
@@ -200,13 +200,9 @@ const ChatSidebar = ({ isExpanded, onToggle, selectedLanguage, onLanguageChange 
             onClick={onToggle}
             className="mb-4 hover:bg-gray-200 w-8 h-8"
           >
-            <Menu className="w-4 h-4" />
+            <img src={MenuToggle} alt="Menu" className="w-4 h-4" />
           </Button>
 
-          {/* HR Chatbot Logo for collapsed state */}
-          <div className="flex justify-center mb-4">
-            <img src={HRLogo} alt="HR Chatbot" className="w-10 h-10" />
-          </div>
 
           {/* New Chat Button for collapsed state */}
           <Button 
