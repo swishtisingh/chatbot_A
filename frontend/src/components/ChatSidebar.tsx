@@ -112,7 +112,7 @@ const ChatSidebar = ({
 
             {/* HR Chatbot Logo */}
             <div className="flex justify-left mb-4">
-              <img src={HRLogo} alt="HR Chatbot" className="w-44 h-14" />
+              <img src={HRLogo} alt="HR Chatbot" className="w-32 h-[42px]" />
             </div>
 
             {/* New Chat Button */}
@@ -234,7 +234,7 @@ const ChatSidebar = ({
                 }
               }}
               size="icon"
-              className="mb-6 bg-[#ECECEC] hover:bg-[#B0F0FF] text-gray-800 rounded-[20px] w-12 h-12"
+              className="mb-6 bg-[#ECECEC] hover:bg-[#ECECEC] text-gray-800 rounded-[20px] w-12 h-12"
             >
               <img src={NewChat} alt="New Chat" className="w-6 h-6" />
             </Button>
