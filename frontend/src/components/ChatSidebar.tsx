@@ -11,6 +11,7 @@ const ChatSidebar = ({
   onToggle,
   selectedLanguage,
   onLanguageChange,
+  isMobile = false,
 }) => {
   const { t } = useTranslation(selectedLanguage);
   const [recentChats, setRecentChats] = useState([
@@ -94,10 +95,10 @@ const ChatSidebar = ({
       `}</style>
       <aside
         className={`h-full bg-gray-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isExpanded ? "w-64" : "w-20"
+          isMobile ? "w-64" : (isExpanded ? "w-64" : "w-20")
         }`}
       >
-        {isExpanded ? (
+        {(isExpanded || isMobile) ? (
           <div className="p-4 h-full flex flex-col">
             {/* Toggle Button */}
             <Button

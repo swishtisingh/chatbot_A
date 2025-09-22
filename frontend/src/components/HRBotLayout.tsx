@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
@@ -6,11 +6,32 @@ import LoginPage from "./LoginPage";
 
 const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
+  // Check if device is mobile
+  useEffect(() => {
+    const checkMobile = () => {
+      const isMobileDevice = window.innerWidth < 640;
+      setIsMobile(isMobileDevice);
+      if (isMobileDevice) {
+        setIsSidebarExpanded(false);
+      }
+    };
+
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
   const toggleSidebar = () => {
-    setIsSidebarExpanded(!isSidebarExpanded);
+    if (isMobile) {
+      setIsMobileSidebarOpen(!isMobileSidebarOpen);
+    } else {
+      setIsSidebarExpanded(!isSidebarExpanded);
+    }
   };
 
   const handleLanguageChange = (language) => {
@@ -32,17 +53,44 @@ const HRBotLayout = () => {
 
   return (
     <div className="h-screen bg-white flex">
-      {/* Left Sidebar - Always visible with variable width */}
-      <ChatSidebar
-        isExpanded={isSidebarExpanded}
-        onToggle={toggleSidebar}
-        selectedLanguage={selectedLanguage}
-        onLanguageChange={handleLanguageChange}
-      />
+      {/* Left Sidebar - Desktop: Always visible, Mobile: Overlay when open */}
+      {!isMobile && (
+        <ChatSidebar
+          isExpanded={isSidebarExpanded}
+          onToggle={toggleSidebar}
+          selectedLanguage={selectedLanguage}
+          onLanguageChange={handleLanguageChange}
+          isMobile={false}
+        />
+      )}
+
+      {/* Mobile Sidebar Overlay */}
+      {isMobile && isMobileSidebarOpen && (
+        <>
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 z-40"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+          <div className="fixed left-0 top-0 h-full z-50">
+            <ChatSidebar
+              isExpanded={true}
+              onToggle={toggleSidebar}
+              selectedLanguage={selectedLanguage}
+              onLanguageChange={handleLanguageChange}
+              isMobile={true}
+            />
+          </div>
+        </>
+      )}
 
       {/* Main Content Area - Header + Content */}
       <div className="flex-1 flex flex-col h-full min-w-0">
-        <HRBotHeader onLogout={handleLogout} selectedLanguage={selectedLanguage} />
+        <HRBotHeader
+          onMenuClick={toggleSidebar}
+          onLogout={handleLogout}
+          selectedLanguage={selectedLanguage}
+          showMobileMenu={isMobile}
+        />
 
         <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
           <WelcomeScreen selectedLanguage={selectedLanguage} />

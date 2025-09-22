@@ -11,9 +11,10 @@ interface HRBotHeaderProps {
   onMenuClick: () => void;
   onLogout?: () => void;
   selectedLanguage?: string;
+  showMobileMenu?: boolean;
 }
 
-const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderProps) => {
+const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -57,10 +58,21 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderPro
   return (
     <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-50">
       <div className="flex items-center gap-2">
+        {/* Mobile Menu Button - only shown on mobile */}
+        {showMobileMenu && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onMenuClick}
+            className="hover:bg-gray-100 sm:hidden"
+          >
+            <Menu className="w-5 h-5" />
+          </Button>
+        )}
         <div>
-          <img 
-            src={HRIcon} 
-            alt="Union Logo" 
+          <img
+            src={HRIcon}
+            alt="Union Logo"
             className="w-26 h-6"
           />
         </div>
