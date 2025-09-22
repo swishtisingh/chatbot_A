@@ -41,7 +41,6 @@
   color: #888;
 }
 
-.profileImg {
-  background: #F6F6F6;
-  border-radius: 30px;
+::-webkit-scrollbar {
+  width: 3px;
 }

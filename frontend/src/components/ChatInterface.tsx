@@ -676,6 +676,17 @@ const ChatInterface = forwardRef(
           .chat-scroll-container::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
           }
+          .chat-scroll-container::-webkit-scrollbar-button {
+            display: none;
+            width: 0;
+            height: 0;
+          }
+          .chat-scroll-container::-webkit-scrollbar-button:start:decrement {
+            display: none;
+          }
+          .chat-scroll-container::-webkit-scrollbar-button:end:increment {
+            display: none;
+          }
 
           /* Enhanced styles for HTML content in messages */
           .message-html-content {
@@ -735,8 +746,6 @@ const ChatInterface = forwardRef(
               ref={chatContainerRef}
               className="mb-6 flex-1 overflow-y-scroll min-h-0 pr-1 chat-scroll-container"
               style={{
-                scrollbarWidth: "thin",
-                scrollbarColor: "#cbd5e1 #f1f5f9",
                 scrollBehavior: "smooth",
                 maxHeight: "calc(100vh - 170px)",
                 overflowY: "auto",
