@@ -90,19 +90,43 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           </div>
         </Button>
 
-        {/* Profile Dropdown */}
+        {/* Profile Section with Image and Name */}
         <div className="relative" ref={dropdownRef}>
-          <Button variant="ghost" size="icon" onClick={toggleDropdown}>
-            <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
-              <User className="w-4 h-4 text-blue-600" />
+          <Button 
+            variant="ghost" 
+            onClick={toggleDropdown}
+            className="flex items-center gap-2 px-2 py-1 h-auto hover:bg-gray-50 rounded-full"
+          >
+            {/* Profile Picture */}
+            <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+              {/* Replace this src with your actual profile image path */}
+              <img 
+                src="/path-to-your-profile-image.jpg" 
+                alt="Profile"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  // Fallback to User icon if image fails to load
+                  e.currentTarget.style.display = 'none';
+                  e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                }}
+              />
+              <User className="w-4 h-4 text-blue-600 hidden" />
             </div>
+            
+            {/* Profile Name */}
+            <span className="text-sm font-medium text-gray-900 hidden sm:block">
+              YAYADAV
+            </span>
+            
+            {/* Dropdown Arrow */}
+            <ChevronDown className="w-4 h-4 text-gray-500" />
           </Button>
 
           {/* Dropdown Menu */}
           {isDropdownOpen && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
               <div className="px-4 py-2 border-b border-gray-100">
-                <p className="text-sm font-medium text-gray-900">{t('adminName')}</p>
+                <p className="text-sm font-medium text-gray-900">YAYADAV</p>
                 <p className="text-xs text-gray-500">{t('adminEmail')}</p>
               </div>
 

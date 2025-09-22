@@ -805,20 +805,20 @@ const ChatInterface = forwardRef(
                         style={{
                           backgroundColor: isCategoryDisabled
                             ? isSelected
-                              ? "#006F88"
+                              ? "#014554"
                               : "#e5e7eb"
                             : isSelected
-                            ? "#006F88"
-                            : "#C7F5FF",
+                            ? "#014554"
+                            : "#014554",
                           color: isCategoryDisabled
                             ? isSelected
                               ? "white"
                               : "#6b7280"
                             : isSelected
                             ? "white"
-                            : "#374151",
+                            : "#FFFFFF",
                         }}
-                        className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
+                        className={`px-3 py-2 rounded-[16px] text-sm transition-colors flex items-center gap-2 ${
                           isCategoryDisabled
                             ? "cursor-not-allowed"
                             : "hover:opacity-90"
@@ -928,20 +928,20 @@ const ChatInterface = forwardRef(
                               style={{
                                 backgroundColor: isSubcategoryDisabled
                                   ? isSelected
-                                    ? "#006F88"
+                                    ? "#014554"
                                     : "#e5e7eb"
                                   : isSelected
-                                  ? "#006F88"
-                                  : "#C7F5FF",
+                                  ? "#014554"
+                                  : "#014554",
                                 color: isSubcategoryDisabled
                                   ? isSelected
                                     ? "white"
                                     : "#6b7280"
                                   : isSelected
                                   ? "white"
-                                  : "#374151",
+                                  : "#FFFFFF",
                               }}
-                              className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
+                              className={`px-3 py-2 rounded-[16px] text-sm transition-colors flex items-center gap-2 ${
                                 isSubcategoryDisabled
                                   ? "cursor-not-allowed"
                                   : "hover:opacity-90"
@@ -989,9 +989,9 @@ const ChatInterface = forwardRef(
                                       backgroundColor: isClicked
                                         ? "#e5e7eb"
                                         : isSelected
-                                        ? "#C7F5FF"
+                                        ? "#014554"
                                         : "transparent",
-                                      color: isClicked ? "#6b7280" : "#374151",
+                                      color: isClicked ? "#6b7280" : "#000000",
                                     }}
                                     className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors flex items-start justify-between group ${
                                       isClicked
