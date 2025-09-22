@@ -56,7 +56,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   }, [isDropdownOpen]);
 
   return (
-    <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-1">
+    <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-5" style={{zIndex:'20'}}>
       <div className="flex items-center gap-2">
         {/* Mobile Menu Button - only shown on mobile */}
         {showMobileMenu && (
