@@ -71,7 +71,7 @@ const HRBotLayout = () => {
             className="fixed inset-0 bg-black bg-opacity-50 z-40"
             onClick={() => setIsMobileSidebarOpen(false)}
           />
-          <div className="fixed left-0 top-0 h-full z-50">
+          <div className="fixed left-0 top-0 h-full z-50" style={{zIndex:'51'}}>
             <ChatSidebar
               isExpanded={true}
               onToggle={toggleSidebar}
