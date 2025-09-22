@@ -91,7 +91,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
         </Button>
 
         {/* Profile Section with Image and Name */}
-        <div className="relative" ref={dropdownRef}>
+        <div className="relative profileImg" ref={dropdownRef} style={{backgroundColor: '#F6F6F6', borderRadius:'30px'}}>
           <Button 
             variant="ghost" 
             onClick={toggleDropdown}
@@ -114,8 +114,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             </div>
             
             {/* Profile Name */}
-            <span className="text-sm font-medium text-gray-900 hidden sm:block">
-              YAYADAV
+            <span className="text-[16px] font-medium text-gray-900 hidden sm:block">
+              ADMIN
             </span>
             
             {/* Dropdown Arrow */}
@@ -126,7 +126,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           {isDropdownOpen && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
               <div className="px-4 py-2 border-b border-gray-100">
-                <p className="text-sm font-medium text-gray-900">YAYADAV</p>
+                <p className="text-sm font-medium text-gray-900">ADMIN</p>
                 <p className="text-xs text-gray-500">{t('adminEmail')}</p>
               </div>
 
