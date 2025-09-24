@@ -1,20 +1,26 @@
 import os
-import json
 import re
+import uuid
+import json
+import difflib
+import unicodedata
 from typing import Optional, Literal, List
-from fastapi import FastAPI, Query, HTTPException
+from pathlib import Path
+
+from fastapi import FastAPI, Query, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
-from pathlib import Path
 
+# Azure + Suggest
 from azure_qna import query_kb, QnAError
 from suggest import index
 
-import difflib
-import unicodedata
+# DB utils
+from sqlalchemy import text
+from db import ENGINE, insert_message, ensure_user, ensure_session, insert_feedback
 
-# --- load .env relative to THIS file (safer) ---
+# --- .env ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH)
 
@@ -43,7 +49,7 @@ SUGGEST_TSV_EN = _resolve(os.getenv("SUGGEST_TSV_EN", ""))
 SUGGEST_TSV_JP = _resolve(os.getenv("SUGGEST_TSV_JP", ""))
 
 # ===== App =====
-app = FastAPI(title="HR Chatbot Backend", version="1.0.0")
+app = FastAPI(title="HR Chatbot Backend (with Sessions)", version="2.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if ALLOWED_ORIGINS == "*" else [o.strip() for o in ALLOWED_ORIGINS.split(",")],
@@ -92,7 +98,25 @@ class AnswerResponse(BaseModel):
     answer_html: Optional[str] = None
     matched_question: Optional[str] = None
 
-# --- POST flow request model ---
+# --- Sessions/Feedback models ---
+class NewSessionOut(BaseModel):
+    session_id: str
+
+class MessageItem(BaseModel):
+    id: int
+    role: Literal["user", "bot"]
+    message_text: str
+    answer_source: Optional[str] = None
+    confidence: Optional[float] = None
+    is_failed: int
+    created_utc: str
+
+class FeedbackIn(BaseModel):
+    message_id: int                 # Messages.id (typically bot response row)
+    rating: int = Field(..., ge=0)  # clamp 0..5
+    comments: str | None = None
+
+# --- Flow POST model ---
 class FlowRequest(BaseModel):
     lang: Literal["en", "ja"]
     category: Optional[str] = None
@@ -117,6 +141,56 @@ def pick_project(lang: Optional[str]) -> str:
 def _mask(s: str, keep: int = 4) -> str:
     if not s: return ""
     return (s[:keep] + "..." + s[-keep:]) if len(s) > keep*2 else "*" * len(s)
+
+def _new_session_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+def _resolve_ids(x_user_id: Optional[str], x_session_id: Optional[str]):
+    """
+    Always ensure user first, then session (FK safety).
+    """
+    import uuid
+    user_id = (x_user_id or f"anon-{uuid.uuid4().hex[:6]}").strip()
+    session_id = (x_session_id or _new_session_id()).strip()
+    ensure_user(user_id)                 # users row
+    ensure_session(session_id, user_id)  # sessions row
+    return user_id, session_id
+
+def _end_session(session_id: str, user_id: str):
+    with ENGINE.begin() as cx:
+        cx.execute(text("""
+            UPDATE sessions
+            SET ended_utc = UTC_TIMESTAMP()
+            WHERE session_id = :sid AND user_id = :uid
+        """), {"sid": session_id, "uid": user_id})
+
+def _list_sessions(user_id: str, limit: int = 50, offset: int = 0):
+    with ENGINE.begin() as cx:
+        rows = cx.execute(text("""
+            SELECT s.session_id,
+                   s.started_utc,
+                   s.ended_utc,
+                   COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+            FROM sessions s
+            LEFT JOIN messages m
+              ON m.session_id = s.session_id AND m.user_id = s.user_id
+            WHERE s.user_id = :uid
+            GROUP BY s.session_id, s.started_utc, s.ended_utc
+            ORDER BY last_activity DESC
+            LIMIT :lim OFFSET :off
+        """), {"uid": user_id, "lim": limit, "off": offset}).mappings().all()
+        return [dict(r) for r in rows]
+
+def _get_messages(session_id: str, user_id: str, limit: int = 500):
+    with ENGINE.begin() as cx:
+        rows = cx.execute(text("""
+            SELECT id, role, message_text, answer_source, confidence, is_failed, created_utc
+            FROM messages
+            WHERE session_id = :sid AND user_id = :uid
+            ORDER BY id ASC
+            LIMIT :lim
+        """), {"sid": session_id, "uid": user_id, "lim": limit}).mappings().all()
+        return [dict(r) for r in rows]
 
 def load_flow_data(lang: str) -> List[dict]:
     try:
@@ -159,16 +233,14 @@ def normalize_text(s: str) -> str:
     """Normalize Japanese/English text for comparison."""
     if not s:
         return ""
-    # Normalize fullwidth/halfwidth forms
     s = unicodedata.normalize("NFKC", s)
-    # Remove extra spaces
     s = re.sub(r"\s+", "", s)
     return s.strip().lower()
 
 # ===== Endpoints =====
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "1.0.0"}
+    return {"ok": True, "version": "2.1.0"}
 
 @app.get("/config")
 def show_config():
@@ -185,8 +257,67 @@ def show_config():
         "SUGGEST_TSV_JP": SUGGEST_TSV_JP,
     }
 
+# =================== Sessions API ===================
+
+@app.post("/sessions/new", response_model=NewSessionOut)
+def sessions_new(x_user_id: Optional[str] = Header(default=None)):
+    """
+    Create a new session id for the (possibly anonymous) user.
+    """
+    user_id, session_id = _resolve_ids(x_user_id, None)
+    return {"session_id": session_id}
+
+@app.get("/sessions")
+def sessions_list(x_user_id: Optional[str] = Header(default=None), limit: int = 50, offset: int = 0):
+    """
+    List recent sessions for the user (sidebar).
+    """
+    user_id, _ = _resolve_ids(x_user_id, None)
+    return {"items": _list_sessions(user_id, limit, offset)}
+
+@app.get("/sessions/{session_id}/messages", response_model=dict)
+def sessions_messages(session_id: str, x_user_id: Optional[str] = Header(default=None), limit: int = 500):
+    """
+    Load messages for a session.
+    """
+    user_id, _ = _resolve_ids(x_user_id, session_id)
+    items = _get_messages(session_id, user_id, limit)
+    return {"items": items}
+
+@app.post("/sessions/{session_id}/end")
+def sessions_end(session_id: str, x_user_id: Optional[str] = Header(default=None)):
+    """
+    Mark session as ended (optional UX).
+    """
+    user_id, _ = _resolve_ids(x_user_id, session_id)
+    _end_session(session_id, user_id)
+    return {"ok": True}
+
+@app.delete("/sessions/{session_id}")
+def sessions_delete(session_id: str, x_user_id: Optional[str] = Header(default=None)):
+    """
+    Hard delete a session and its messages.
+    """
+    user_id, _ = _resolve_ids(x_user_id, session_id)
+    with ENGINE.begin() as cx:
+        cx.execute(text("DELETE FROM messages WHERE session_id=:sid AND user_id=:uid"),
+                   {"sid": session_id, "uid": user_id})
+        cx.execute(text("DELETE FROM sessions WHERE session_id=:sid AND user_id=:uid"),
+                   {"sid": session_id, "uid": user_id})
+    return {"ok": True}
+
+# =================== QnA: ask (session-aware) ===================
 @app.post("/ask", response_model=AskResponse)
-def ask(req: AskRequest):
+def ask(
+    req: AskRequest,
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None),
+):
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # 1) log user message
+    insert_message(session_id, user_id, role="user", text_msg=req.question)
+
     proj = pick_project(req.lang)
     try:
         raw = query_kb(
@@ -194,12 +325,17 @@ def ask(req: AskRequest):
             project_name=proj,
             top=max(req.top, TOP_K)
         )
-    except QnAError as e:
-        print("AZURE_QNA_ERROR:", e)  # show upstream status/body in console
+    except QnAError:
+        insert_message(session_id, user_id, role="bot",
+                       text_msg="Service temporarily unavailable. Please try again.",
+                       is_failed=True)
         return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
 
-    answers = raw.get("answers") or []
+    answers = (raw or {}).get("answers") or []
     if not answers:
+        insert_message(session_id, user_id, role="bot",
+                       text_msg="No answer found. Please rephrase.",
+                       is_failed=True)
         return AskResponse(mode="fallback", answer="No answer found. Please rephrase.")
 
     best = answers[0]
@@ -208,10 +344,17 @@ def ask(req: AskRequest):
     src = best.get("source")
 
     if conf < CONFIDENCE_THRESHOLD:
+        insert_message(session_id, user_id, role="bot",
+                       text_msg="No confident answer found. Try refining your question.",
+                       is_failed=True, answer_source=src, confidence=conf)
         return AskResponse(mode="fallback", answer="No confident answer found. Try refining your question.")
 
+    # success
+    insert_message(session_id, user_id, role="bot",
+                   text_msg=ans, answer_source=src, confidence=conf, is_failed=False)
     return AskResponse(mode="answer", answer=ans, confidence=conf, source=src)
 
+# =================== Suggest ===================
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
     lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
@@ -229,7 +372,7 @@ def suggest_reload():
         "jp_count": len(index.q_by_lang.get("ja", [])),
     }
 
-# --- Flow GET endpoints ---
+# =================== Flow (GET) ===================
 @app.get("/categories", response_model=CategoriesResponse)
 def get_categories(lang: str = "en"):
     flow_data = load_flow_data(lang)
@@ -284,7 +427,7 @@ def get_answer(question: str, lang: str = "en"):
 
     raise HTTPException(status_code=404, detail="No answer found for the question")
 
-# --- Flow POST endpoints (for frontend) ---
+# =================== Flow (POST wrappers) ===================
 @app.post("/flow/categories", response_model=CategoriesResponse)
 def post_categories(req: FlowRequest):
     return get_categories(req.lang)
@@ -307,6 +450,7 @@ def post_answer(req: FlowRequest):
         raise HTTPException(status_code=400, detail="question is required")
     return get_answer(req.question, req.lang)
 
+# =================== Diagnostics ===================
 @app.get("/diag/ping")
 def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
     proj = pick_project(lang)
@@ -315,3 +459,11 @@ def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int =
         return {"ok": True, "project_used": proj, "upstream": raw}
     except QnAError as e:
         return {"ok": False, "project_used": proj, "error": str(e)}
+
+# =================== Feedback ===================
+@app.post("/feedback")
+def give_feedback(body: FeedbackIn, x_user_id: str | None = Header(default=None)):
+    user_id, _ = _resolve_ids(x_user_id, None)
+    r = max(0, min(5, body.rating))
+    insert_feedback(message_id=body.message_id, user_id=user_id, rating=r, comments=body.comments)
+    return {"ok": True}
