@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { Menu, MessageSquare, MoreVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewChat from "@/assets/NewChat.svg";
-import HRLogo from "@/assets/HR Logo.svg";
+// import HRLogo from "@/assets/HR Logo.svg";
+import HRLogo from "@/assets/hr_logo.svg";
 import { useTranslation } from "@/utils/translations";
 import MenuToggle from "@/assets/Menu.svg";
 
@@ -11,6 +12,7 @@ const ChatSidebar = ({
   onToggle,
   selectedLanguage,
   onLanguageChange,
+  isMobile = false,
 }) => {
   const { t } = useTranslation(selectedLanguage);
   const [recentChats, setRecentChats] = useState([
@@ -94,10 +96,10 @@ const ChatSidebar = ({
       `}</style>
       <aside
         className={`h-full bg-gray-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isExpanded ? "w-64" : "w-20"
+          isMobile ? "w-64" : (isExpanded ? "w-64" : "w-20")
         }`}
       >
-        {isExpanded ? (
+        {(isExpanded || isMobile) ? (
           <div className="p-4 h-full flex flex-col">
             {/* Toggle Button */}
             <Button
@@ -112,7 +114,7 @@ const ChatSidebar = ({
 
             {/* HR Chatbot Logo */}
             <div className="flex justify-left mb-4">
-              <img src={HRLogo} alt="HR Chatbot" className="w-32 h-[42px]" />
+              <img src={HRLogo} alt="HR Chatbot" className=" h-[42px]" />
             </div>
 
             {/* New Chat Button */}

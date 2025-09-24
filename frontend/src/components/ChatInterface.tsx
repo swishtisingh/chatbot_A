@@ -676,6 +676,17 @@ const ChatInterface = forwardRef(
           .chat-scroll-container::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
           }
+          .chat-scroll-container::-webkit-scrollbar-button {
+            display: none;
+            width: 0;
+            height: 0;
+          }
+          .chat-scroll-container::-webkit-scrollbar-button:start:decrement {
+            display: none;
+          }
+          .chat-scroll-container::-webkit-scrollbar-button:end:increment {
+            display: none;
+          }
 
           /* Enhanced styles for HTML content in messages */
           .message-html-content {
@@ -735,8 +746,6 @@ const ChatInterface = forwardRef(
               ref={chatContainerRef}
               className="mb-6 flex-1 overflow-y-scroll min-h-0 pr-1 chat-scroll-container"
               style={{
-                scrollbarWidth: "thin",
-                scrollbarColor: "#cbd5e1 #f1f5f9",
                 scrollBehavior: "smooth",
                 maxHeight: "calc(100vh - 170px)",
                 overflowY: "auto",
@@ -805,20 +814,20 @@ const ChatInterface = forwardRef(
                         style={{
                           backgroundColor: isCategoryDisabled
                             ? isSelected
-                              ? "#006F88"
+                              ? "#014554"
                               : "#e5e7eb"
                             : isSelected
-                            ? "#006F88"
-                            : "#C7F5FF",
+                            ? "#014554"
+                            : "#014554",
                           color: isCategoryDisabled
                             ? isSelected
                               ? "white"
                               : "#6b7280"
                             : isSelected
                             ? "white"
-                            : "#374151",
+                            : "#FFFFFF",
                         }}
-                        className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
+                        className={`px-3 py-2 rounded-[16px] text-sm transition-colors flex items-center gap-2 ${
                           isCategoryDisabled
                             ? "cursor-not-allowed"
                             : "hover:opacity-90"
@@ -928,20 +937,20 @@ const ChatInterface = forwardRef(
                               style={{
                                 backgroundColor: isSubcategoryDisabled
                                   ? isSelected
-                                    ? "#006F88"
+                                    ? "#014554"
                                     : "#e5e7eb"
                                   : isSelected
-                                  ? "#006F88"
-                                  : "#C7F5FF",
+                                  ? "#014554"
+                                  : "#014554",
                                 color: isSubcategoryDisabled
                                   ? isSelected
                                     ? "white"
                                     : "#6b7280"
                                   : isSelected
                                   ? "white"
-                                  : "#374151",
+                                  : "#FFFFFF",
                               }}
-                              className={`px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
+                              className={`px-3 py-2 rounded-[16px] text-sm transition-colors flex items-center gap-2 ${
                                 isSubcategoryDisabled
                                   ? "cursor-not-allowed"
                                   : "hover:opacity-90"
@@ -989,9 +998,9 @@ const ChatInterface = forwardRef(
                                       backgroundColor: isClicked
                                         ? "#e5e7eb"
                                         : isSelected
-                                        ? "#C7F5FF"
+                                        ? "#014554"
                                         : "transparent",
-                                      color: isClicked ? "#6b7280" : "#374151",
+                                      color: isClicked ? "#6b7280" : "#000000",
                                     }}
                                     className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors flex items-start justify-between group ${
                                       isClicked

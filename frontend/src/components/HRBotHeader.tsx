@@ -11,9 +11,10 @@ interface HRBotHeaderProps {
   onMenuClick: () => void;
   onLogout?: () => void;
   selectedLanguage?: string;
+  showMobileMenu?: boolean;
 }
 
-const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderProps) => {
+const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -55,12 +56,23 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderPro
   }, [isDropdownOpen]);
 
   return (
-    <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-50">
+    <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-5" style={{zIndex:'20'}}>
       <div className="flex items-center gap-2">
+        {/* Mobile Menu Button - only shown on mobile */}
+        {showMobileMenu && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onMenuClick}
+            className="hover:bg-gray-100 sm:hidden"
+          >
+            <Menu className="w-5 h-5" />
+          </Button>
+        )}
         <div>
-          <img 
-            src={HRIcon} 
-            alt="Union Logo" 
+          <img
+            src={HRIcon}
+            alt="Union Logo"
             className="w-26 h-6"
           />
         </div>
@@ -78,19 +90,43 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage }: HRBotHeaderPro
           </div>
         </Button>
 
-        {/* Profile Dropdown */}
-        <div className="relative" ref={dropdownRef}>
-          <Button variant="ghost" size="icon" onClick={toggleDropdown}>
-            <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
-              <User className="w-4 h-4 text-blue-600" />
+        {/* Profile Section with Image and Name */}
+        <div className="relative profileImg" ref={dropdownRef} style={{backgroundColor: '#F6F6F6', borderRadius:'30px'}}>
+          <Button 
+            variant="ghost" 
+            onClick={toggleDropdown}
+            className="flex items-center gap-2 px-2 py-1 h-auto hover:bg-gray-50 rounded-full"
+          >
+            {/* Profile Picture */}
+            <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+              {/* Replace this src with your actual profile image path */}
+              <img 
+                src="/path-to-your-profile-image.jpg" 
+                alt="Profile"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  // Fallback to User icon if image fails to load
+                  e.currentTarget.style.display = 'none';
+                  e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                }}
+              />
+              <User className="w-4 h-4 text-blue-600 hidden" />
             </div>
+            
+            {/* Profile Name */}
+            <span className="text-[16px] font-medium text-gray-900 hidden sm:block">
+              ADMIN
+            </span>
+            
+            {/* Dropdown Arrow */}
+            <ChevronDown className="w-4 h-4 text-gray-500" />
           </Button>
 
           {/* Dropdown Menu */}
           {isDropdownOpen && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
               <div className="px-4 py-2 border-b border-gray-100">
-                <p className="text-sm font-medium text-gray-900">{t('adminName')}</p>
+                <p className="text-sm font-medium text-gray-900">ADMIN</p>
                 <p className="text-xs text-gray-500">{t('adminEmail')}</p>
               </div>
 
