@@ -395,7 +395,7 @@ const ChatInterface = forwardRef(
             if (sub_category_description) {
               assistantResponse = sub_category_description;
             } else {
-              assistantResponse = `You've selected "${buttonText}". Please choose a subcategory below to continue.`;
+              // assistantResponse = `You've selected "${buttonText}". Please choose a subcategory below to continue.`;
             }
 
             const response = {
@@ -452,12 +452,10 @@ const ChatInterface = forwardRef(
             // Set questions from API
             setQuestions(apiQuestions || []);
 
-            // Create assistant response with description from API
+            // Create assistant response without description (it will show with questions)
             const response = {
               type: "assistant",
-              content:
-                description ||
-                `You've selected "${buttonText}" under ${selectedCategory}. Please select a question below.`,
+              content: "",
               timestamp: Date.now(),
               showQuestions: true, // Flag to show questions for this message
             };
@@ -756,9 +754,6 @@ const ChatInterface = forwardRef(
               <div className="flex items-center mb-4">
                 <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
                   <div className="flex items-start space-x-3">
-                    {/* <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
-                    <span className="text-white text-sm font-semibold">HR</span>
-                  </div> */}
                     <div className="flex-1">
                       <p className="text-gray-800 text-sm leading-relaxed">
                         {welcomeMessage || (
@@ -853,57 +848,57 @@ const ChatInterface = forwardRef(
                 <div key={index} className="mb-4 w-full">
                   {msg.type === "assistant" ? (
                     <div>
-                      <div className="flex items-center space-x-2">
-                        <div className="bg-[#F4F4F4] rounded-[8px] shadow-lg p-6 max-w-[80%]">
-                          <div className="flex items-start space-x-3">
-                            {/* <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
-                            <span className="text-white text-sm font-semibold">HR</span>
-                          </div> */}
-                            <div className="flex-1">
-                              {/* Conditionally render HTML or plain text */}
-                              {msg.isHtml ? (
-                                <div
-                                  className="text-gray-800 text-sm leading-relaxed message-html-content"
-                                  dangerouslySetInnerHTML={{
-                                    __html: msg.content,
-                                  }}
-                                />
-                              ) : (
-                                <p className="text-gray-800 text-sm leading-relaxed">
-                                  {msg.content}
-                                </p>
-                              )}
+                      {/* Only show message container if there's content */}
+                      {msg.content && msg.content.trim() && (
+                        <div className="flex items-center space-x-2">
+                          <div className="bg-[#F4F4F4] rounded-[8px] shadow-lg p-6 max-w-[80%]">
+                            <div className="flex items-start space-x-3">
+                              <div className="flex-1">
+                                {/* Conditionally render HTML or plain text */}
+                                {msg.isHtml ? (
+                                  <div
+                                    className="text-gray-800 text-sm leading-relaxed message-html-content"
+                                    dangerouslySetInnerHTML={{
+                                      __html: msg.content,
+                                    }}
+                                  />
+                                ) : (
+                                  <p className="text-gray-800 text-sm leading-relaxed">
+                                    {msg.content}
+                                  </p>
+                                )}
+                              </div>
                             </div>
                           </div>
+                          {/* Feedback buttons on the side of the message box */}
+                          <div className="flex space-x-1 pt-2">
+                            <button
+                              className="p-1 rounded transition-colors"
+                              onClick={() => handleThumbsUp(index)}
+                            >
+                              <ThumbsUp
+                                className={`w-4 h-4 transition-colors ${
+                                  feedbackState[index] === "up"
+                                    ? "text-green-500"
+                                    : "text-gray-400 hover:text-green-500"
+                                }`}
+                              />
+                            </button>
+                            <button
+                              className="p-1 rounded transition-colors"
+                              onClick={() => handleThumbsDown(index)}
+                            >
+                              <ThumbsDown
+                                className={`w-4 h-4 transition-colors ${
+                                  feedbackState[index] === "down"
+                                    ? "text-red-500"
+                                    : "text-gray-400 hover:text-red-500"
+                                }`}
+                              />
+                            </button>
+                          </div>
                         </div>
-                        {/* Feedback buttons on the side of the message box */}
-                        <div className="flex space-x-1 pt-2">
-                          <button
-                            className="p-1 rounded transition-colors"
-                            onClick={() => handleThumbsUp(index)}
-                          >
-                            <ThumbsUp
-                              className={`w-4 h-4 transition-colors ${
-                                feedbackState[index] === "up"
-                                  ? "text-green-500"
-                                  : "text-gray-400 hover:text-green-500"
-                              }`}
-                            />
-                          </button>
-                          <button
-                            className="p-1 rounded transition-colors"
-                            onClick={() => handleThumbsDown(index)}
-                          >
-                            <ThumbsDown
-                              className={`w-4 h-4 transition-colors ${
-                                feedbackState[index] === "down"
-                                  ? "text-red-500"
-                                  : "text-gray-400 hover:text-red-500"
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
+                      )}
                     </div>
                   ) : (
                     <div className="w-full flex justify-end">
@@ -977,8 +972,8 @@ const ChatInterface = forwardRef(
                     questions.length > 0 &&
                     selectedSubcategory &&
                     !isLoadingQuestions && (
-                      <div className="mt-4 mb-4">
-                        <div className="bg-gray-50 rounded-lg p-4">
+                      <div className="mt-4 mb-4 flex">
+                        <div className="bg-[#F4F4F4] rounded-lg p-4">
                           <h4 className="text-sm font-medium text-gray-700 mb-3">
                             {t("questionBest")}
                           </h4>
@@ -1045,6 +1040,33 @@ const ChatInterface = forwardRef(
                             })}
                           </ol>
                         </div>
+                        {/* Feedback buttons on the side of the message box */}
+                          <div className="flex space-x-1 pt-2">
+                            <button
+                              className="p-1 rounded transition-colors"
+                              onClick={() => handleThumbsUp(index)}
+                            >
+                              <ThumbsUp
+                                className={`w-4 h-4 transition-colors ${
+                                  feedbackState[index] === "up"
+                                    ? "text-green-500"
+                                    : "text-gray-400 hover:text-green-500"
+                                }`}
+                              />
+                            </button>
+                            <button
+                              className="p-1 rounded transition-colors"
+                              onClick={() => handleThumbsDown(index)}
+                            >
+                              <ThumbsDown
+                                className={`w-4 h-4 transition-colors ${
+                                  feedbackState[index] === "down"
+                                    ? "text-red-500"
+                                    : "text-gray-400 hover:text-red-500"
+                                }`}
+                              />
+                            </button>
+                          </div>
                       </div>
                     )}
                 </div>
