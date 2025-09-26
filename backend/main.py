@@ -6,6 +6,7 @@ import difflib
 import unicodedata
 from typing import Optional, Literal, List
 from pathlib import Path
+from html import escape
 
 from fastapi import FastAPI, Query, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,7 +19,7 @@ from suggest import index
 
 # DB utils
 from sqlalchemy import text
-from db import ENGINE, insert_message, ensure_user, ensure_session, insert_feedback
+from db import ENGINE, insert_message, ensure_user, ensure_session, insert_feedback, update_session_activity, ensure_title_from_first_user_msg, update_session_lang, list_recent_sessions
 
 # --- .env ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
@@ -76,6 +77,18 @@ class AskRequest(BaseModel):
     lang: Optional[Literal["en", "ja", "jp"]] = None
     top: int = TOP_K
 
+
+class SessionItem(BaseModel):
+    session_id: str
+    title: str
+    lang: Optional[str] = None
+    updated_at: str
+    message_count: int
+    last_message_preview: str
+
+class HistoryResponse(BaseModel):
+    items: List[SessionItem]
+    total: int
 class AskResponse(BaseModel):
     mode: Literal["answer", "fallback"]
     answer: Optional[str] = None         # markdown preserved
@@ -237,6 +250,32 @@ def normalize_text(s: str) -> str:
     s = re.sub(r"\s+", "", s)
     return s.strip().lower()
 
+
+# ---------- HTML answer preparation (pass-through) ----------
+REPLACE_INPUT_TEXT = os.getenv("REPLACE_INPUT_TEXT", "true").lower() == "true"
+ADD_Q_WRAPPER      = os.getenv("ADD_Q_WRAPPER", "false").lower() == "true"
+
+_q_prefix_re = re.compile(r'^\s*<b>\s*Q\)\s*', flags=re.IGNORECASE)
+
+def prepare_html_answer(user_q: str, answer_html: str) -> str:
+    """
+    - Pass-through HTML from CQA
+    - Optionally replace {{input.text}} with safe user question
+    - Optionally add a 'Q) {question}' header (HTML) if enabled
+    """
+    final_html = (answer_html or "").strip()
+
+    # Replace Cognigy-style placeholder if present
+    if REPLACE_INPUT_TEXT and "{{input.text}}" in final_html:
+        final_html = final_html.replace("{{input.text}}", escape(user_q))
+
+    # Optionally prepend bold Q) line (kept OFF by default because v2 TSV already has no wrapper)
+    if ADD_Q_WRAPPER and not _q_prefix_re.match(final_html):
+        final_html = f'<b>Q) {escape(user_q)}</b><p></p>' + final_html
+
+    return final_html
+
+
 # ===== Endpoints =====
 @app.get("/health")
 def health():
@@ -306,6 +345,7 @@ def sessions_delete(session_id: str, x_user_id: Optional[str] = Header(default=N
                    {"sid": session_id, "uid": user_id})
     return {"ok": True}
 
+
 # =================== QnA: ask (session-aware) ===================
 @app.post("/ask", response_model=AskResponse)
 def ask(
@@ -318,6 +358,13 @@ def ask(
     # 1) log user message
     insert_message(session_id, user_id, role="user", text_msg=req.question)
 
+    # ---- keep history hooks non-blocking ----
+    try:
+        ensure_title_from_first_user_msg(session_id)
+        update_session_activity(session_id)
+    except Exception:
+        pass
+
     proj = pick_project(req.lang)
     try:
         raw = query_kb(
@@ -329,6 +376,10 @@ def ask(
         insert_message(session_id, user_id, role="bot",
                        text_msg="Service temporarily unavailable. Please try again.",
                        is_failed=True)
+        try:
+            update_session_activity(session_id)
+        except Exception:
+            pass
         return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
 
     answers = (raw or {}).get("answers") or []
@@ -336,10 +387,14 @@ def ask(
         insert_message(session_id, user_id, role="bot",
                        text_msg="No answer found. Please rephrase.",
                        is_failed=True)
+        try:
+            update_session_activity(session_id)
+        except Exception:
+            pass
         return AskResponse(mode="fallback", answer="No answer found. Please rephrase.")
 
     best = answers[0]
-    ans = (best.get("answer") or "").strip()
+    ans_html_raw = (best.get("answer") or "")
     conf = float(best.get("confidenceScore") or 0.0)
     src = best.get("source")
 
@@ -347,7 +402,25 @@ def ask(
         insert_message(session_id, user_id, role="bot",
                        text_msg="No confident answer found. Try refining your question.",
                        is_failed=True, answer_source=src, confidence=conf)
+        try:
+            update_session_activity(session_id)
+        except Exception:
+            pass
         return AskResponse(mode="fallback", answer="No confident answer found. Try refining your question.")
+
+    # ----- SUCCESS: prepare HTML answer (pass-through + optional tweaks) -----
+    ans_final_html = prepare_html_answer(req.question, ans_html_raw)
+
+    insert_message(session_id, user_id, role="bot",
+                   text_msg=ans_final_html, answer_source=src, confidence=conf, is_failed=False)
+
+    try:
+        update_session_activity(session_id)
+    except Exception:
+        pass
+
+    # NOTE: 'answer' now contains HTML. FE must render as HTML (not markdown).
+    return AskResponse(mode="answer", answer=ans_final_html, confidence=conf, source=src)
 
     # success
     insert_message(session_id, user_id, role="bot",
@@ -467,3 +540,15 @@ def give_feedback(body: FeedbackIn, x_user_id: str | None = Header(default=None)
     r = max(0, min(5, body.rating))
     insert_feedback(message_id=body.message_id, user_id=user_id, rating=r, comments=body.comments)
     return {"ok": True}
+
+
+@app.get("/history", response_model=HistoryResponse)
+def get_history(user_id: Optional[str] = None, limit: int = 30, offset: int = 0):
+    try:
+        uid = user_id or "anonymous"
+        items = list_recent_sessions(uid, limit=limit, offset=offset)
+        return {"items": items, "total": len(items)}
+    except Exception as e:
+        print("[/history] error:", repr(e))
+        raise HTTPException(status_code=500, detail="history_fetch_failed")
+
