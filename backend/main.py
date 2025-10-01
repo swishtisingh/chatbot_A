@@ -447,82 +447,145 @@ def suggest_reload():
 
 # =================== Flow (GET) ===================
 @app.get("/categories", response_model=CategoriesResponse)
-def get_categories(lang: str = "en"):
+def get_categories(
+    lang: str = "en",
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+ 
+    # User action
+    insert_message(session_id, user_id, role="user", text_msg="Show me the available categories")
+ 
     flow_data = load_flow_data(lang)
     if not flow_data:
         raise HTTPException(status_code=500, detail="Could not load flow data")
     categories = list(dict.fromkeys([item["category"] for item in flow_data]))
     global_description = flow_data[0].get("global_description", "")
+ 
+    # Bot response
+    insert_message(session_id, user_id, role="bot", text_msg=f"Here are the available categories: {categories}")
+ 
     return CategoriesResponse(global_description=global_description, categories=categories)
-
+ 
 @app.get("/subcategories", response_model=SubcategoriesResponse)
-def get_subcategories(category: str, lang: str = "en"):
+def get_subcategories(
+    category: str,
+    lang: str = "en",
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+ 
+    # User action
+    insert_message(session_id, user_id, role="user", text_msg=f"Show me the available subcategories for {category}")
+ 
     flow_data = load_flow_data(lang)
     category_items = [item for item in flow_data if item["category"] == category]
     if not category_items:
         raise HTTPException(status_code=404, detail=f"Category '{category}' not found")
     subcategories = list(dict.fromkeys([item["sub_category"] for item in category_items]))
     sub_category_description = category_items[0].get("sub_category_description", "")
+ 
+    # Bot response
+    insert_message(session_id, user_id, role="bot", text_msg=f"Here are the available subcategories: {subcategories}")
+ 
     return SubcategoriesResponse(subcategories=subcategories, sub_category_description=sub_category_description)
-
+ 
+ 
 @app.get("/questions", response_model=QuestionsResponse)
-def get_questions(category: str, subcategory: str, lang: str = "en"):
+def get_questions(
+    category: str,
+    subcategory: str,
+    lang: str = "en",
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+ 
+    # User action
+    insert_message(
+        session_id,
+        user_id,
+        role="user",
+        text_msg=f"Show me the available questions for {category} → {subcategory}"
+    )
+ 
     flow_data = load_flow_data(lang)
     for item in flow_data:
         if item["category"] == category and item["sub_category"] == subcategory:
-            return QuestionsResponse(description=item.get("description", ""), questions=item.get("questions", []))
+            questions = item.get("questions", [])
+            description = item.get("description", "")
+ 
+            # Bot response
+            insert_message(session_id, user_id, role="bot", text_msg=f"Here are the available questions: {questions}")
+ 
+            return QuestionsResponse(description=description, questions=questions)
+ 
     raise HTTPException(status_code=404, detail=f"No questions found for category '{category}' and subcategory '{subcategory}'")
-
+ 
+ 
 @app.get("/answer", response_model=AnswerResponse)
-def get_answer(question: str, lang: str = "en"):
+def get_answer(
+    question: str,
+    lang: str = "en",
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+ 
+    # User action
+    insert_message(session_id, user_id, role="user", text_msg=f"I want to know the answer for: {question}")
+ 
     faq_data = load_faq_data(lang)
     if not faq_data:
         raise HTTPException(status_code=500, detail="FAQ data not loaded")
-
+ 
     norm_q = normalize_text(question)
-
+ 
     # Try exact normalized match
     for faq_question, answer in faq_data.items():
         if normalize_text(faq_question) == norm_q:
+            insert_message(session_id, user_id, role="bot", text_msg=answer)
             return AnswerResponse(answer_html=answer, matched_question=faq_question)
-
+ 
     # Try fuzzy match
     questions = list(faq_data.keys())
     norm_questions = [normalize_text(q) for q in questions]
     matches = difflib.get_close_matches(norm_q, norm_questions, n=1, cutoff=0.6)
-
+ 
     if matches:
         best_norm = matches[0]
-        # Map back to original question
         for fq, norm_fq in zip(questions, norm_questions):
             if norm_fq == best_norm:
-                return AnswerResponse(answer_html=faq_data[fq], matched_question=fq)
-
+                answer = faq_data[fq]
+                insert_message(session_id, user_id, role="bot", text_msg=answer)
+                return AnswerResponse(answer_html=answer, matched_question=fq)
+ 
     raise HTTPException(status_code=404, detail="No answer found for the question")
-
+ 
 # =================== Flow (POST wrappers) ===================
 @app.post("/flow/categories", response_model=CategoriesResponse)
 def post_categories(req: FlowRequest):
     return get_categories(req.lang)
-
+ 
 @app.post("/flow/subcategories", response_model=SubcategoriesResponse)
 def post_subcategories(req: FlowRequest):
     if not req.category:
         raise HTTPException(status_code=400, detail="category is required")
     return get_subcategories(req.category, req.lang)
-
+ 
 @app.post("/flow/questions", response_model=QuestionsResponse)
 def post_questions(req: FlowRequest):
     if not req.category or not req.subcategory:
         raise HTTPException(status_code=400, detail="category and subcategory are required")
     return get_questions(req.category, req.subcategory, req.lang)
-
+ 
 @app.post("/flow/answer", response_model=AnswerResponse)
 def post_answer(req: FlowRequest):
     if not req.question:
         raise HTTPException(status_code=400, detail="question is required")
     return get_answer(req.question, req.lang)
-
 # =================== Diagnostics ===================
 @app.get("/diag/ping")
 def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
