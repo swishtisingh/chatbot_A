@@ -65,6 +65,24 @@ interface AskResponse {
   } | null;
 }
 
+interface HistoryItem {
+  session_id: string;
+  title: string;
+  lang: string | null;
+  updated_at: string;
+  message_count: number;
+  last_message_preview: string;
+}
+
+interface HistoryResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    items: HistoryItem[];
+    total: number;
+  } | null;
+}
+
 export const apiService = {
   async getCategories(language: string = 'en', userId?: string, sessionId?: string): Promise<ApiResponse> {
     try {
@@ -317,7 +335,7 @@ export const apiService = {
     try {
       // URL encode the query parameter
       const encodedQuery = encodeURIComponent(query);
-      
+
       const response = await fetch(`${API_BASE_URL}/suggest?q=${encodedQuery}&k=${k}`, {
         method: 'GET',
         headers: {
@@ -338,7 +356,7 @@ export const apiService = {
       }
 
       const data = await response.json();
-      
+
       // Handle the API response structure
       if (data && Array.isArray(data.items)) {
         return {
@@ -356,6 +374,51 @@ export const apiService = {
       return {
         success: false,
         suggestions: []
+      };
+    }
+  },
+
+  // New method for getting chat history
+  async getHistory(userId?: string, limit = 30, offset = 0): Promise<HistoryResponse> {
+    try {
+      const finalUserId = userId || currentUserId;
+
+      const response = await fetch(`${API_BASE_URL}/history?user_id=${finalUserId}&limit=${limit}&offset=${offset}`, {
+        method: 'GET',
+        headers: {
+          'accept': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      // Handle the API response structure
+      if (data && Array.isArray(data.items)) {
+        return {
+          success: true,
+          message: 'Successfully retrieved chat history',
+          data: {
+            items: data.items,
+            total: data.total || data.items.length
+          }
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Invalid response structure from history API',
+          data: null
+        };
+      }
+    } catch (error) {
+      console.error('Error fetching chat history:', error);
+      return {
+        success: false,
+        message: 'Failed to fetch chat history. Please try again.',
+        data: null
       };
     }
   }

@@ -6,6 +6,7 @@ import NewChat from "@/assets/NewChat.svg";
 import HRLogo from "@/assets/hr_logo.svg";
 import { useTranslation } from "@/utils/translations";
 import MenuToggle from "@/assets/Menu.svg";
+import { apiService } from "@/services/apiService";
 
 const ChatSidebar = ({
   isExpanded,
@@ -15,21 +16,42 @@ const ChatSidebar = ({
   isMobile = false,
 }) => {
   const { t } = useTranslation(selectedLanguage);
-  const [recentChats, setRecentChats] = useState([
-    "How to structure an eff...",
-    "Best practices for cond...",
-    "Key elements of an em...",
-    "How to structure an eff...",
-    "Best practices for cond...",
-    "Key elements of an em...",
-    "How to structure an eff...",
-    "Best practices for cond...",
-    "Key elements of an em...",
-  ]);
+  const [recentChats, setRecentChats] = useState([]);
   const [activeDropdown, setActiveDropdown] = useState(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [chatToDelete, setChatToDelete] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
   const dropdownRefs = useRef({});
+
+  // Fetch chat history on component mount
+  useEffect(() => {
+    const fetchHistory = async () => {
+      setIsLoading(true);
+      try {
+        const response = await apiService.getHistory();
+        if (response.success && response.data) {
+          // Transform history data to display format
+          // Items are already sorted by most recent (updated_at) from the API
+          const chats = response.data.items.map(item => ({
+            sessionId: item.session_id,
+            title: item.title.length > 25
+              ? item.title.substring(0, 25) + "..."
+              : item.title,
+            fullTitle: item.title,
+            updatedAt: item.updated_at,
+            messageCount: item.message_count
+          }));
+          setRecentChats(chats);
+        }
+      } catch (error) {
+        console.error('Error fetching chat history:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchHistory();
+  }, []);
 
   // Handle clicking outside to close dropdown
   useEffect(() => {
@@ -136,7 +158,11 @@ const ChatSidebar = ({
                 {t("recents")}
               </h3>
               <div className="space-y-1">
-                {recentChats.length === 0 ? (
+                {isLoading ? (
+                  <div className="text-center py-8 text-gray-400 text-sm">
+                    <p>Loading...</p>
+                  </div>
+                ) : recentChats.length === 0 ? (
                   <div className="text-center py-8 text-gray-400 text-sm">
                     <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-50" />
                     <p>No recent chats</p>
@@ -144,13 +170,16 @@ const ChatSidebar = ({
                 ) : (
                   recentChats.map((chat, index) => (
                     <div
-                      key={index}
+                      key={chat.sessionId + index}
                       className="relative"
                       ref={(el) => (dropdownRefs.current[index] = el)}
                     >
-                      <div className="w-full text-left p-3 rounded-lg text-sm text-gray-700 hover:bg-gray-200 transition-colors duration-150 flex items-center gap-2 group">
+                      <div
+                        className="w-full text-left p-3 rounded-lg text-sm text-gray-700 hover:bg-gray-200 transition-colors duration-150 flex items-center gap-2 group cursor-pointer"
+                        title={chat.fullTitle}
+                      >
                         <MessageSquare className="w-4 h-4 text-gray-500 flex-shrink-0" />
-                        <span className="truncate flex-1">{chat}</span>
+                        <span className="truncate flex-1">{chat.title}</span>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
