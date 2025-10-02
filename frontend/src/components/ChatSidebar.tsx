@@ -14,6 +14,7 @@ const ChatSidebar = ({
   selectedLanguage,
   onLanguageChange,
   isMobile = false,
+  onChatSelect,
 }) => {
   const { t } = useTranslation(selectedLanguage);
   const [recentChats, setRecentChats] = useState([]);
@@ -77,11 +78,27 @@ const ChatSidebar = ({
     setActiveDropdown(null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (chatToDelete !== null) {
-      setRecentChats((prevChats) =>
-        prevChats.filter((_, index) => index !== chatToDelete)
-      );
+      const chatToDeleteData = recentChats[chatToDelete];
+
+      try {
+        // Call the delete API
+        const response = await apiService.deleteSession(chatToDeleteData.sessionId);
+
+        if (response.success) {
+          // Remove from the UI only if API call was successful
+          setRecentChats((prevChats) =>
+            prevChats.filter((_, index) => index !== chatToDelete)
+          );
+        } else {
+          console.error('Failed to delete session:', response.message);
+          // Optionally show an error message to the user
+        }
+      } catch (error) {
+        console.error('Error deleting session:', error);
+        // Optionally show an error message to the user
+      }
     }
     setShowDeleteModal(false);
     setChatToDelete(null);
@@ -94,6 +111,24 @@ const ChatSidebar = ({
 
   const toggleDropdown = (index) => {
     setActiveDropdown(activeDropdown === index ? null : index);
+  };
+
+  const handleChatClick = async (chat) => {
+    try {
+      const response = await apiService.getSessionMessages(chat.sessionId);
+      if (response.success && response.data) {
+        // Call the parent callback with the session messages
+        if (onChatSelect) {
+          onChatSelect({
+            sessionId: chat.sessionId,
+            title: chat.fullTitle,
+            messages: response.data.items
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching session messages:', error);
+    }
   };
 
   return (
@@ -177,6 +212,7 @@ const ChatSidebar = ({
                       <div
                         className="w-full text-left p-3 rounded-lg text-sm text-gray-700 hover:bg-gray-200 transition-colors duration-150 flex items-center gap-2 group cursor-pointer"
                         title={chat.fullTitle}
+                        onClick={() => handleChatClick(chat)}
                       >
                         <MessageSquare className="w-4 h-4 text-gray-500 flex-shrink-0" />
                         <span className="truncate flex-1">{chat.title}</span>

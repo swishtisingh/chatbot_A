@@ -83,6 +83,24 @@ interface HistoryResponse {
   } | null;
 }
 
+interface SessionMessage {
+  id: number;
+  role: string;
+  message_text: string;
+  answer_source: string | null;
+  confidence: number | null;
+  is_failed: number;
+  created_utc: string;
+}
+
+interface SessionMessagesResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    items: SessionMessage[];
+  } | null;
+}
+
 export const apiService = {
   async getCategories(language: string = 'en', userId?: string, sessionId?: string): Promise<ApiResponse> {
     try {
@@ -419,6 +437,75 @@ export const apiService = {
         success: false,
         message: 'Failed to fetch chat history. Please try again.',
         data: null
+      };
+    }
+  },
+
+  // New method for getting session messages
+  async getSessionMessages(sessionId: string, userId?: string, limit = 500): Promise<SessionMessagesResponse> {
+    try {
+      const finalUserId = userId || currentUserId;
+
+      const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/messages?limit=${limit}`, {
+        method: 'GET',
+        headers: {
+          'accept': 'application/json',
+          'x-user-id': finalUserId
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      // Handle the API response structure
+      if (data && Array.isArray(data.items)) {
+        return {
+          success: true,
+          message: 'Successfully retrieved session messages',
+          data: {
+            items: data.items
+          }
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Invalid response structure from session messages API',
+          data: null
+        };
+      }
+    } catch (error) {
+      console.error('Error fetching session messages:', error);
+      return {
+        success: false,
+        message: 'Failed to fetch session messages. Please try again.',
+        data: null
+      };
+    }
+  },
+
+  // New method for deleting a session
+  async deleteSession(sessionId: string): Promise<{success: boolean, message?: string}> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
+        method: 'DELETE'
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      return {
+        success: true,
+        message: 'Successfully deleted session'
+      };
+    } catch (error) {
+      console.error('Error deleting session:', error);
+      return {
+        success: false,
+        message: 'Failed to delete session. Please try again.'
       };
     }
   }

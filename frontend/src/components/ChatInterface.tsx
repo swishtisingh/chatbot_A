@@ -242,6 +242,29 @@ const ChatInterface = forwardRef(
           clearTimeout(debounceTimeoutRef.current);
         }
       },
+      loadSessionMessages: (sessionData) => {
+        // Reset the chat first
+        setChatMessages([]);
+        setMessage("");
+        setSelectedCategory(null);
+        setSelectedSubcategory(null);
+        setSelectedQuestion(null);
+        setCategories([]);
+        setSubcategories([]);
+        setQuestions([]);
+        setWelcomeMessage("");
+        setFeedbackState({});
+
+        // Transform the session messages to chat messages format
+        const transformedMessages = sessionData.messages.map((msg) => ({
+          type: msg.role === "user" ? "user" : "assistant",
+          content: msg.message_text,
+          timestamp: new Date(msg.created_utc).getTime(),
+          isHtml: false,
+        }));
+
+        setChatMessages(transformedMessages);
+      },
     }));
 
     // Updated handleSubmit function to use the new /ask API
