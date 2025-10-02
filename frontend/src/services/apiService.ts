@@ -1,6 +1,20 @@
-const API_BASE_URL = process.env.NODE_ENV === "development" 
-  ? "http://localhost:8000"
+const API_BASE_URL = process.env.NODE_ENV === "development"
+  ? "http://localhost:8010"
   : "/api";
+
+// Session management
+let currentUserId = '12345';
+let currentSessionId = 'abcde';
+
+export const setUserSession = (userId: string, sessionId: string) => {
+  currentUserId = userId;
+  currentSessionId = sessionId;
+};
+
+export const getUserSession = () => ({
+  userId: currentUserId,
+  sessionId: currentSessionId
+});
 
 // Type definition for better TypeScript support (optional)
 interface ApiResponse {
@@ -51,17 +65,37 @@ interface AskResponse {
   } | null;
 }
 
+interface HistoryItem {
+  session_id: string;
+  title: string;
+  lang: string | null;
+  updated_at: string;
+  message_count: number;
+  last_message_preview: string;
+}
+
+interface HistoryResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    items: HistoryItem[];
+    total: number;
+  } | null;
+}
+
 export const apiService = {
-  async getCategories(language: string = 'en'): Promise<ApiResponse> {
+  async getCategories(language: string = 'en', userId?: string, sessionId?: string): Promise<ApiResponse> {
     try {
-      const response = await fetch(`${API_BASE_URL}/flow/categories`, {
-        method: 'POST',
+      const finalUserId = userId || currentUserId;
+      const finalSessionId = sessionId || currentSessionId;
+
+      const response = await fetch(`${API_BASE_URL}/categories?lang=${language}`, {
+        method: 'GET',
         headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          lang: language
-        })
+          'accept': 'application/json',
+          'x-user-id': finalUserId,
+          'x-session-id': finalSessionId
+        }
       });
 
       if (!response.ok) {
@@ -98,17 +132,18 @@ export const apiService = {
     }
   },
 
-  async getSubcategories(category: string, language: string = 'en'): Promise<SubcategoriesResponse> {
+  async getSubcategories(category: string, language: string = 'en', userId?: string, sessionId?: string): Promise<SubcategoriesResponse> {
     try {
-      const response = await fetch(`${API_BASE_URL}/flow/subcategories`, {
-        method: 'POST',
+      const finalUserId = userId || currentUserId;
+      const finalSessionId = sessionId || currentSessionId;
+
+      const response = await fetch(`${API_BASE_URL}/subcategories?category=${encodeURIComponent(category)}&lang=${language}`, {
+        method: 'GET',
         headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          lang: language,
-          category: category
-        })
+          'accept': 'application/json',
+          'x-user-id': finalUserId,
+          'x-session-id': finalSessionId
+        }
       });
 
       if (!response.ok) {
@@ -145,18 +180,18 @@ export const apiService = {
     }
   },
 
-  async getQuestions(category: string, subcategory: string, language: string = 'en'): Promise<QuestionsResponse> {
+  async getQuestions(category: string, subcategory: string, language: string = 'en', userId?: string, sessionId?: string): Promise<QuestionsResponse> {
     try {
-      const response = await fetch(`${API_BASE_URL}/flow/questions`, {
-        method: 'POST',
+      const finalUserId = userId || currentUserId;
+      const finalSessionId = sessionId || currentSessionId;
+
+      const response = await fetch(`${API_BASE_URL}/questions?category=${encodeURIComponent(category)}&subcategory=${encodeURIComponent(subcategory)}&lang=${language}`, {
+        method: 'GET',
         headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          lang: language,
-          category: category,
-          subcategory: subcategory
-        })
+          'accept': 'application/json',
+          'x-user-id': finalUserId,
+          'x-session-id': finalSessionId
+        }
       });
 
       if (!response.ok) {
@@ -192,17 +227,18 @@ export const apiService = {
     }
   },
 
-  async getAnswer(question: string, language: string = 'en'): Promise<AnswerResponse> {
+  async getAnswer(question: string, language: string = 'en', userId?: string, sessionId?: string): Promise<AnswerResponse> {
     try {
-      const response = await fetch(`${API_BASE_URL}/flow/answer`, {
-        method: 'POST',
+      const finalUserId = userId || currentUserId;
+      const finalSessionId = sessionId || currentSessionId;
+
+      const response = await fetch(`${API_BASE_URL}/answer?question=${encodeURIComponent(question)}&lang=${language}`, {
+        method: 'GET',
         headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          lang: language,
-          question: question
-        })
+          'accept': 'application/json',
+          'x-user-id': finalUserId,
+          'x-session-id': finalSessionId
+        }
       });
 
       if (!response.ok) {
@@ -239,11 +275,17 @@ export const apiService = {
   },
 
   // New method for the /ask endpoint
-  async askQuestion(question: string, language = 'en', top = 3): Promise<AskResponse> {
+  async askQuestion(question: string, language = 'en', top = 3, userId?: string, sessionId?: string): Promise<AskResponse> {
     try {
+      const finalUserId = userId || currentUserId;
+      const finalSessionId = sessionId || currentSessionId;
+
       const response = await fetch(`${API_BASE_URL}/ask`, {
         method: 'POST',
         headers: {
+          'accept': 'application/json',
+          'x-user-id': finalUserId,
+          'x-session-id': finalSessionId,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
@@ -293,7 +335,7 @@ export const apiService = {
     try {
       // URL encode the query parameter
       const encodedQuery = encodeURIComponent(query);
-      
+
       const response = await fetch(`${API_BASE_URL}/suggest?q=${encodedQuery}&k=${k}`, {
         method: 'GET',
         headers: {
@@ -314,7 +356,7 @@ export const apiService = {
       }
 
       const data = await response.json();
-      
+
       // Handle the API response structure
       if (data && Array.isArray(data.items)) {
         return {
@@ -332,6 +374,51 @@ export const apiService = {
       return {
         success: false,
         suggestions: []
+      };
+    }
+  },
+
+  // New method for getting chat history
+  async getHistory(userId?: string, limit = 30, offset = 0): Promise<HistoryResponse> {
+    try {
+      const finalUserId = userId || currentUserId;
+
+      const response = await fetch(`${API_BASE_URL}/history?user_id=${finalUserId}&limit=${limit}&offset=${offset}`, {
+        method: 'GET',
+        headers: {
+          'accept': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      // Handle the API response structure
+      if (data && Array.isArray(data.items)) {
+        return {
+          success: true,
+          message: 'Successfully retrieved chat history',
+          data: {
+            items: data.items,
+            total: data.total || data.items.length
+          }
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Invalid response structure from history API',
+          data: null
+        };
+      }
+    } catch (error) {
+      console.error('Error fetching chat history:', error);
+      return {
+        success: false,
+        message: 'Failed to fetch chat history. Please try again.',
+        data: null
       };
     }
   }
