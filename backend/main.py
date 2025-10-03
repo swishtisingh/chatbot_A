@@ -7,6 +7,7 @@ import unicodedata
 from typing import Optional, Literal, List
 from pathlib import Path
 from html import escape
+import time
 
 from fastapi import FastAPI, Query, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
@@ -58,6 +59,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
 
 # Preload suggestions on startup (EN + JA)
 @app.on_event("startup")
@@ -250,6 +253,17 @@ def normalize_text(s: str) -> str:
     s = re.sub(r"\s+", "", s)
     return s.strip().lower()
 
+def _update_msg_metrics(message_id: int, elapsed_ms: int, results_cnt: int):
+    try:
+        with ENGINE.begin() as cx:
+            cx.execute(text("""
+                UPDATE messages
+                   SET search_time_ms = :ms,
+                       results_count  = :rc
+                 WHERE id = :mid
+            """), {"ms": int(elapsed_ms or 0), "rc": int(results_cnt or 0), "mid": int(message_id)})
+    except Exception as _e:
+        print("[metrics] update failed:", repr(_e))
 
 # ---------- HTML answer preparation (pass-through) ----------
 REPLACE_INPUT_TEXT = os.getenv("REPLACE_INPUT_TEXT", "true").lower() == "true"
@@ -353,12 +367,13 @@ def ask(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None),
 ):
+    # ensure user & session rows
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
 
     # 1) log user message
     insert_message(session_id, user_id, role="user", text_msg=req.question)
 
-    # ---- keep history hooks non-blocking ----
+    # hooks: non-blocking
     try:
         ensure_title_from_first_user_msg(session_id)
         update_session_activity(session_id)
@@ -366,66 +381,73 @@ def ask(
         pass
 
     proj = pick_project(req.lang)
+
+    # --- METRICS TIMER START ---
+    t0 = time.perf_counter()
+
     try:
         raw = query_kb(
             question=req.question,
             project_name=proj,
             top=max(req.top, TOP_K)
         )
+        elapsed_ms = int((time.perf_counter() - t0) * 1000)
     except QnAError:
-        insert_message(session_id, user_id, role="bot",
-                       text_msg="Service temporarily unavailable. Please try again.",
-                       is_failed=True)
+        # upstream error → single fallback
+        elapsed_ms = int((time.perf_counter() - t0) * 1000)
+        bot_mid = insert_message(
+            session_id, user_id, role="bot",
+            text_msg="Service temporarily unavailable. Please try again.",
+            is_failed=True
+        )
+        _update_msg_metrics(bot_mid, elapsed_ms, 0)
         try:
             update_session_activity(session_id)
         except Exception:
             pass
         return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
 
+    # --- Single decision path: answer vs fallback ---
     answers = (raw or {}).get("answers") or []
-    if not answers:
-        insert_message(session_id, user_id, role="bot",
-                       text_msg="No answer found. Please rephrase.",
-                       is_failed=True)
-        try:
-            update_session_activity(session_id)
-        except Exception:
-            pass
-        return AskResponse(mode="fallback", answer="No answer found. Please rephrase.")
+    results_cnt = len(answers)
 
-    best = answers[0]
+    best = answers[0] if answers else {}
     ans_html_raw = (best.get("answer") or "")
     conf = float(best.get("confidenceScore") or 0.0)
     src = best.get("source")
 
+    # Only two outcomes in your bot: answer OR fallback
     if conf < CONFIDENCE_THRESHOLD:
-        insert_message(session_id, user_id, role="bot",
-                       text_msg="No confident answer found. Try refining your question.",
-                       is_failed=True, answer_source=src, confidence=conf)
+        fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
+        bot_mid = insert_message(
+            session_id, user_id, role="bot",
+            text_msg=fb_msg,
+            is_failed=True, answer_source=src, confidence=conf
+        )
+        _update_msg_metrics(bot_mid, elapsed_ms, results_cnt)
         try:
             update_session_activity(session_id)
         except Exception:
             pass
-        return AskResponse(mode="fallback", answer="No confident answer found. Try refining your question.")
+        return AskResponse(mode="fallback", answer=fb_msg)
 
-    # ----- SUCCESS: prepare HTML answer (pass-through + optional tweaks) -----
+    # ----- SUCCESS -----
     ans_final_html = prepare_html_answer(req.question, ans_html_raw)
 
-    insert_message(session_id, user_id, role="bot",
-                   text_msg=ans_final_html, answer_source=src, confidence=conf, is_failed=False)
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=ans_final_html, answer_source=src, confidence=conf, is_failed=False
+    )
+    _update_msg_metrics(bot_mid, elapsed_ms, results_cnt)
 
     try:
         update_session_activity(session_id)
     except Exception:
         pass
 
-    # NOTE: 'answer' now contains HTML. FE must render as HTML (not markdown).
     return AskResponse(mode="answer", answer=ans_final_html, confidence=conf, source=src)
 
-    # success
-    insert_message(session_id, user_id, role="bot",
-                   text_msg=ans, answer_source=src, confidence=conf, is_failed=False)
-    return AskResponse(mode="answer", answer=ans, confidence=conf, source=src)
+
 
 # =================== Suggest ===================
 @app.get("/suggest")
@@ -455,7 +477,7 @@ def get_categories(
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
  
     # User action
-    insert_message(session_id, user_id, role="user", text_msg="To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.")
+    insert_message(session_id, user_id, role="user", text_msg="Show me the available categories")
  
     flow_data = load_flow_data(lang)
     if not flow_data:
