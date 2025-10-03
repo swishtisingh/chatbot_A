@@ -477,7 +477,7 @@ def get_categories(
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
  
     # User action
-    insert_message(session_id, user_id, role="user", text_msg="Show me the available categories")
+    insert_message(session_id, user_id, role="user", text_msg="To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.")
  
     flow_data = load_flow_data(lang)
     if not flow_data:

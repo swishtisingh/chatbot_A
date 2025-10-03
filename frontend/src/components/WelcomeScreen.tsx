@@ -2,10 +2,10 @@ import CentralImg from "@/assets/Onboarding-bro 1.svg";
 import Vector from "@/assets/Vector 1.svg";
 import Background from "@/assets/Background.svg";
 import ChatInterface from "./ChatInterface";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react";
 import { useTranslation } from "@/utils/translations";
 
-const WelcomeScreen = ({ selectedLanguage }) => {
+const WelcomeScreen = forwardRef(({ selectedLanguage }, ref) => {
   const { t } = useTranslation(selectedLanguage);
   console.log('WelcomeScreen selectedLanguage:', selectedLanguage);
   console.log('WelcomeScreen welcomeTitle translation:', t('welcomeTitle'));
@@ -24,6 +24,16 @@ const WelcomeScreen = ({ selectedLanguage }) => {
       chatInterfaceRef.current.resetChat();
     }
   };
+
+  // Expose methods to parent via ref
+  useImperativeHandle(ref, () => ({
+    loadSessionMessages: (sessionData) => {
+      setIsExpanded(true);
+      if (chatInterfaceRef.current) {
+        chatInterfaceRef.current.loadSessionMessages(sessionData);
+      }
+    }
+  }));
 
   // Expose the reset function globally for the sidebar to access
   window.resetWelcomeScreen = resetChat;
@@ -90,6 +100,8 @@ const WelcomeScreen = ({ selectedLanguage }) => {
       </div>
     </div>
   );
-};
+});
+
+WelcomeScreen.displayName = "WelcomeScreen";
 
 export default WelcomeScreen;
