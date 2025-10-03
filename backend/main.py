@@ -13,6 +13,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
+from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
+from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
+from app.schemas import (
+    CategoriesResponse,
+    SubcategoriesResponse,
+    QuestionsResponse,
+    AnswerResponse,
+    FlowRequest,
+)
+from app.db_utils import insert_message, _resolve_ids
+
 # Azure + Suggest
 from azure_qna import query_kb, QnAError
 from suggest import index
@@ -20,6 +31,21 @@ from suggest import index
 # DB utils
 from sqlalchemy import text
 from db import ENGINE, insert_message, ensure_user, ensure_session, insert_feedback, update_session_activity, ensure_title_from_first_user_msg, update_session_lang, list_recent_sessions
+
+app = FastAPI()
+
+# Initialize both language handlers
+handlers = {
+    "en": ENFlowHandler(),
+    "jp": JPFlowHandler()
+}
+
+def get_handler(lang: str):
+    handler = handlers.get(lang.lower())
+    if not handler:
+        raise HTTPException(status_code=400, detail=f"Unsupported language '{lang}'")
+    return handler
+
 
 # --- .env ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
@@ -95,21 +121,6 @@ class AskResponse(BaseModel):
     confidence: Optional[float] = None
     source: Optional[str] = None
 
-class CategoriesResponse(BaseModel):
-    global_description: str
-    categories: List[str]
-
-class SubcategoriesResponse(BaseModel):
-    subcategories: List[str]
-    sub_category_description: Optional[str] = None
-
-class QuestionsResponse(BaseModel):
-    description: str
-    questions: List[str]
-
-class AnswerResponse(BaseModel):
-    answer_html: Optional[str] = None
-    matched_question: Optional[str] = None
 
 # --- Sessions/Feedback models ---
 class NewSessionOut(BaseModel):
@@ -445,86 +456,96 @@ def suggest_reload():
         "jp_count": len(index.q_by_lang.get("ja", [])),
     }
 
+
 # =================== Flow (GET) ===================
 @app.get("/categories", response_model=CategoriesResponse)
 def get_categories(
     lang: str = "en",
+    active_id: Optional[str] = None,
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
- 
-    # User action
-    insert_message(session_id, user_id, role="user", text_msg="To start the search about HR queries, please type the short sentence in the search box or click on a related topic from the buttons below.")
- 
-    flow_data = load_flow_data(lang)
-    if not flow_data:
-        raise HTTPException(status_code=500, detail="Could not load flow data")
-    categories = list(dict.fromkeys([item["category"] for item in flow_data]))
-    global_description = flow_data[0].get("global_description", "")
- 
-    # Bot response
-    insert_message(session_id, user_id, role="bot", text_msg=f"Here are the available categories: {categories}")
- 
-    return CategoriesResponse(global_description=global_description, categories=categories)
- 
+    insert_message(session_id, user_id, role="user", text_msg="show categories")
+
+    handler = get_handler(lang)
+    data = handler.get_categories()
+
+    buttons = []
+    for btn in data["buttons"]:
+        btn_copy = btn.copy()
+        btn_copy["selected"] = btn["id"] == active_id
+        buttons.append(btn_copy)
+
+    insert_message(session_id, user_id, role="bot", text_msg=f"Available categories: {[b['label'] for b in buttons]}")
+
+    return CategoriesResponse(
+        global_description=data.get("global_description", ""),
+        categories=buttons
+    )
+
+
 @app.get("/subcategories", response_model=SubcategoriesResponse)
 def get_subcategories(
     category: str,
     lang: str = "en",
+    active_id: Optional[str] = None,
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
- 
-    # User action
-    insert_message(session_id, user_id, role="user", text_msg=f"Show me the available subcategories for {category}")
- 
-    flow_data = load_flow_data(lang)
-    category_items = [item for item in flow_data if item["category"] == category]
-    if not category_items:
-        raise HTTPException(status_code=404, detail=f"Category '{category}' not found")
-    subcategories = list(dict.fromkeys([item["sub_category"] for item in category_items]))
-    sub_category_description = category_items[0].get("sub_category_description", "")
- 
-    # Bot response
-    insert_message(session_id, user_id, role="bot", text_msg=f"Here are the available subcategories: {subcategories}")
- 
-    return SubcategoriesResponse(subcategories=subcategories, sub_category_description=sub_category_description)
- 
- 
+    insert_message(session_id, user_id, role="user", text_msg=f"{category}")
+
+    handler = get_handler(lang)
+    data = handler.get_subcategories(category)
+    if not data["buttons"]:
+        raise HTTPException(status_code=404, detail=f"No subcategories found for category '{category}'")
+
+    buttons = []
+    for btn in data["buttons"]:
+        btn_copy = btn.copy()
+        btn_copy["selected"] = btn["id"] == active_id
+        buttons.append(btn_copy)
+
+    insert_message(session_id, user_id, role="bot", text_msg=f"Available subcategories: {[b['label'] for b in buttons]}")
+
+    return SubcategoriesResponse(
+        sub_category_description=data.get("sub_category_description", ""),
+        subcategories=buttons
+    )
+
+
 @app.get("/questions", response_model=QuestionsResponse)
 def get_questions(
     category: str,
     subcategory: str,
     lang: str = "en",
+    active_id: Optional[str] = None,
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
- 
-    # User action
-    insert_message(
-        session_id,
-        user_id,
-        role="user",
-        text_msg=f"Show me the available questions for {category} → {subcategory}"
+    insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}")
+
+    handler = get_handler(lang)
+    data = handler.get_questions(category, subcategory)
+    if not data["buttons"]:
+        raise HTTPException(status_code=404, detail=f"No questions found for category '{category}' and subcategory '{subcategory}'")
+
+    buttons = []
+    for btn in data["buttons"]:
+        btn_copy = btn.copy()
+        btn_copy["selected"] = btn["id"] == active_id
+        buttons.append(btn_copy)
+
+    insert_message(session_id, user_id, role="bot", text_msg=f"Available questions: {[b['label'] for b in buttons]}")
+
+    return QuestionsResponse(
+        description=data.get("description", ""),
+        questions=buttons
     )
- 
-    flow_data = load_flow_data(lang)
-    for item in flow_data:
-        if item["category"] == category and item["sub_category"] == subcategory:
-            questions = item.get("questions", [])
-            description = item.get("description", "")
- 
-            # Bot response
-            insert_message(session_id, user_id, role="bot", text_msg=f"Here are the available questions: {questions}")
- 
-            return QuestionsResponse(description=description, questions=questions)
- 
-    raise HTTPException(status_code=404, detail=f"No questions found for category '{category}' and subcategory '{subcategory}'")
- 
- 
+
+
 @app.get("/answer", response_model=AnswerResponse)
 def get_answer(
     question: str,
@@ -533,59 +554,47 @@ def get_answer(
     x_session_id: Optional[str] = Header(default=None)
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
- 
-    # User action
-    insert_message(session_id, user_id, role="user", text_msg=f"I want to know the answer for: {question}")
- 
-    faq_data = load_faq_data(lang)
-    if not faq_data:
-        raise HTTPException(status_code=500, detail="FAQ data not loaded")
- 
-    norm_q = normalize_text(question)
- 
-    # Try exact normalized match
-    for faq_question, answer in faq_data.items():
-        if normalize_text(faq_question) == norm_q:
-            insert_message(session_id, user_id, role="bot", text_msg=answer)
-            return AnswerResponse(answer_html=answer, matched_question=faq_question)
- 
-    # Try fuzzy match
-    questions = list(faq_data.keys())
-    norm_questions = [normalize_text(q) for q in questions]
-    matches = difflib.get_close_matches(norm_q, norm_questions, n=1, cutoff=0.6)
- 
-    if matches:
-        best_norm = matches[0]
-        for fq, norm_fq in zip(questions, norm_questions):
-            if norm_fq == best_norm:
-                answer = faq_data[fq]
-                insert_message(session_id, user_id, role="bot", text_msg=answer)
-                return AnswerResponse(answer_html=answer, matched_question=fq)
- 
-    raise HTTPException(status_code=404, detail="No answer found for the question")
- 
+    insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
+
+    handler = get_handler(lang)
+    data = handler.get_answer(question)
+    if data["answer"] == "Not found":
+        raise HTTPException(status_code=404, detail="No answer found for the question")
+
+    insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
+
+    return AnswerResponse(
+        answer_html=data["answer"],
+        matched_question=data["question"]
+    )
+
+
 # =================== Flow (POST wrappers) ===================
 @app.post("/flow/categories", response_model=CategoriesResponse)
 def post_categories(req: FlowRequest):
-    return get_categories(req.lang)
- 
+    return get_categories(lang=req.lang or "en", active_id=req.active_id)
+
+
 @app.post("/flow/subcategories", response_model=SubcategoriesResponse)
 def post_subcategories(req: FlowRequest):
     if not req.category:
         raise HTTPException(status_code=400, detail="category is required")
-    return get_subcategories(req.category, req.lang)
- 
+    return get_subcategories(category=req.category, lang=req.lang or "en", active_id=req.active_id)
+
+
 @app.post("/flow/questions", response_model=QuestionsResponse)
 def post_questions(req: FlowRequest):
     if not req.category or not req.subcategory:
         raise HTTPException(status_code=400, detail="category and subcategory are required")
-    return get_questions(req.category, req.subcategory, req.lang)
- 
+    return get_questions(category=req.category, subcategory=req.subcategory, lang=req.lang or "en", active_id=req.active_id)
+
+
 @app.post("/flow/answer", response_model=AnswerResponse)
 def post_answer(req: FlowRequest):
     if not req.question:
         raise HTTPException(status_code=400, detail="question is required")
-    return get_answer(req.question, req.lang)
+    return get_answer(question=req.question, lang=req.lang or "en")
+
 # =================== Diagnostics ===================
 @app.get("/diag/ping")
 def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
@@ -615,3 +624,7 @@ def get_history(user_id: Optional[str] = None, limit: int = 30, offset: int = 0)
         print("[/history] error:", repr(e))
         raise HTTPException(status_code=500, detail="history_fetch_failed")
 
+import uvicorn
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
