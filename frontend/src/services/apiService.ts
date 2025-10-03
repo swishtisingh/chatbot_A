@@ -1,6 +1,6 @@
 const API_BASE_URL = process.env.NODE_ENV === "development"
   ? "http://localhost:8010"
-  : "/api";
+  : "/";
 
 // Session management
 let currentUserId = '12345';
