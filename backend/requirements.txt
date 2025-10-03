@@ -10,3 +10,9 @@ pydantic
 markdown
 python-dotenv
 PyPDF2
+# Database (Azure MySQL via SQLAlchemy)
+SQLAlchemy==2.0.32
+mysql-connector-python==9.0.0
+
+# Optional: agar text search karna hai DB ke andar (jaise transcript search)
+whoosh==2.7.4

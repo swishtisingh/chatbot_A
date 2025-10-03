@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
@@ -10,6 +10,7 @@ const HRBotLayout = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const welcomeScreenRef = useRef();
 
   // Check if device is mobile
   useEffect(() => {
@@ -46,6 +47,17 @@ const HRBotLayout = () => {
     setIsAuthenticated(false);
   };
 
+  const handleChatSelect = (sessionData) => {
+    // Load the session messages into the chat interface
+    if (welcomeScreenRef.current && welcomeScreenRef.current.loadSessionMessages) {
+      welcomeScreenRef.current.loadSessionMessages(sessionData);
+    }
+    // Close mobile sidebar if open
+    if (isMobile) {
+      setIsMobileSidebarOpen(false);
+    }
+  };
+
   // Show login page if not authenticated
   if (!isAuthenticated) {
     return <LoginPage onLogin={handleLogin} selectedLanguage={selectedLanguage} onLanguageChange={handleLanguageChange} />;
@@ -61,6 +73,7 @@ const HRBotLayout = () => {
           selectedLanguage={selectedLanguage}
           onLanguageChange={handleLanguageChange}
           isMobile={false}
+          onChatSelect={handleChatSelect}
         />
       )}
 
@@ -78,6 +91,7 @@ const HRBotLayout = () => {
               selectedLanguage={selectedLanguage}
               onLanguageChange={handleLanguageChange}
               isMobile={true}
+              onChatSelect={handleChatSelect}
             />
           </div>
         </>
@@ -93,7 +107,7 @@ const HRBotLayout = () => {
         />
 
         <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
-          <WelcomeScreen selectedLanguage={selectedLanguage} />
+          <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} />
         </main>
       </div>
     </div>
