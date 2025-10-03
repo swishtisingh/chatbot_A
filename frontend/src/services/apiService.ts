@@ -487,10 +487,15 @@ export const apiService = {
   },
 
   // New method for deleting a session
-  async deleteSession(sessionId: string): Promise<{success: boolean, message?: string}> {
+  async deleteSession(sessionId: string, userId?: string): Promise<{success: boolean, message?: string}> {
     try {
+      const finalUserId = userId || currentUserId;
+
       const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: {
+          'x-user-id': finalUserId
+        }
       });
 
       if (!response.ok) {
