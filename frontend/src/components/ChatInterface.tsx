@@ -903,23 +903,24 @@ const ChatInterface = forwardRef(
               }}
             >
               {/* Initial Assistant Welcome Message - Shows API response */}
-              <div className="flex items-center mb-4">
-                <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
-                  <div className="flex items-start space-x-3">
-                    <div className="flex-1">
-                      <p className="text-gray-800 text-sm leading-relaxed">
-                        {welcomeMessage || (
-                          <div className="flex justify-center">
-                            <div className="w-3 h-3 bg-gray-400 rounded-full animate-pulse"></div>
-                          </div>
-                        )}
-                      </p>
+              {(welcomeMessage || (isExpanded && chatMessages.length === 0)) && (
+                <div className="flex items-center mb-4">
+                  <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
+                    <div className="flex items-start space-x-3">
+                      <div className="flex-1">
+                        <p className="text-gray-800 text-sm leading-relaxed">
+                          {welcomeMessage || (
+                            <div className="flex justify-center">
+                              <div className="w-3 h-3 bg-gray-400 rounded-full animate-pulse"></div>
+                            </div>
+                          )}
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
-                {/* Only show feedback buttons when welcomeMessage exists and not in any loading state */}
-                {welcomeMessage && !isLoadingSubcategories && !isLoadingQuestions && !isLoadingAnswer && !isLoadingUserQuery && (
-                  <div className="flex space-x-1">
+                  {/* Only show feedback buttons when welcomeMessage exists and not in any loading state */}
+                  {welcomeMessage && !isLoadingSubcategories && !isLoadingQuestions && !isLoadingAnswer && !isLoadingUserQuery && (
+                    <div className="flex space-x-1">
                     <button
                       className="p-1 rounded transition-colors"
                       onClick={() => handleThumbsUp("welcome")}
@@ -945,8 +946,9 @@ const ChatInterface = forwardRef(
                       />
                     </button>
                   </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               {/* Quick Action Buttons - Show categories from API below the welcome message */}
               {categories.length > 0 && (
