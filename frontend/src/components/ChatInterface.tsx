@@ -24,7 +24,7 @@ import { apiService } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
 
 const ChatInterface = forwardRef(
-  ({ isExpanded, setIsExpanded, selectedLanguage }, ref) => {
+  ({ isExpanded, setIsExpanded, selectedLanguage, onHistoryUpdate }, ref) => {
     const { t } = useTranslation(selectedLanguage);
     const [message, setMessage] = useState("");
     const [chatMessages, setChatMessages] = useState([]);
@@ -452,6 +452,11 @@ const ChatInterface = forwardRef(
               isHtml: isHtmlContent,
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
+
+            // Trigger history update callback after successful answer
+            if (onHistoryUpdate) {
+              onHistoryUpdate();
+            }
           } else {
             // Handle API failure - show fallback response
             const fallbackResponse = {
@@ -669,6 +674,11 @@ const ChatInterface = forwardRef(
               matchedQuestion: matched_question || buttonText, // Store the matched question for reference
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
+
+            // Trigger history update callback after successful answer
+            if (onHistoryUpdate) {
+              onHistoryUpdate();
+            }
           } else {
             // Handle API failure - show fallback response
             const fallbackResponse = {
