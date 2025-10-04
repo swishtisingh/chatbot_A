@@ -129,3 +129,54 @@
 .userResponseHRChat {
   justify-content: end !important;
 }
+
+/* Styles for HTML content in chat messages */
+.message-html-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+  border: 1px solid #d1d5db;
+  background-color: #ffffff;
+}
+
+.message-html-content table td,
+.message-html-content table th {
+  border: 1px solid #d1d5db;
+  padding: 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.message-html-content table th {
+  background-color: #f3f4f6;
+  font-weight: 600;
+  color: #374151;
+}
+
+.message-html-content table tbody tr:nth-child(even) {
+  background-color: #f9fafb;
+}
+
+.message-html-content table tbody tr:hover {
+  background-color: #f3f4f6;
+}
+
+.message-html-content p {
+  margin: 0.5rem 0;
+}
+
+.message-html-content b,
+.message-html-content strong {
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.message-html-content a {
+  color: #014554;
+  text-decoration: underline;
+}
+
+.message-html-content a:hover {
+  color: #026071;
+}

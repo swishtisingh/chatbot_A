@@ -91,6 +91,110 @@ const ChatInterface = forwardRef(
       return markdownLinkRegex.test(text);
     };
 
+    // Function to process message content (handle HTML entities, markdown, etc.)
+    const processMessageContent = (text) => {
+      if (!text) return { content: '', isHtml: false };
+
+      let processed = text;
+      let isHtml = false;
+
+      // Remove surrounding quotes if present
+      if (processed.startsWith('"') && processed.endsWith('"')) {
+        processed = processed.slice(1, -1);
+      }
+
+      // Decode HTML entities
+      const decodeHtmlEntities = (str) => {
+        const textarea = document.createElement('textarea');
+        textarea.innerHTML = str;
+        return textarea.value;
+      };
+      processed = decodeHtmlEntities(processed);
+
+      // Replace escaped newlines with actual newlines
+      processed = processed.replace(/\\n/g, '\n');
+
+      // Check if content has HTML tags
+      const hasHtmlTags = /<[^>]+>/.test(processed);
+
+      // Check if content has markdown tables
+      const hasMarkdownTable = /\|.*\|.*\n\|[\s-:]+\|/.test(processed);
+
+      if (hasHtmlTags) {
+        // Content already has HTML tags
+        isHtml = true;
+      } else if (hasMarkdownTable) {
+        // Convert markdown table to HTML (basic conversion)
+        processed = convertMarkdownTableToHtml(processed);
+        isHtml = true;
+      } else if (hasMarkdownLinks(processed)) {
+        // Convert markdown links to HTML
+        processed = convertMarkdownLinksToHtml(processed);
+        isHtml = true;
+      }
+
+      return { content: processed, isHtml };
+    };
+
+    // Function to convert markdown tables to HTML
+    const convertMarkdownTableToHtml = (text) => {
+      const lines = text.split('\n');
+      let html = '';
+      let inTable = false;
+      let tableRows = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+
+        if (line.includes('|') && line.split('|').filter(cell => cell.trim()).length > 0) {
+          // This looks like a table row
+          const cells = line.split('|').filter(cell => cell.trim());
+
+          // Check if this is a separator line (contains only dashes and spaces)
+          if (cells.every(cell => /^[\s-:]+$/.test(cell))) {
+            // Skip separator line
+            continue;
+          }
+
+          if (!inTable) {
+            html += '<table border="1" cellpadding="5" cellspacing="0" style="width:100%">';
+            inTable = true;
+          }
+
+          const cellTag = tableRows.length === 0 ? 'th' : 'td';
+          html += '<tr>';
+          cells.forEach(cell => {
+            html += `<${cellTag}>${cell.trim()}</${cellTag}>`;
+          });
+          html += '</tr>';
+          tableRows.push(cells);
+        } else {
+          // Not a table row
+          if (inTable) {
+            html += '</table>';
+            inTable = false;
+            tableRows = [];
+          }
+
+          if (line) {
+            // Check if this line has markdown bold
+            let processedLine = line.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+            // Convert markdown links
+            if (hasMarkdownLinks(processedLine)) {
+              processedLine = convertMarkdownLinksToHtml(processedLine);
+            }
+            html += `<p>${processedLine}</p>`;
+          }
+        }
+      }
+
+      if (inTable) {
+        html += '</table>';
+      }
+
+      return html;
+    };
+
     // Debounced search for suggestions
     const debouncedSearch = async (query) => {
       // Clear existing timeout
@@ -256,12 +360,19 @@ const ChatInterface = forwardRef(
         setFeedbackState({});
 
         // Transform the session messages to chat messages format
-        const transformedMessages = sessionData.messages.map((msg) => ({
-          type: msg.role === "user" ? "user" : "assistant",
-          content: msg.message_text,
-          timestamp: new Date(msg.created_utc).getTime(),
-          isHtml: false,
-        }));
+        const transformedMessages = sessionData.messages.map((msg) => {
+          // Process the message content to handle HTML, markdown tables, etc.
+          const { content, isHtml } = msg.role === "user"
+            ? { content: msg.message_text, isHtml: false }
+            : processMessageContent(msg.message_text);
+
+          return {
+            type: msg.role === "user" ? "user" : "assistant",
+            content: content,
+            timestamp: new Date(msg.created_utc).getTime(),
+            isHtml: isHtml,
+          };
+        });
 
         setChatMessages(transformedMessages);
       },
@@ -313,13 +424,21 @@ const ChatInterface = forwardRef(
               cleanAnswer = cleanAnswer.slice(1, -1);
             }
 
-            // Check if the answer contains markdown links and convert them
+            // Check if the answer contains HTML tags or markdown links
             let processedAnswer = cleanAnswer;
-            let hasLinks = false;
+            let isHtmlContent = false;
 
-            if (hasMarkdownLinks(cleanAnswer)) {
+            // Check if answer contains HTML tags
+            const hasHtmlTags = /<[^>]+>/.test(cleanAnswer);
+
+            if (hasHtmlTags) {
+              // Answer already contains HTML
+              processedAnswer = cleanAnswer;
+              isHtmlContent = true;
+            } else if (hasMarkdownLinks(cleanAnswer)) {
+              // Convert markdown links to HTML
               processedAnswer = convertMarkdownLinksToHtml(cleanAnswer);
-              hasLinks = true;
+              isHtmlContent = true;
             }
 
             // Create assistant response with the processed answer
@@ -330,7 +449,7 @@ const ChatInterface = forwardRef(
               confidence: confidence,
               source: source,
               mode: mode,
-              isHtml: hasLinks, // Set to true if we converted markdown links to HTML
+              isHtml: isHtmlContent,
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
           } else {
@@ -823,11 +942,12 @@ const ChatInterface = forwardRef(
               {categories.length > 0 && (
                 <div className="flex flex-wrap gap-2 mb-4">
                   {categories.map((category, index) => {
-                    const isSelected = selectedCategory === category;
+                    const categoryLabel = typeof category === 'string' ? category : category.label;
+                    const isSelected = selectedCategory === categoryLabel;
                     return (
                       <button
                         key={index}
-                        onClick={() => handleButtonClick(category, "category")}
+                        onClick={() => handleButtonClick(categoryLabel, "category")}
                         disabled={isLoadingSubcategories || isCategoryDisabled}
                         style={{
                           backgroundColor: isCategoryDisabled
@@ -856,10 +976,10 @@ const ChatInterface = forwardRef(
                         }`}
                       >
                         {isLoadingSubcategories &&
-                          selectedCategory === category && (
+                          selectedCategory === categoryLabel && (
                             <Loader2 className="w-3 h-3 animate-spin" />
                           )}
-                        {category}
+                        {categoryLabel}
                       </button>
                     );
                   })}
@@ -941,13 +1061,14 @@ const ChatInterface = forwardRef(
                     !isLoadingSubcategories && (
                       <div className="flex flex-wrap gap-2 mt-4 mb-4">
                         {subcategories.map((subcategory, subIndex) => {
+                          const subcategoryLabel = typeof subcategory === 'string' ? subcategory : subcategory.label;
                           const isSelected =
-                            selectedSubcategory === subcategory;
+                            selectedSubcategory === subcategoryLabel;
                           return (
                             <button
                               key={subIndex}
                               onClick={() =>
-                                handleButtonClick(subcategory, "subcategory")
+                                handleButtonClick(subcategoryLabel, "subcategory")
                               }
                               disabled={
                                 isLoadingQuestions || isSubcategoryDisabled
@@ -979,10 +1100,10 @@ const ChatInterface = forwardRef(
                               }`}
                             >
                               {isLoadingQuestions &&
-                                selectedSubcategory === subcategory && (
+                                selectedSubcategory === subcategoryLabel && (
                                   <Loader2 className="w-3 h-3 animate-spin" />
                                 )}
-                              {subcategory}
+                              {subcategoryLabel}
                             </button>
                           );
                         })}
@@ -1002,14 +1123,15 @@ const ChatInterface = forwardRef(
                           </h4>
                           <ol className="space-y-2">
                             {questions.map((question, questionIndex) => {
+                              const questionLabel = typeof question === 'string' ? question : question.label;
                               const isClicked =
-                                clickedQuestions.includes(question);
-                              const isSelected = selectedQuestion === question;
+                                clickedQuestions.includes(questionLabel);
+                              const isSelected = selectedQuestion === questionLabel;
                               return (
                                 <li key={questionIndex}>
                                   <button
                                     onClick={() =>
-                                      handleButtonClick(question, "question")
+                                      handleButtonClick(questionLabel, "question")
                                     }
                                     disabled={isLoadingAnswer || isClicked}
                                     style={{
@@ -1035,12 +1157,12 @@ const ChatInterface = forwardRef(
                                         {questionIndex + 1}.
                                       </span>
                                       <span className="leading-relaxed">
-                                        {question}
+                                        {questionLabel}
                                       </span>
                                     </span>
                                     <div className="flex items-center space-x-1">
                                       {isLoadingAnswer &&
-                                        selectedQuestion === question && (
+                                        selectedQuestion === questionLabel && (
                                           <Loader2 className="w-4 h-4 animate-spin text-gray-400 mr-1" />
                                         )}
                                       <svg
