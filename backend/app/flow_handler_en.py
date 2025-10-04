@@ -166,40 +166,40 @@ class ChatFlowHandler:
             "selected": None
         }
 
-    def get_answer(self, category: str, subcategory: str, question_id: str, fuzzy_cutoff: float = 0.7) -> Dict[str, object]:
+    def get_answer(self, question: str, fuzzy_cutoff: float = 0.7) -> Dict[str, object]:
         """
-        Return answer for a given question_id (short code).
+        Return answer for a given question (text-based lookup).
         Strategy:
-        1. Match ID against questions in flow.
-        2. Lookup answer in FAQ_MAP using full text.
-        3. If not found, try fuzzy match using normalized text.
-        Returns dict with question, answer, selected=id.
+        1. Try exact text match in FAQ map.
+        2. If not found, try fuzzy match using normalized text.
+        Returns dict with question, answer.
         """
-        # 1️⃣ Exact match by ID
-        for item in self.flow:
-            if item.get("category") == category and item.get("sub_category") == subcategory:
-                for q in item.get("questions", []):
-                    if self._make_code(q) == question_id:
-                        return {
-                            "question": q,
-                            "answer": self.faq_map.get(q, "Answer not available"),
-                            "selected": question_id
-                        }
+        import difflib
 
-        # 2️⃣ Fuzzy fallback (normalize + difflib)
+        # 1️⃣ Exact match
+        if question in self.faq_map:
+            return {
+                "question": question,
+                "answer": self.faq_map[question],
+                "selected": None
+            }
+
+        # 2️⃣ Fuzzy fallback
         def normalize_text(text: str) -> str:
             return " ".join(text.lower().split())
 
-        norm_question = normalize_text(question_id)  # assuming user typed the question text if ID fails
-        candidates = [k for k in self.faq_map.keys() if len(k) > 10]
+        norm_question = normalize_text(question)
+        candidates = [normalize_text(k) for k in self.faq_map.keys() if len(k) > 10]
         matches = difflib.get_close_matches(norm_question, candidates, n=1, cutoff=fuzzy_cutoff)
 
         if matches:
-            matched_key = matches[0]
+            matched_key = next(
+                k for k in self.faq_map.keys() if normalize_text(k) == matches[0]
+            )
             return {
                 "question": matched_key,
                 "answer": self.faq_map.get(matched_key, "Answer not available"),
-                "selected": self._make_code(matched_key)
+                "selected": None
             }
 
         # 3️⃣ Not found

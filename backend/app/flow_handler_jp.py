@@ -169,47 +169,42 @@ class ChatFlowHandler:
 
     def get_answer(self, question: str, fuzzy_cutoff: float = 0.7) -> Dict[str, object]:
         """
-        Return answer for a given question text using fuzzy matching.
+        Return answer for a given question (text-based lookup).
         Strategy:
-        1. Try exact match using the text.
-        2. Normalize text (lowercase, collapse spaces) and check again.
-        3. Use difflib.get_close_matches for fuzzy match if still not found.
-        Returns dict with question, answer, selected=hash of question.
+        1. Try exact text match in FAQ map.
+        2. If not found, try fuzzy match using normalized text.
+        Returns dict with question, answer.
         """
-        def normalize_text(text: str) -> str:
-            return " ".join(text.lower().split())
+        import difflib
 
         # 1️⃣ Exact match
         if question in self.faq_map:
             return {
                 "question": question,
                 "answer": self.faq_map[question],
-                "selected": self._make_code(question)
+                "selected": None
             }
 
-        # 2️⃣ Normalized match
-        norm_q = normalize_text(question)
-        if norm_q in self.faq_map:
-            return {
-                "question": norm_q,
-                "answer": self.faq_map[norm_q],
-                "selected": self._make_code(norm_q)
-            }
+        # 2️⃣ Fuzzy fallback
+        def normalize_text(text: str) -> str:
+            return " ".join(text.lower().split())
 
-        # 3️⃣ Fuzzy match
-        candidates = [k for k in self.faq_map.keys() if len(k) > 10]  # consider full questions only
-        matches = difflib.get_close_matches(norm_q, candidates, n=1, cutoff=fuzzy_cutoff)
+        norm_question = normalize_text(question)
+        candidates = [normalize_text(k) for k in self.faq_map.keys() if len(k) > 10]
+        matches = difflib.get_close_matches(norm_question, candidates, n=1, cutoff=fuzzy_cutoff)
+
         if matches:
-            matched_key = matches[0]
+            matched_key = next(
+                k for k in self.faq_map.keys() if normalize_text(k) == matches[0]
+            )
             return {
                 "question": matched_key,
-                "answer": self.faq_map[matched_key],
-                "selected": self._make_code(matched_key)
+                "answer": self.faq_map.get(matched_key, "Answer not available"),
+                "selected": None
             }
 
-        # Not found
+        # 3️⃣ Not found
         return {"question": "", "answer": "Not found", "selected": None}
-
 
 
 # Example usage (when running this file directly)
