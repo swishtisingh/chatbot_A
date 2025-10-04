@@ -59,9 +59,8 @@ def validate_flow(lang: str):
 
     handler = ChatFlowHandler()
 
-    # categories can be dict {"categories": [...]} or list
     cats_ret = handler.get_categories()
-    categories = cats_ret.get("categories", []) if isinstance(cats_ret, dict) else cats_ret
+    categories = [btn["label"] for btn in cats_ret.get("buttons", [])]
 
     total_q = 0
     matched = 0
@@ -72,21 +71,22 @@ def validate_flow(lang: str):
 
     for cat in categories:
         subs_ret = handler.get_subcategories(cat)
-        subcategories = subs_ret.get("subcategories", []) if isinstance(subs_ret, dict) else subs_ret
+        subcategories = [btn["label"] for btn in subs_ret.get("buttons", [])]
 
         for sub in subcategories:
             qdata = handler.get_questions(cat, sub)
-            qlist = qdata.get("questions", []) if isinstance(qdata, dict) else qdata
+            qlist = [btn["label"] for btn in qdata.get("buttons", [])]
 
-            for q_item in qlist:
-                q_text = extract_question_text(q_item)
+            for q_text in qlist:
                 if not q_text:
                     continue
 
                 total_q += 1
-                matched_key, answer = handler.get_answer(q_text)
+                ans_data = handler.get_answer(q_text)
+                matched_key = ans_data.get("question")
+                answer = ans_data.get("answer")
 
-                if matched_key is None:
+                if not matched_key:
                     missing.append({"category": cat, "subcategory": sub, "question": q_text})
                 else:
                     matched += 1

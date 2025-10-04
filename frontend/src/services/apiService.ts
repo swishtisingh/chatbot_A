@@ -1,5 +1,5 @@
 const API_BASE_URL = process.env.NODE_ENV === "development"
-  ? "http://localhost:8010"
+  ? "http://localhost:8000"
   : "/api";
 
 // Session management
@@ -17,22 +17,40 @@ export const getUserSession = () => ({
 });
 
 // Type definition for better TypeScript support (optional)
+interface Category {
+  id: string;
+  label: string;
+  selected: boolean;
+}
+
 interface ApiResponse {
   success: boolean;
   message?: string;
   data?: {
     global_description: string;
-    categories: string[];
+    categories: Category[];
   } | null;
+}
+
+interface Subcategory {
+  id: string;
+  label: string;
+  selected: boolean;
 }
 
 interface SubcategoriesResponse {
   success: boolean;
   message?: string;
   data?: {
-    subcategories: string[];
+    subcategories: Subcategory[];
     sub_category_description?: string;
   } | null;
+}
+
+interface Question {
+  id: string;
+  label: string;
+  selected: boolean;
 }
 
 interface QuestionsResponse {
@@ -40,7 +58,7 @@ interface QuestionsResponse {
   message?: string;
   data?: {
     description: string;
-    questions: string[];
+    questions: Question[];
   } | null;
 }
 
@@ -102,12 +120,12 @@ interface SessionMessagesResponse {
 }
 
 export const apiService = {
-  async getCategories(language: string = 'en', userId?: string, sessionId?: string): Promise<ApiResponse> {
+  async getCategories(language: string = 'en', activeId: string = '', userId?: string, sessionId?: string): Promise<ApiResponse> {
     try {
       const finalUserId = userId || currentUserId;
       const finalSessionId = sessionId || currentSessionId;
 
-      const response = await fetch(`${API_BASE_URL}/categories?lang=${language}`, {
+      const response = await fetch(`${API_BASE_URL}/categories?lang=${language}&active_id=${activeId}`, {
         method: 'GET',
         headers: {
           'accept': 'application/json',
@@ -150,12 +168,12 @@ export const apiService = {
     }
   },
 
-  async getSubcategories(category: string, language: string = 'en', userId?: string, sessionId?: string): Promise<SubcategoriesResponse> {
+  async getSubcategories(category: string, language: string = 'en', activeId: string = '', userId?: string, sessionId?: string): Promise<SubcategoriesResponse> {
     try {
       const finalUserId = userId || currentUserId;
       const finalSessionId = sessionId || currentSessionId;
 
-      const response = await fetch(`${API_BASE_URL}/subcategories?category=${encodeURIComponent(category)}&lang=${language}`, {
+      const response = await fetch(`${API_BASE_URL}/subcategories?category=${encodeURIComponent(category)}&lang=${language}&active_id=${activeId}`, {
         method: 'GET',
         headers: {
           'accept': 'application/json',
@@ -487,10 +505,15 @@ export const apiService = {
   },
 
   // New method for deleting a session
-  async deleteSession(sessionId: string): Promise<{success: boolean, message?: string}> {
+  async deleteSession(sessionId: string, userId?: string): Promise<{success: boolean, message?: string}> {
     try {
+      const finalUserId = userId || currentUserId;
+
       const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: {
+          'x-user-id': finalUserId
+        }
       });
 
       if (!response.ok) {

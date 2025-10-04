@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react";
 import { Menu, MessageSquare, MoreVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewChat from "@/assets/NewChat.svg";
@@ -8,14 +8,14 @@ import { useTranslation } from "@/utils/translations";
 import MenuToggle from "@/assets/Menu.svg";
 import { apiService } from "@/services/apiService";
 
-const ChatSidebar = ({
+const ChatSidebar = forwardRef(({
   isExpanded,
   onToggle,
   selectedLanguage,
   onLanguageChange,
   isMobile = false,
   onChatSelect,
-}) => {
+}, ref) => {
   const { t } = useTranslation(selectedLanguage);
   const [recentChats, setRecentChats] = useState([]);
   const [activeDropdown, setActiveDropdown] = useState(null);
@@ -24,33 +24,39 @@ const ChatSidebar = ({
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRefs = useRef({});
 
+  // Fetch chat history function
+  const fetchHistory = async () => {
+    setIsLoading(true);
+    try {
+      const response = await apiService.getHistory();
+      if (response.success && response.data) {
+        // Transform history data to display format
+        // Items are already sorted by most recent (updated_at) from the API
+        const chats = response.data.items.map(item => ({
+          sessionId: item.session_id,
+          title: item.title.length > 25
+            ? item.title.substring(0, 25) + "..."
+            : item.title,
+          fullTitle: item.title,
+          updatedAt: item.updated_at,
+          messageCount: item.message_count
+        }));
+        setRecentChats(chats);
+      }
+    } catch (error) {
+      console.error('Error fetching chat history:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Expose refreshHistory method to parent
+  useImperativeHandle(ref, () => ({
+    refreshHistory: fetchHistory
+  }));
+
   // Fetch chat history on component mount
   useEffect(() => {
-    const fetchHistory = async () => {
-      setIsLoading(true);
-      try {
-        const response = await apiService.getHistory();
-        if (response.success && response.data) {
-          // Transform history data to display format
-          // Items are already sorted by most recent (updated_at) from the API
-          const chats = response.data.items.map(item => ({
-            sessionId: item.session_id,
-            title: item.title.length > 25
-              ? item.title.substring(0, 25) + "..."
-              : item.title,
-            fullTitle: item.title,
-            updatedAt: item.updated_at,
-            messageCount: item.message_count
-          }));
-          setRecentChats(chats);
-        }
-      } catch (error) {
-        console.error('Error fetching chat history:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
     fetchHistory();
   }, []);
 
@@ -384,6 +390,8 @@ const ChatSidebar = ({
       </aside>
     </>
   );
-};
+});
+
+ChatSidebar.displayName = "ChatSidebar";
 
 export default ChatSidebar;

@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import difflib
-
+import hashlib
 from pathlib import Path
 
 # backend/app/flow_handler_en.py → go up to backend/, then into data/
@@ -95,6 +95,9 @@ class ChatFlowHandler:
         self._categories = self._extract_categories()
 
     def _extract_categories(self) -> List[str]:
+        """
+        Collect unique top-level categories from flow.
+        """
         cats = []
         for item in self.flow:
             cat = item.get("category")
@@ -102,20 +105,31 @@ class ChatFlowHandler:
                 cats.append(cat)
         return cats
 
+    # 🔹 Utility: generate a short unique code for a given text
+    def _make_code(self, text: str) -> str:
+        """
+        Generate short 8-character hash code for use as IDs in buttons/URLs.
+        This avoids putting full text in the URL.
+        """
+        return hashlib.md5(text.encode()).hexdigest()[:8]
+
     def get_categories(self) -> Dict[str, object]:
         """
-        Return dict containing global description and list of top-level categories.
+        Return dict containing global description and list of top-level categories
+        in button-friendly format.
         """
-        # Use the first global_description (they are same across items in your JSON)
         global_desc = self.flow[0].get("global_description", "")
         return {
             "global_description": global_desc,
-            "categories": self._categories
+            # Convert categories into {id, label} pairs
+            "buttons": [{"id": self._make_code(cat), "label": cat} for cat in self._categories],
+            "selected": None
         }
 
     def get_subcategories(self, category: str) -> Dict[str, object]:
         """
-        Return dict with sub_category_description and list of subcategories.
+        Return dict with sub_category_description and list of subcategories
+        in button-friendly format.
         """
         subs = []
         sub_desc = ""
@@ -123,89 +137,121 @@ class ChatFlowHandler:
             if item.get("category") == category:
                 if item.get("sub_category") and item.get("sub_category") not in subs:
                     subs.append(item["sub_category"])
-                # pick sub_category_description from first matching
+                # Pick first available sub_category_description
                 if not sub_desc:
                     sub_desc = item.get("sub_category_description", "")
+
         return {
             "sub_category_description": sub_desc,
-            "subcategories": subs
+            "buttons": [{"id": self._make_code(sub), "label": sub} for sub in subs],
+            "selected": None
         }
 
     def get_questions(self, category: str, subcategory: str) -> Dict[str, object]:
         """
-        Return dict with description and list of questions for given category+subcategory.
+        Return dict with description and list of questions
+        in button-friendly format (id + label).
         """
         for item in self.flow:
             if item.get("category") == category and item.get("sub_category") == subcategory:
+                qs = item.get("questions", [])
                 return {
                     "description": item.get("description", ""),
-                    "questions": item.get("questions", [])
+                    "buttons": [{"id": self._make_code(q), "label": q} for q in qs],
+                    "selected": None
                 }
+
         return {
             "description": "",
-            "questions": []
+            "buttons": [],
+            "selected": None
         }
 
-    def get_answer(self, question: str, fuzzy_cutoff: float = 0.7) -> Tuple[Optional[str], Optional[str]]:
+    def get_answer(self, question: str, fuzzy_cutoff: float = 0.7) -> Dict[str, object]:
         """
-        Return (matched_question_text, answer_html) if found.
+        Return answer for a given question (text-based lookup).
         Strategy:
-          1. Exact match using given question text.
-          2. Normalized exact (lower + whitespace).
-          3. difflib.get_close_matches against keys in FAQ_MAP to find a near match.
-        Returns (matched_key, answer) or (None, None) if nothing found.
+        1. Try exact text match in FAQ map.
+        2. If not found, try fuzzy match using normalized text.
+        Returns dict with question, answer.
         """
-        # 1. exact
+        import difflib
+
+        # 1️⃣ Exact match
         if question in self.faq_map:
-            return question, self.faq_map[question]
+            return {
+                "question": question,
+                "answer": self.faq_map[question],
+                "selected": None
+            }
 
-        # 2. normalized
-        norm = normalize_text(question)
-        if norm in self.faq_map:
-            return norm, self.faq_map[norm]
+        # 2️⃣ Fuzzy fallback
+        def normalize_text(text: str) -> str:
+            return " ".join(text.lower().split())
 
-        # 3. fuzzy match
-        # Build candidate list of human questions from faq_map (prefer the original Q form if available)
-        # We'll extract keys that look like full sentences (contain spaces) to search
-        candidates = [k for k in self.faq_map.keys() if len(k) > 10]
-        matches = difflib.get_close_matches(norm, candidates, n=3, cutoff=fuzzy_cutoff)
+        norm_question = normalize_text(question)
+        candidates = [normalize_text(k) for k in self.faq_map.keys() if len(k) > 10]
+        matches = difflib.get_close_matches(norm_question, candidates, n=1, cutoff=fuzzy_cutoff)
+
         if matches:
-            matched_key = matches[0]
-            return matched_key, self.faq_map[matched_key]
+            matched_key = next(
+                k for k in self.faq_map.keys() if normalize_text(k) == matches[0]
+            )
+            return {
+                "question": matched_key,
+                "answer": self.faq_map.get(matched_key, "Answer not available"),
+                "selected": None
+            }
 
-        # Not found
-        return None, None
+        # 3️⃣ Not found
+        return {"question": "", "answer": "Not found", "selected": None}
 
 
 # Example usage (when running this file directly)
 if __name__ == "__main__":
     handler = ChatFlowHandler()
 
-    print("Loaded categories:")
-    for c in handler.get_categories():
-        print(" -", c)
-
-    # Example: pick a category/subcategory from flow.json (adjust if not present)
+    # --- Categories ---
     cat_data = handler.get_categories()
     print("Global description:", cat_data["global_description"])
-    print("Categories:", cat_data["categories"])
+    print("Categories (buttons):")
+    for btn in cat_data["buttons"]:
+        print(" -", btn["label"], f"(id={btn['id']})")
 
-    # pick the first category for testing
-    cat = cat_data["categories"][0]
-    subs_data = handler.get_subcategories(cat)
-    print("\nSubcategories for", cat, ":", subs_data["subcategories"])
+    # Pick the first category button for testing
+    if cat_data["buttons"]:
+        cat_btn = cat_data["buttons"][0]
+        cat_label = cat_btn["label"]
+        print("\nChosen category:", cat_label)
 
-    # Example: questions under a subcategory (if any)
-    if subs_data["subcategories"]:
-        qlist_data = handler.get_questions(cat, subs_data["subcategories"][0])
-        print("\nQuestions under", subs_data["subcategories"][0], ":", qlist_data["questions"])
+        # --- Subcategories ---
+        subs_data = handler.get_subcategories(cat_label)
+        print("Subcategories (buttons):")
+        for btn in subs_data["buttons"]:
+            print(" -", btn["label"], f"(id={btn['id']})")
 
-        if qlist_data["questions"]:
-            q = qlist_data["questions"][0]
-            matched, answer = handler.get_answer(q)
-            print("\nQuestion:", q)
-            if answer:
-                print("Matched key:", matched)
-                print("Answer (HTML snippet):\n", answer[:400])
-            else:
-                print("No answer found for question:", q)
+        if subs_data["buttons"]:
+            sub_btn = subs_data["buttons"][0]
+            sub_label = sub_btn["label"]
+            print("\nChosen subcategory:", sub_label)
+
+            # --- Questions ---
+            qlist_data = handler.get_questions(cat_label, sub_label)
+            print("Questions (buttons):")
+            for btn in qlist_data["buttons"]:
+                print(" -", btn["label"], f"(id={btn['id']})")
+
+            if qlist_data["buttons"]:
+                q_btn = qlist_data["buttons"][0]
+                q_id = q_btn["id"]
+                q_label = q_btn["label"]
+
+                # Old call (wrong for fuzzy-only)
+                # ans_data = handler.get_answer(cat_label, sub_label, q_id)
+
+                # ✅ New fuzzy-only call
+                ans_data = handler.get_answer(q_label)
+
+                print("\nAnswer for:", ans_data["question"])
+                print("Answer (HTML snippet):\n", ans_data["answer"][:400])
+

@@ -5,7 +5,7 @@ import ChatInterface from "./ChatInterface";
 import { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react";
 import { useTranslation } from "@/utils/translations";
 
-const WelcomeScreen = forwardRef(({ selectedLanguage }, ref) => {
+const WelcomeScreen = forwardRef(({ selectedLanguage, onHistoryUpdate }, ref) => {
   const { t } = useTranslation(selectedLanguage);
   console.log('WelcomeScreen selectedLanguage:', selectedLanguage);
   console.log('WelcomeScreen welcomeTitle translation:', t('welcomeTitle'));
@@ -96,6 +96,7 @@ const WelcomeScreen = forwardRef(({ selectedLanguage }, ref) => {
           isExpanded={isExpanded}
           setIsExpanded={setIsExpanded}
           selectedLanguage={selectedLanguage}
+          onHistoryUpdate={onHistoryUpdate}
         />
       </div>
     </div>

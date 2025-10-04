@@ -11,6 +11,7 @@ const HRBotLayout = () => {
   const [selectedLanguage, setSelectedLanguage] = useState("English");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const welcomeScreenRef = useRef();
+  const sidebarRef = useRef();
 
   // Check if device is mobile
   useEffect(() => {
@@ -58,6 +59,13 @@ const HRBotLayout = () => {
     }
   };
 
+  const handleHistoryUpdate = () => {
+    // Trigger history refresh in sidebar
+    if (sidebarRef.current && sidebarRef.current.refreshHistory) {
+      sidebarRef.current.refreshHistory();
+    }
+  };
+
   // Show login page if not authenticated
   if (!isAuthenticated) {
     return <LoginPage onLogin={handleLogin} selectedLanguage={selectedLanguage} onLanguageChange={handleLanguageChange} />;
@@ -68,6 +76,7 @@ const HRBotLayout = () => {
       {/* Left Sidebar - Desktop: Always visible, Mobile: Overlay when open */}
       {!isMobile && (
         <ChatSidebar
+          ref={sidebarRef}
           isExpanded={isSidebarExpanded}
           onToggle={toggleSidebar}
           selectedLanguage={selectedLanguage}
@@ -107,7 +116,7 @@ const HRBotLayout = () => {
         />
 
         <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
-          <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} />
+          <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} onHistoryUpdate={handleHistoryUpdate} />
         </main>
       </div>
     </div>
