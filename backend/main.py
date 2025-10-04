@@ -8,8 +8,10 @@ from typing import Optional, Literal, List
 from pathlib import Path
 from html import escape
 import time
+import base64
 
-from fastapi import FastAPI, Query, HTTPException, Header
+
+from fastapi import FastAPI, Query, HTTPException, Header, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
@@ -150,6 +152,13 @@ class FlowRequest(BaseModel):
     subcategory: Optional[str] = None
     question: Optional[str] = None
 
+# --- ADMIN models ---
+class MemberIn(BaseModel):
+    name: str
+    email: str
+    role: Optional[Literal['super_admin','admin','member']] = 'admin'
+
+
 # ===== Helpers =====
 def _norm_lang(v: Optional[str]) -> str:
     l = (v or DEFAULT_LANG).lower()
@@ -276,29 +285,101 @@ def _update_msg_metrics(message_id: int, elapsed_ms: int, results_cnt: int):
     except Exception as _e:
         print("[metrics] update failed:", repr(_e))
 
+# ===== Admin guard & members list =====
+def admin_guard(x_admin_email: str | None = Header(default=None)) -> str:
+    em = (x_admin_email or "").strip().lower()
+    if not em:
+        raise HTTPException(status_code=401, detail="X-Admin-Email header missing")
+    with ENGINE.begin() as cx:
+        row = cx.execute(text("""
+            SELECT role
+            FROM project_members
+            WHERE LOWER(email)=:em AND is_active=1
+            LIMIT 1
+        """), {"em": em}).fetchone()
+    if not row or row[0] not in ("admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="not_allowed")
+    return em
+
+def super_guard(x_admin_email: str | None = Header(default=None)) -> str:
+    em = (x_admin_email or "").strip().lower()
+    if not em:
+        raise HTTPException(status_code=401, detail="X-Admin-Email header missing")
+    with ENGINE.begin() as cx:
+        row = cx.execute(text("""
+            SELECT role
+            FROM project_members
+            WHERE LOWER(email)=:em AND is_active=1
+            LIMIT 1
+        """), {"em": em}).fetchone()
+    if not row or row[0] != "super_admin":
+        raise HTTPException(status_code=403, detail="super_only")
+    return em
+
+
+
+def _get_member_role(email: str) -> Optional[str]:
+    with ENGINE.begin() as cx:
+        row = cx.execute(
+            text("SELECT role FROM project_members WHERE LOWER(email)=:em LIMIT 1"),
+            {"em": (email or "").strip().lower()}
+        ).fetchone()
+    return row[0] if row else None
+
+
+
 # ---------- HTML answer preparation (pass-through) ----------
 REPLACE_INPUT_TEXT = os.getenv("REPLACE_INPUT_TEXT", "true").lower() == "true"
 ADD_Q_WRAPPER      = os.getenv("ADD_Q_WRAPPER", "false").lower() == "true"
 
 _q_prefix_re = re.compile(r'^\s*<b>\s*Q\)\s*', flags=re.IGNORECASE)
 
+def _decode_if_html64(s: str) -> str:
+    if not isinstance(s, str):
+        return s or ""
+    t = s.strip()
+
+    # agar poori string quotes me hai to unhe hata do
+    if (t.startswith('"') and t.endswith('"')) or (t.startswith("'") and t.endswith("'")):
+        t = t[1:-1].strip()
+
+    # HTML64 marker kahin bhi ho, nikaal lo
+    idx = t.find("HTML64:")
+    if idx != -1:
+        payload = t[idx + len("HTML64:"):].strip()
+        # trailing quotes hatado
+        if (payload.startswith('"') and payload.endswith('"')) or (payload.startswith("'") and payload.endswith("'")):
+            payload = payload[1:-1].strip()
+        # base64 padding fix
+        pad = (-len(payload)) % 4
+        if pad:
+            payload += "=" * pad
+        try:
+            return base64.b64decode(payload.encode("utf-8")).decode("utf-8", "ignore")
+        except Exception:
+            # decode fail to original text chhod do
+            return s
+    return s
+
+
 def prepare_html_answer(user_q: str, answer_html: str) -> str:
     """
-    - Pass-through HTML from CQA
-    - Optionally replace {{input.text}} with safe user question
-    - Optionally add a 'Q) {question}' header (HTML) if enabled
+    - HTML64 ko decode karke EXACT HTML nikaalta hai
+    - {{input.text}} ko safe user q se replace karta hai agar toggle on ho
+    - Optional Q) wrapper agar toggle on ho
     """
-    final_html = (answer_html or "").strip()
+    s = _decode_if_html64(answer_html)
+    final_html = (s or "").strip()
 
-    # Replace Cognigy-style placeholder if present
     if REPLACE_INPUT_TEXT and "{{input.text}}" in final_html:
         final_html = final_html.replace("{{input.text}}", escape(user_q))
 
-    # Optionally prepend bold Q) line (kept OFF by default because v2 TSV already has no wrapper)
     if ADD_Q_WRAPPER and not _q_prefix_re.match(final_html):
         final_html = f'<b>Q) {escape(user_q)}</b><p></p>' + final_html
 
     return final_html
+
+
 
 
 # ===== Endpoints =====
@@ -397,9 +478,11 @@ def ask(
     t0 = time.perf_counter()
 
     try:
+        # Azure CQA call
         raw = query_kb(
             question=req.question,
             project_name=proj,
+            # TOP_K is your global; ensure we request at least that many
             top=max(req.top, TOP_K)
         )
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
@@ -427,7 +510,7 @@ def ask(
     conf = float(best.get("confidenceScore") or 0.0)
     src = best.get("source")
 
-    # Only two outcomes in your bot: answer OR fallback
+    # Low-confidence → fallback
     if conf < CONFIDENCE_THRESHOLD:
         fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         bot_mid = insert_message(
@@ -443,6 +526,7 @@ def ask(
         return AskResponse(mode="fallback", answer=fb_msg)
 
     # ----- SUCCESS -----
+    # Decode HTML64 (+ placeholder replace, optional wrapper) → EXACT HTML out
     ans_final_html = prepare_html_answer(req.question, ans_html_raw)
 
     bot_mid = insert_message(
@@ -645,6 +729,123 @@ def get_history(user_id: Optional[str] = None, limit: int = 30, offset: int = 0)
     except Exception as e:
         print("[/history] error:", repr(e))
         raise HTTPException(status_code=500, detail="history_fetch_failed")
+    
+
+# ===== Admin guard & members list =====
+    
+@app.get("/admin/members")
+def admin_members_list(_: str = Depends(admin_guard), only_active: int = 0):
+    sql = """
+      SELECT id, name, email, role, is_active, added_by, added_utc
+      FROM project_members
+    """
+    if only_active:
+        sql += " WHERE is_active=1"
+    sql += " ORDER BY name"
+
+    with ENGINE.begin() as cx:
+        rows = cx.execute(text(sql)).mappings().all()
+    return {"items": [dict(r) for r in rows]}
+
+    
+
+
+@app.post("/admin/members")
+def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
+    """
+    Add/update a project member (allowlist).
+    - Header: X-Admin-Email (must be super_admin)
+    - Upsert by email (unique)
+    - 'added_by' must reference users.user_id (FK)
+      => ensure_user(actor) so that actor is a valid users.user_id
+    """
+    name = (body.name or "").strip()
+    email = (body.email or "").strip().lower()
+    role  = (getattr(body, "role", None) or "admin").strip().lower()
+    if role not in ("super_admin", "admin", "member"):
+        raise HTTPException(status_code=400, detail="invalid_role")
+    if not name or not email:
+        raise HTTPException(status_code=400, detail="name and email are required")
+
+    # 1) Make sure the actor exists in users table as user_id=actor (email)
+    try:
+        ensure_user(actor)  # creates users row if missing
+        added_by_userid = actor  # use actor email as users.user_id
+    except Exception as e:
+        print("[/admin/members] ensure_user failed:", repr(e))
+        added_by_userid = None  # worst case: let it be NULL (but usually it won't)
+
+    with ENGINE.begin() as cx:
+        # Preferred MySQL 8+ alias upsert; fallback provided if needed
+        try:
+            cx.execute(
+                text("""
+                    INSERT INTO project_members (name, email, role, added_by)
+                    VALUES (:n, :e, :r, :ab) AS pm
+                    ON DUPLICATE KEY UPDATE
+                      name     = pm.name,
+                      role     = pm.role,
+                      added_by = COALESCE(project_members.added_by, pm.added_by)
+                """),
+                {"n": name, "e": email, "r": role, "ab": added_by_userid}
+            )
+        except Exception as e:
+            print("[/admin/members] alias upsert failed; fallback VALUES():", repr(e))
+            cx.execute(
+                text("""
+                    INSERT INTO project_members (name, email, role, added_by)
+                    VALUES (:n, :e, :r, :ab)
+                    ON DUPLICATE KEY UPDATE
+                      name     = VALUES(name),
+                      role     = VALUES(role),
+                      added_by = COALESCE(project_members.added_by, VALUES(added_by))
+                """),
+                {"n": name, "e": email, "r": role, "ab": added_by_userid}
+            )
+
+    return {"ok": True}
+
+
+@app.delete("/admin/members/{member_id}")
+def admin_members_delete(member_id: int, _: str = Depends(super_guard)):
+    with ENGINE.begin() as cx:
+        res = cx.execute(
+            text("UPDATE project_members SET is_active=0 WHERE id=:i AND is_active=1"),
+            {"i": member_id}
+        )
+        if getattr(res, "rowcount", 0) == 1:
+            return {"ok": True, "deactivated": True}
+
+        # idempotency / better errors:
+        row = cx.execute(
+            text("SELECT is_active FROM project_members WHERE id=:i"),
+            {"i": member_id}
+        ).fetchone()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="not_found")
+    # already inactive
+    return {"ok": True, "deactivated": False, "already_inactive": True}
+
+
+@app.post("/admin/members/{member_id}/activate")
+def admin_members_activate(member_id: int, _: str = Depends(super_guard)):
+    with ENGINE.begin() as cx:
+        res = cx.execute(
+            text("UPDATE project_members SET is_active=1 WHERE id=:i AND is_active=0"),
+            {"i": member_id}
+        )
+        if getattr(res, "rowcount", 0) == 1:
+            return {"ok": True, "activated": True}
+
+        row = cx.execute(
+            text("SELECT is_active FROM project_members WHERE id=:i"),
+            {"i": member_id}
+        ).fetchone()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="not_found")
+    return {"ok": True, "activated": False, "already_active": True}
 
 import uvicorn
 
