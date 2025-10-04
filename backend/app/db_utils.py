@@ -1,3 +1,4 @@
+'''
 # app/db_utils.py
 from typing import Optional
 
@@ -24,3 +25,4 @@ def insert_message(session_id: str, user_id: str, role: str, text_msg: str):
     })
     # For debugging, you can print
     # print(f"[{role.upper()}] {text_msg}")
+'''

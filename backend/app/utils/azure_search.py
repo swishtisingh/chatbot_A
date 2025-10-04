@@ -1,5 +1,5 @@
 # Uploads embeddings to Azure AI Search
-
+'''
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
 from azure.search.documents.indexes.models import Vector, SearchIndex, SimpleField, ComplexField, SearchableField
@@ -53,3 +53,4 @@ def upload_documents(client, documents: list, embeddings: list):
         })
     result = client.upload_documents(search_docs)
     print("✅ Documents uploaded:", result)
+'''

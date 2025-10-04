@@ -1,5 +1,5 @@
 #create embeddings
-
+'''
 import os
 import openai
 from typing import List
@@ -30,3 +30,4 @@ def generate_embeddings(texts: List[str], deployment_id: str) -> List[List[float
             embeddings.append(item['embedding'])
 
     return embeddings
+'''

@@ -1,3 +1,4 @@
+'''
 import importlib.util
 
 packages = ["openai", "azure.search.documents", "langchain", "langdetect"]
@@ -7,3 +8,4 @@ for pkg in packages:
         print(f"✅ Package '{pkg}' is installed")
     else:
         print(f"❌ Package '{pkg}' is NOT installed")
+'''

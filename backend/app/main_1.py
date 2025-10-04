@@ -1,3 +1,4 @@
+'''
 from utils.data_loader import load_all_json_as_documents
 from utils.embeddings import generate_embeddings
 from utils.azure_search import get_search_client, create_index, upload_documents
@@ -22,3 +23,4 @@ create_index(index_name, vector_dim)
 # Upload to Azure Search
 client = get_search_client(index_name)
 upload_documents(client, docs, embeddings)
+'''
