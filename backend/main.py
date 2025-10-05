@@ -26,6 +26,10 @@ from app.schemas import (
     FlowRequest,
 )
 from app.db_utils import insert_message, _resolve_ids
+from fastapi import FastAPI, Depends, HTTPException, Query
+from pydantic import BaseModel, EmailStr
+from typing import Optional, Literal
+from enum import Enum
 
 # Azure + Suggest
 from azure_qna import query_kb, QnAError
@@ -153,11 +157,17 @@ class FlowRequest(BaseModel):
     question: Optional[str] = None
 
 # --- ADMIN models ---
-class MemberIn(BaseModel):
-    name: str
-    email: str
-    role: Optional[Literal['super_admin','admin','member']] = 'admin'
 
+class Role(str, Enum):
+    super_admin = "super_admin"
+    admin = "admin"
+    member = "member"
+
+class MemberIn(BaseModel):                   # <-- yeh "MemberIn" error fix karega
+    name: str
+    email: EmailStr
+    role: Optional[Role] = Role.member
+    is_active: bool = True    
 
 # ===== Helpers =====
 def _norm_lang(v: Optional[str]) -> str:
@@ -285,6 +295,7 @@ def _update_msg_metrics(message_id: int, elapsed_ms: int, results_cnt: int):
     except Exception as _e:
         print("[metrics] update failed:", repr(_e))
 
+
 # ===== Admin guard & members list =====
 def admin_guard(x_admin_email: str | None = Header(default=None)) -> str:
     em = (x_admin_email or "").strip().lower()
@@ -326,6 +337,19 @@ def _get_member_role(email: str) -> Optional[str]:
         ).fetchone()
     return row[0] if row else None
 
+def get_actor(
+    x_actor_id: Optional[int] = Header(default=None, alias="X-Actor-Id"),
+    x_actor_role: Optional[str] = Header(default=None, alias="X-Actor-Role"),
+):
+    role = (x_actor_role or "member").lower()
+    if role not in {"super_admin", "admin", "member"}:
+        role = "member"
+    return {"id": x_actor_id, "role": role}
+
+def require_admin(actor = Depends(get_actor)):
+    if actor["role"] not in {"admin", "super_admin"}:
+        raise HTTPException(status_code=403, detail="admin_only")
+    return actor
 
 
 # ---------- HTML answer preparation (pass-through) ----------
@@ -730,6 +754,7 @@ def get_history(user_id: Optional[str] = None, limit: int = 30, offset: int = 0)
         print("[/history] error:", repr(e))
         raise HTTPException(status_code=500, detail="history_fetch_failed")
     
+
 
 # ===== Admin guard & members list =====
     

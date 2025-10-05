@@ -22,6 +22,7 @@ USER = os.getenv("MYSQL_USER")      # e.g. hrchatbotdev@amq-jpeast-genai-hrchatb
 PASS = os.getenv("MYSQL_PASS")      # e.g. Password#123!
 DB   = os.getenv("MYSQL_DB")        # e.g. hrchatbot
 
+
 # ---- Debug (mask) ----
 print(f"[DB] HOST={HOST}  USER={USER}  DB={DB}")
 
@@ -35,6 +36,7 @@ url = URL.create(
     database=DB,
 )
 ENGINE = create_engine(url, pool_pre_ping=True)
+engine = ENGINE
 
 # ---- Helpers ----
 def ensure_user(user_id: str):
@@ -52,26 +54,87 @@ def ensure_session(session_id: str, user_id: str):
             VALUES (:s, :u, UTC_TIMESTAMP())
         """), {"s": session_id, "u": user_id})
 
-def insert_message(session_id, user_id, role, text_msg,
-                   answer_source=None, confidence=None, is_failed=False, intent=None):
-    with ENGINE.begin() as cx:
-        rid = cx.execute(text("""
-            INSERT INTO messages
-              (session_id, user_id, role, message_text, answer_source, confidence, is_failed, intent, created_utc)
-            VALUES
-              (:sid, :uid, :role, :msg, :src, :conf, :fail, :intent, UTC_TIMESTAMP())
-        """), {
-            "sid": session_id,
-            "uid": user_id,
-            "role": role,
-            "msg": text_msg,
-            "src": answer_source,
-            "conf": confidence,
-            "fail": 1 if is_failed else 0,
-            "intent": intent
-        }).lastrowid
-        print(f"[DB] inserted message id={rid} role={role} text={text_msg[:50]}")
-        return rid
+from sqlalchemy import text
+
+from sqlalchemy import text  # make sure this import exists at top
+
+def insert_message(
+    session_id,
+    user_id,
+    role,
+    text_msg=None,              # backward-compat: old callers
+    message_text=None,          # preferred explicit arg
+    *,
+    answer_source=None,
+    confidence=None,
+    is_failed=False,
+    message_html=None,
+    message_format="html",
+):
+    """
+    Insert into messages:
+      - message_text (required)  -> plain snapshot
+      - message_html (optional)  -> exact HTML
+      - message_format (optional, default 'html')
+      - answer_source, confidence, is_failed (optional)
+    """
+
+    # resolve message_text
+    if message_text is None:
+        message_text = text_msg
+    if message_text is None:
+        raise ValueError("insert_message(): message_text is required (pass message_text=... or text_msg=...).")
+
+    # build dynamic column map
+    cols = {
+        "session_id":   session_id,
+        "user_id":      user_id,
+        "role":         role,
+        "message_text": message_text,
+        "is_failed":    1 if is_failed else 0,
+    }
+    if message_html is not None:
+        cols["message_html"] = message_html
+    if message_format is not None:
+        cols["message_format"] = message_format
+    if answer_source is not None:
+        cols["answer_source"] = answer_source
+    if confidence is not None:
+        try:
+            cols["confidence"] = float(confidence)
+        except Exception:
+            cols["confidence"] = None
+
+    col_names = ", ".join(cols.keys())
+    val_names = ", ".join(":" + k for k in cols.keys())
+    sql = text(f"INSERT INTO messages ({col_names}) VALUES ({val_names})")
+
+    # use the module-level SQLAlchemy engine
+    with ENGINE.begin() as conn:   # or: with engine.begin() if you added the alias
+        result = conn.execute(sql, cols)
+
+        # robust last-insert-id
+        msg_id = None
+        try:
+            msg_id = getattr(result, "lastrowid", None)
+        except Exception:
+            msg_id = None
+        if msg_id is None:
+            try:
+                pk = getattr(result, "inserted_primary_key", None)
+                if pk and len(pk):
+                    msg_id = pk[0]
+            except Exception:
+                msg_id = None
+        if msg_id is None:
+            try:
+                rid = conn.execute(text("SELECT LAST_INSERT_ID() AS id"))
+                msg_id = rid.scalar_one()
+            except Exception:
+                msg_id = None
+
+    return msg_id
+
 
 def insert_feedback(message_id: int, user_id: str, rating: int, comments: str | None):
     with ENGINE.begin() as cx:
