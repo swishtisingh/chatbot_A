@@ -20,6 +20,7 @@ import {
   useRef,
 } from "react";
 import SendButton from "@/assets/Send Button.svg";
+import Sparkle from "@/assets/Sparkle.svg";
 import { apiService } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
 
@@ -1283,9 +1284,11 @@ const ChatInterface = forwardRef(
                           onMouseLeave={() => setSelectedSuggestionIndex(-1)}
                         >
                           <div className="flex items-start">
-                            <span className="text-gray-400 mr-2 flex-shrink-0 mt-0.5">
-                              {index + 1}.
-                            </span>
+                            <img
+                              src={Sparkle}
+                              alt="Sparkle"
+                              className="w-4 h-4 mr-2 flex-shrink-0 mt-0.5"
+                            />
                             <span className="leading-relaxed">
                               {suggestion}
                             </span>
