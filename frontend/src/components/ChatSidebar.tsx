@@ -6,7 +6,7 @@ import NewChat from "@/assets/NewChat.svg";
 import HRLogo from "@/assets/hr_logo.svg";
 import { useTranslation } from "@/utils/translations";
 import MenuToggle from "@/assets/Menu.svg";
-import { apiService } from "@/services/apiService";
+import { apiService, createNewSession } from "@/services/apiService";
 
 const ChatSidebar = forwardRef(({
   isExpanded,
@@ -182,9 +182,17 @@ const ChatSidebar = forwardRef(({
 
             {/* New Chat Button */}
             <Button
-              onClick={() => {
+              onClick={async () => {
+                // Reset the welcome screen first
                 if (window.resetWelcomeScreen) {
                   window.resetWelcomeScreen();
+                }
+                // Then create a new session
+                const sessionResponse = await createNewSession();
+                if (sessionResponse.success) {
+                  console.log('New session created:', sessionResponse.sessionId);
+                  // Refresh the chat history
+                  fetchHistory();
                 }
               }}
               className="w-full justify-start gap-2 mb-6 bg-[#ECECEC] text-gray-800 rounded-[20px] hover:bg-[#ECECEC] hover:text-gray-800"
@@ -301,9 +309,17 @@ const ChatSidebar = forwardRef(({
 
             {/* New Chat Button for collapsed state */}
             <Button
-              onClick={() => {
+              onClick={async () => {
+                // Reset the welcome screen first
                 if (window.resetWelcomeScreen) {
                   window.resetWelcomeScreen();
+                }
+                // Then create a new session
+                const sessionResponse = await createNewSession();
+                if (sessionResponse.success) {
+                  console.log('New session created:', sessionResponse.sessionId);
+                  // Refresh the chat history
+                  fetchHistory();
                 }
               }}
               size="icon"

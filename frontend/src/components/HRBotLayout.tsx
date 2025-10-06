@@ -3,6 +3,7 @@ import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
+import { createNewSession } from "@/services/apiService";
 
 const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
@@ -27,6 +28,23 @@ const HRBotLayout = () => {
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
+
+  // Create a new session on page load
+  useEffect(() => {
+    const initializeSession = async () => {
+      const sessionResponse = await createNewSession();
+      if (sessionResponse.success) {
+        console.log('Initial session created:', sessionResponse.sessionId);
+      } else {
+        console.error('Failed to create initial session:', sessionResponse.message);
+      }
+    };
+
+    // Only create session if authenticated
+    if (isAuthenticated) {
+      initializeSession();
+    }
+  }, [isAuthenticated]);
 
   const toggleSidebar = () => {
     if (isMobile) {
