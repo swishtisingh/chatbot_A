@@ -9,12 +9,18 @@ from pathlib import Path
 from html import escape
 import time
 import base64
+import io
+import csv
+from datetime import datetime, timedelta
 
 
 from fastapi import FastAPI, Query, HTTPException, Header, Depends
+from fastapi import Response
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
+import io, csv
 
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
@@ -25,7 +31,7 @@ from app.schemas import (
     AnswerResponse,
     FlowRequest,
 )
-from app.db_utils import insert_message, _resolve_ids
+# from app.db_utils import insert_message, _resolve_ids
 from fastapi import FastAPI, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Literal
@@ -129,6 +135,7 @@ class AskResponse(BaseModel):
     answer: Optional[str] = None         # markdown preserved
     confidence: Optional[float] = None
     source: Optional[str] = None
+    message_id: int
 
 
 # --- Sessions/Feedback models ---
@@ -146,7 +153,7 @@ class MessageItem(BaseModel):
 
 class FeedbackIn(BaseModel):
     message_id: int                 # Messages.id (typically bot response row)
-    rating: int = Field(..., ge=0)  # clamp 0..5
+    rating: int = Field(..., ge=-1, le=1)  # -1 (down), 0 (neutral), 1 (up)
     comments: str | None = None
 
 # --- Flow POST model ---
@@ -352,6 +359,13 @@ def require_admin(actor = Depends(get_actor)):
     return actor
 
 
+
+
+def _parse_date(d: Optional[str]) -> Optional[datetime]:
+    if not d:
+        return None
+    return datetime.strptime(d, "%Y-%m-%d")
+
 # ---------- HTML answer preparation (pass-through) ----------
 REPLACE_INPUT_TEXT = os.getenv("REPLACE_INPUT_TEXT", "true").lower() == "true"
 ADD_Q_WRAPPER      = os.getenv("ADD_Q_WRAPPER", "false").lower() == "true"
@@ -523,7 +537,7 @@ def ask(
             update_session_activity(session_id)
         except Exception:
             pass
-        return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
+        return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.", message_id=bot_mid)
 
     # --- Single decision path: answer vs fallback ---
     answers = (raw or {}).get("answers") or []
@@ -547,7 +561,7 @@ def ask(
             update_session_activity(session_id)
         except Exception:
             pass
-        return AskResponse(mode="fallback", answer=fb_msg)
+        return AskResponse(mode="fallback", answer=fb_msg, message_id=bot_mid)
 
     # ----- SUCCESS -----
     # Decode HTML64 (+ placeholder replace, optional wrapper) → EXACT HTML out
@@ -564,7 +578,7 @@ def ask(
     except Exception:
         pass
 
-    return AskResponse(mode="answer", answer=ans_final_html, confidence=conf, source=src)
+    return AskResponse(mode="answer", answer=ans_final_html, confidence=conf, source=src, message_id=bot_mid)
 
 
 
@@ -739,9 +753,12 @@ def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int =
 @app.post("/feedback")
 def give_feedback(body: FeedbackIn, x_user_id: str | None = Header(default=None)):
     user_id, _ = _resolve_ids(x_user_id, None)
-    r = max(0, min(5, body.rating))
+    # normalize to -1 / 0 / 1
+    r = -1 if body.rating < 0 else (1 if body.rating > 0 else 0)
     insert_feedback(message_id=body.message_id, user_id=user_id, rating=r, comments=body.comments)
-    return {"ok": True}
+    return {"ok": True, "rating_saved": r}
+
+
 
 
 @app.get("/history", response_model=HistoryResponse)
@@ -758,22 +775,59 @@ def get_history(user_id: Optional[str] = None, limit: int = 30, offset: int = 0)
 
 # ===== Admin guard & members list =====
     
+from typing import Optional, Literal
+from fastapi import Query
+
 @app.get("/admin/members")
-def admin_members_list(_: str = Depends(admin_guard), only_active: int = 0):
-    sql = """
+def admin_members_list(
+    _: str = Depends(admin_guard),
+    only_active: int = Query(0, ge=0, le=1),
+    role: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None, max_length=80),
+    status: Optional[int] = Query(default=None, ge=0, le=1),  # int, not Literal[0,1]
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    sort: Literal["added_utc","name"] = "added_utc",
+    order: Literal["asc","desc"] = "desc",
+):
+    role = (role or "").strip().lower() or None
+    if role and role not in ("super_admin","admin","member"):
+        raise HTTPException(status_code=400, detail="invalid_role")
+
+    # Back-compat: only_active=1 ⇒ status=1 (agar user ne status pass nahin kiya)
+    if only_active and status is None:
+        status = 1
+
+    order_by = "name" if sort == "name" else "added_utc"
+    order_dir = "ASC" if order == "asc" else "DESC"
+
+    where = []
+    params = {"limit": limit, "offset": offset}
+
+    if role is not None:
+        where.append("role = :role")
+        params["role"] = role
+
+    # 👇 yahi main fix hai
+    if status is not None:                       # NOT: if status:
+        where.append("is_active = :status")
+        params["status"] = int(status)
+
+    if q:
+        where.append("(name LIKE CONCAT('%',:q,'%') OR email LIKE CONCAT('%',:q,'%'))")
+        params["q"] = q
+
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    sql = f"""
       SELECT id, name, email, role, is_active, added_by, added_utc
       FROM project_members
+      {where_sql}
+      ORDER BY {order_by} {order_dir}
+      LIMIT :limit OFFSET :offset
     """
-    if only_active:
-        sql += " WHERE is_active=1"
-    sql += " ORDER BY name"
-
     with ENGINE.begin() as cx:
-        rows = cx.execute(text(sql)).mappings().all()
-    return {"items": [dict(r) for r in rows]}
-
-    
-
+        rows = cx.execute(text(sql), params).mappings().all()
+    return {"items": [dict(r) for r in rows], "count": len(rows)}
 
 @app.post("/admin/members")
 def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
@@ -784,13 +838,16 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
     - 'added_by' must reference users.user_id (FK)
       => ensure_user(actor) so that actor is a valid users.user_id
     """
-    name = (body.name or "").strip()
-    email = (body.email or "").strip().lower()
-    role  = (getattr(body, "role", None) or "admin").strip().lower()
+    name  = (getattr(body, "name", "") or "").strip()
+    email = (getattr(body, "email", "") or "").strip().lower()
+    role  = (getattr(body, "role", None) or "member").strip().lower()   # << default now 'member'
     if role not in ("super_admin", "admin", "member"):
         raise HTTPException(status_code=400, detail="invalid_role")
     if not name or not email:
         raise HTTPException(status_code=400, detail="name and email are required")
+
+    # Honor is_active from body (default True)
+    is_active = 1 if (getattr(body, "is_active", True) is not False) else 0
 
     # 1) Make sure the actor exists in users table as user_id=actor (email)
     try:
@@ -805,27 +862,29 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
         try:
             cx.execute(
                 text("""
-                    INSERT INTO project_members (name, email, role, added_by)
-                    VALUES (:n, :e, :r, :ab) AS pm
+                    INSERT INTO project_members (name, email, role, is_active, added_by)
+                    VALUES (:n, :e, :r, :ia, :ab) AS pm
                     ON DUPLICATE KEY UPDATE
-                      name     = pm.name,
-                      role     = pm.role,
-                      added_by = COALESCE(project_members.added_by, pm.added_by)
+                      name      = pm.name,
+                      role      = pm.role,
+                      is_active = pm.is_active,
+                      added_by  = COALESCE(project_members.added_by, pm.added_by)
                 """),
-                {"n": name, "e": email, "r": role, "ab": added_by_userid}
+                {"n": name, "e": email, "r": role, "ia": is_active, "ab": added_by_userid}
             )
         except Exception as e:
             print("[/admin/members] alias upsert failed; fallback VALUES():", repr(e))
             cx.execute(
                 text("""
-                    INSERT INTO project_members (name, email, role, added_by)
-                    VALUES (:n, :e, :r, :ab)
+                    INSERT INTO project_members (name, email, role, is_active, added_by)
+                    VALUES (:n, :e, :r, :ia, :ab)
                     ON DUPLICATE KEY UPDATE
-                      name     = VALUES(name),
-                      role     = VALUES(role),
-                      added_by = COALESCE(project_members.added_by, VALUES(added_by))
+                      name      = VALUES(name),
+                      role      = VALUES(role),
+                      is_active = VALUES(is_active),
+                      added_by  = COALESCE(project_members.added_by, VALUES(added_by))
                 """),
-                {"n": name, "e": email, "r": role, "ab": added_by_userid}
+                {"n": name, "e": email, "r": role, "ia": is_active, "ab": added_by_userid}
             )
 
     return {"ok": True}
@@ -871,6 +930,183 @@ def admin_members_activate(member_id: int, _: str = Depends(super_guard)):
     if not row:
         raise HTTPException(status_code=404, detail="not_found")
     return {"ok": True, "activated": False, "already_active": True}
+
+# ===== # =================== /Failed conversations export =================== =====
+
+
+@app.get("/insights/failed:export")
+def export_failed_conversations(
+    _: str = Depends(admin_guard),                         # must be admin/super_admin
+    level: Literal["message", "session"] = "message",
+    format: Literal["xlsx", "csv"] = "xlsx",
+    date_from: Optional[str] = None,                       # YYYY-MM-DD
+    date_to: Optional[str] = None,                         # YYYY-MM-DD
+    lang: Optional[str] = None,                            # e.g., 'en' or 'jp'
+    limit: int = 200000                                    # cap to avoid memory blowups
+):
+    """
+    Export failed conversations.
+    Design: is_failed=1 marks the BOT fallback row; we also return the USER msg that triggered it.
+    - level=message → one row per failed bot reply + its previous user msg
+    - level=session → one row per session that has ≥1 failed bot reply (with aggregates)
+    - date filters apply on the bot reply time (messages.created_utc for failed row)
+    """
+
+    # ---- date window (defaults to last 180 days if not provided) ----
+    df = _parse_date(date_from)
+    dt = _parse_date(date_to)
+    if df and not dt:
+        dt = datetime.utcnow()
+    if not df and not dt:
+        dt = datetime.utcnow()
+        df = dt - timedelta(days=180)
+
+    where = ["m_bot.is_failed = 1", "m_bot.role = 'bot'"]
+    params = {"limit": limit}
+    if df:
+        where.append("m_bot.created_utc >= :from_utc")
+        params["from_utc"] = df.strftime("%Y-%m-%d 00:00:00")
+    if dt:
+        where.append("m_bot.created_utc < :to_utc")
+        params["to_utc"]   = dt.strftime("%Y-%m-%d 23:59:59")
+    if lang:
+        where.append("s.lang = :lang")
+        params["lang"] = lang
+
+    if level == "message":
+        # One row per failed BOT reply + the USER message that triggered it
+        sql = f"""
+            SELECT
+                m_bot.id             AS failed_message_id,
+                m_bot.session_id     AS session_id,
+                m_bot.user_id        AS user_id,
+                s.title              AS session_title,
+                s.lang               AS session_lang,
+
+                u.message_text       AS trigger_user_message,
+                u.created_utc        AS trigger_user_utc,
+
+                m_bot.message_text   AS fallback_bot_message,
+                m_bot.answer_source  AS answer_source,
+                m_bot.confidence     AS confidence,
+                m_bot.created_utc    AS bot_reply_utc
+
+            FROM messages m_bot
+            JOIN sessions s
+              ON s.session_id = m_bot.session_id AND s.user_id = m_bot.user_id
+
+            /* previous USER message in same session at/just before the bot reply */
+            LEFT JOIN messages u
+              ON u.id = (
+                  SELECT m2.id
+                  FROM messages m2
+                  WHERE m2.session_id = m_bot.session_id
+                    AND m2.user_id    = m_bot.user_id
+                    AND m2.role       = 'user'
+                    AND m2.created_utc <= m_bot.created_utc
+                  ORDER BY m2.created_utc DESC, m2.id DESC
+                  LIMIT 1
+              )
+
+            WHERE {" AND ".join(where)}
+            ORDER BY m_bot.created_utc DESC
+            LIMIT :limit
+        """
+        columns = [
+            "failed_message_id","session_id","user_id","session_title","session_lang",
+            "trigger_user_message","trigger_user_utc",
+            "fallback_bot_message","answer_source","confidence","bot_reply_utc"
+        ]
+
+    else:  # level == "session"
+        # One row per session having ≥1 failed bot reply
+        # Also include total messages in that session via correlated subquery
+        sql = f"""
+            SELECT
+                s.session_id                          AS session_id,
+                s.user_id                             AS user_id,
+                MAX(s.title)                          AS session_title,
+                MAX(s.lang)                           AS session_lang,
+                MIN(m_bot.created_utc)                AS first_fail_utc,
+                MAX(m_bot.created_utc)                AS last_fail_utc,
+                COUNT(*)                              AS failed_messages,
+                (
+                  SELECT COUNT(*) FROM messages mx
+                  WHERE mx.session_id = s.session_id AND mx.user_id = s.user_id
+                )                                     AS total_messages
+            FROM messages m_bot
+            JOIN sessions s
+              ON s.session_id = m_bot.session_id AND s.user_id = m_bot.user_id
+            WHERE {" AND ".join(where)}
+            GROUP BY s.session_id, s.user_id
+            ORDER BY last_fail_utc DESC
+            LIMIT :limit
+        """
+        columns = [
+            "session_id","user_id","session_title","session_lang",
+            "first_fail_utc","last_fail_utc","failed_messages","total_messages"
+        ]
+
+    with ENGINE.begin() as cx:
+        rows = cx.execute(text(sql), params).mappings().all()
+        data = [tuple(r.get(col) for col in columns) for r in rows]
+
+    # ---- filename ----
+    date_tag = ""
+    if df: date_tag += df.strftime("%Y%m%d")
+    if dt: date_tag += f"-{dt.strftime('%Y%m%d')}"
+    if not date_tag:
+        date_tag = "all"
+    fname = f"failed_{level}_{date_tag}.{format}"
+
+    # ---- CSV ----
+    if format == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(columns)
+        writer.writerows(data)
+        return StreamingResponse(
+            io.BytesIO(buf.getvalue().encode("utf-8-sig")),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'}
+        )
+
+    # ---- XLSX (fallback to CSV if xlsxwriter missing) ----
+    try:
+        import xlsxwriter  # ensure xlsxwriter>=3.2.0 installed
+        out = io.BytesIO()
+        wb = xlsxwriter.Workbook(out, {'in_memory': True})
+        ws = wb.add_worksheet("failed")
+        # header
+        for j, h in enumerate(columns):
+            ws.write(0, j, h)
+        # rows
+        for i, row in enumerate(data, start=1):
+            for j, val in enumerate(row):
+                ws.write(i, j, "" if val is None else val)
+        wb.close()
+        out.seek(0)
+        return StreamingResponse(
+            out,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'}
+        )
+    except Exception as e:
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(columns)
+        writer.writerows(data)
+        fallback = f"failed_{level}_{date_tag}.csv"
+        return StreamingResponse(
+            io.BytesIO(buf.getvalue().encode("utf-8-sig")),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="{fallback}"',
+                "X-Note": f"xlsx unavailable: {type(e).__name__}"
+            }
+        )
+
+
 
 import uvicorn
 
