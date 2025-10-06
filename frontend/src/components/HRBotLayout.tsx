@@ -3,6 +3,7 @@ import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
+import { createNewSession, setCurrentSessionId } from "@/services/apiService";
 
 const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
@@ -10,6 +11,7 @@ const HRBotLayout = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [activeSessionId, setActiveSessionId] = useState(null);
   const welcomeScreenRef = useRef();
   const sidebarRef = useRef();
 
@@ -27,6 +29,23 @@ const HRBotLayout = () => {
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
+
+  // Create a new session on page load
+  useEffect(() => {
+    const initializeSession = async () => {
+      const sessionResponse = await createNewSession();
+      if (sessionResponse.success) {
+        console.log('Initial session created:', sessionResponse.sessionId);
+      } else {
+        console.error('Failed to create initial session:', sessionResponse.message);
+      }
+    };
+
+    // Only create session if authenticated
+    if (isAuthenticated) {
+      initializeSession();
+    }
+  }, [isAuthenticated]);
 
   const toggleSidebar = () => {
     if (isMobile) {
@@ -53,9 +72,33 @@ const HRBotLayout = () => {
     if (welcomeScreenRef.current && welcomeScreenRef.current.loadSessionMessages) {
       welcomeScreenRef.current.loadSessionMessages(sessionData);
     }
+    // Track the currently displayed session in state
+    setActiveSessionId(sessionData.sessionId);
+    // Set the session ID in apiService so all subsequent API calls use this session
+    setCurrentSessionId(sessionData.sessionId);
+    // Update sidebar with selected session
+    if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+      sidebarRef.current.setSelectedSession(sessionData.sessionId);
+    }
     // Close mobile sidebar if open
     if (isMobile) {
       setIsMobileSidebarOpen(false);
+    }
+  };
+
+  const handleChatDelete = (deletedSessionId) => {
+    // If the deleted chat is currently being displayed, reset to welcome screen
+    if (activeSessionId === deletedSessionId) {
+      if (window.resetWelcomeScreen) {
+        window.resetWelcomeScreen();
+      }
+      setActiveSessionId(null);
+      // Clear the session ID in apiService
+      setCurrentSessionId('');
+      // Clear selected session in sidebar
+      if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+        sidebarRef.current.setSelectedSession(null);
+      }
     }
   };
 
@@ -83,6 +126,7 @@ const HRBotLayout = () => {
           onLanguageChange={handleLanguageChange}
           isMobile={false}
           onChatSelect={handleChatSelect}
+          onChatDelete={handleChatDelete}
         />
       )}
 
@@ -95,12 +139,14 @@ const HRBotLayout = () => {
           />
           <div className="fixed left-0 top-0 h-full z-50" style={{zIndex:'51'}}>
             <ChatSidebar
+              ref={sidebarRef}
               isExpanded={true}
               onToggle={toggleSidebar}
               selectedLanguage={selectedLanguage}
               onLanguageChange={handleLanguageChange}
               isMobile={true}
               onChatSelect={handleChatSelect}
+              onChatDelete={handleChatDelete}
             />
           </div>
         </>

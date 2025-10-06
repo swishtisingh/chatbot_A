@@ -3,8 +3,8 @@ const API_BASE_URL = process.env.NODE_ENV === "development"
   : "/api";
 
 // Session management
-let currentUserId = '12345';
-let currentSessionId = 'abcde';
+let currentUserId = '9876';
+let currentSessionId = '';
 
 export const setUserSession = (userId: string, sessionId: string) => {
   currentUserId = userId;
@@ -15,6 +15,53 @@ export const getUserSession = () => ({
   userId: currentUserId,
   sessionId: currentSessionId
 });
+
+// Set the current session ID (used when loading a chat from history)
+export const setCurrentSessionId = (sessionId: string) => {
+  currentSessionId = sessionId;
+  console.log('Session ID updated in apiService:', sessionId);
+};
+
+// Create new session
+export const createNewSession = async (userId?: string): Promise<{success: boolean, sessionId?: string, message?: string}> => {
+  try {
+    const finalUserId = userId || currentUserId;
+
+    const response = await fetch(`${API_BASE_URL}/sessions/new`, {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'x-user-id': finalUserId
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    if (data && data.session_id) {
+      // Update the current session ID
+      currentSessionId = data.session_id;
+      return {
+        success: true,
+        sessionId: data.session_id
+      };
+    } else {
+      return {
+        success: false,
+        message: 'Invalid response structure from session API'
+      };
+    }
+  } catch (error) {
+    console.error('Error creating new session:', error);
+    return {
+      success: false,
+      message: 'Failed to create new session. Please try again.'
+    };
+  }
+};
 
 // Type definition for better TypeScript support (optional)
 interface Category {

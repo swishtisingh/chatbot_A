@@ -1,33 +1,62 @@
-#create embeddings
-'''
-import os
-import openai
-from typing import List
+# embeddings.py
+# ------------------------------------------------------------------
+# Create embeddings using LangChain + Azure OpenAI (text-embedding-ada-002)
+# ------------------------------------------------------------------
 
-# -------------------- 1. Set Azure OpenAI credentials --------------------
-openai.api_base = os.getenv("AZURE_OPENAI_ENDPOINT")  # e.g., "https://<your-resource>.openai.azure.com/"
-openai.api_key = os.getenv("AZURE_OPENAI_KEY")
-openai.api_type = "azure"
-openai.api_version = "2023-05-15"  # Required for Azure
+import os
+from typing import List
+from dotenv import load_dotenv
+from langchain_community.embeddings import OpenAIEmbeddings
+
+# Load environment variables
+load_dotenv()
+
+# -------------------- 1. Initialize LangChain Embeddings --------------------
+# Uses Azure OpenAI embedding deployment
+embeddings_model = OpenAIEmbeddings(
+    model="text-embedding-ada-002",                  # Your Azure embedding model
+    deployment="text-embedding-ada-002",            # Azure deployment name
+    chunk_size=1                                    # Process one document at a time
+)
 
 # -------------------- 2. Generate embeddings --------------------
-def generate_embeddings(texts: List[str], deployment_id: str) -> List[List[float]]:
+def generate_embeddings(texts: List[str]) -> List[List[float]]:
     """
-    Generate embeddings for a list of texts using Azure OpenAI
+    Generate embeddings for a list of text strings using LangChain + Azure OpenAI.
+
+    Args:
+        texts (List[str]): List of text strings to embed.
+
+    Returns:
+        List[List[float]]: List of embedding vectors.
     """
-    embeddings = []
-    batch_size = 20
+    if not texts:
+        raise ValueError("❌ 'texts' list is empty.")
 
-    for i in range(0, len(texts), batch_size):
-        batch = texts[i:i+batch_size]
+    # Ensure all items are strings and remove empty strings
+    clean_texts = [str(t).strip() for t in texts if t and str(t).strip()]
+    if not clean_texts:
+        raise ValueError("❌ No valid text content found to embed.")
 
-        response = openai.Embedding.create(
-            engine=deployment_id,  # Your Azure OpenAI embedding deployment name
-            input=batch
-        )
+    print(f"🧠 Generating embeddings for {len(clean_texts)} texts...")
+    embeddings_list = embeddings_model.embed_documents(clean_texts)
+    print(f"✅ Generated {len(embeddings_list)} embeddings successfully.")
+    return embeddings_list
 
-        for item in response['data']:
-            embeddings.append(item['embedding'])
+# -------------------- 3. Test Run (optional) --------------------
+if __name__ == "__main__":
+    # Sample texts to test embedding generation
+    sample_texts = [
+        "Hello world!",
+        "Azure OpenAI embeddings are great for semantic search.",
+        "This is a test for embeddings."
+    ]
 
-    return embeddings
-'''
+    # Generate embeddings
+    embs = generate_embeddings(sample_texts)
+
+    # Print summary
+    for i, emb in enumerate(embs):
+        print(f"\n🧠 Text: {sample_texts[i]}")
+        print(f"Embedding length: {len(emb)}")
+        print(f"First 5 values: {emb[:5]}")
