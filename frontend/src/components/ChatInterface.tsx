@@ -209,7 +209,9 @@ const ChatInterface = forwardRef(
           // Only search if query has more than 1 character
           setIsLoadingSuggestions(true);
           try {
-            const response = await apiService.getSuggestions(query.trim());
+            // Map the UI language to the API language code
+            const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
+            const response = await apiService.getSuggestions(query.trim(), languageCode);
             if (response.success) {
               setSuggestions(response.suggestions);
               setShowSuggestions(true);
@@ -372,6 +374,7 @@ const ChatInterface = forwardRef(
             content: content,
             timestamp: new Date(msg.created_utc).getTime(),
             isHtml: isHtml,
+            messageId: msg.id, // Include message ID from API
           };
         });
 
@@ -417,7 +420,7 @@ const ChatInterface = forwardRef(
           );
 
           if (askResponse.success && askResponse.data) {
-            const { answer, confidence, source, mode } = askResponse.data;
+            const { answer, confidence, source, mode, message_id } = askResponse.data;
 
             // Clean up the answer (remove quotes if they exist at the beginning and end)
             let cleanAnswer = answer;
@@ -451,6 +454,7 @@ const ChatInterface = forwardRef(
               source: source,
               mode: mode,
               isHtml: isHtmlContent,
+              messageId: message_id, // Store message ID from API response
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
 
@@ -794,20 +798,52 @@ const ChatInterface = forwardRef(
       // If already expanded, do nothing - just allow normal input focus
     };
 
-    const handleThumbsUp = (messageIndex) => {
+    const handleThumbsUp = async (messageIndex) => {
       console.log("Thumbs up for message:", messageIndex);
+      const message = chatMessages[messageIndex];
+
+      // Toggle feedback state
+      const isAlreadyUp = feedbackState[messageIndex] === "up";
       setFeedbackState((prev) => ({
         ...prev,
-        [messageIndex]: prev[messageIndex] === "up" ? null : "up",
+        [messageIndex]: isAlreadyUp ? null : "up",
       }));
+
+      // If message has an ID and we're giving feedback (not removing it), call the API
+      if (message?.messageId && !isAlreadyUp) {
+        try {
+          const response = await apiService.submitFeedback(message.messageId, 1);
+          if (response.success) {
+            console.log("Feedback submitted successfully");
+          }
+        } catch (error) {
+          console.error("Error submitting feedback:", error);
+        }
+      }
     };
 
-    const handleThumbsDown = (messageIndex) => {
+    const handleThumbsDown = async (messageIndex) => {
       console.log("Thumbs down for message:", messageIndex);
+      const message = chatMessages[messageIndex];
+
+      // Toggle feedback state
+      const isAlreadyDown = feedbackState[messageIndex] === "down";
       setFeedbackState((prev) => ({
         ...prev,
-        [messageIndex]: prev[messageIndex] === "down" ? null : "down",
+        [messageIndex]: isAlreadyDown ? null : "down",
       }));
+
+      // If message has an ID and we're giving feedback (not removing it), call the API
+      if (message?.messageId && !isAlreadyDown) {
+        try {
+          const response = await apiService.submitFeedback(message.messageId, -1);
+          if (response.success) {
+            console.log("Feedback submitted successfully");
+          }
+        } catch (error) {
+          console.error("Error submitting feedback:", error);
+        }
+      }
     };
 
     return (
@@ -1328,19 +1364,11 @@ const ChatInterface = forwardRef(
               }`}
               disabled={!message.trim() || isLoadingUserQuery}
             >
-              {isLoadingUserQuery ? (
-                <Loader2
-                  className={`animate-spin ${
-                    isExpanded ? "w-5 h-5" : "w-3 h-3"
-                  }`}
-                />
-              ) : (
-                <img
-                  src={SendButton}
-                  alt="Send"
-                  className={`${isExpanded ? "w-5 h-5" : "w-3 h-3"}`}
-                />
-              )}
+              <img
+                src={SendButton}
+                alt="Send"
+                className={`${isExpanded ? "w-5 h-5" : "w-3 h-3"}`}
+              />
             </Button>
           </div>
         </div>

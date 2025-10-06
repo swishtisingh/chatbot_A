@@ -127,6 +127,7 @@ interface AskResponse {
     answer: string;
     confidence: number;
     source: string;
+    message_id?: number;
   } | null;
 }
 
@@ -383,7 +384,7 @@ export const apiService = {
       }
 
       const data = await response.json();
-      
+
       // Handle the API response structure
       if (data && data.answer) {
         return {
@@ -393,7 +394,8 @@ export const apiService = {
             mode: data.mode || 'answer',
             answer: data.answer,
             confidence: data.confidence || 0,
-            source: data.source || ''
+            source: data.source || '',
+            message_id: data.message_id
           }
         };
       } else {
@@ -414,12 +416,12 @@ export const apiService = {
   },
 
   // New method for getting suggestions
-  async getSuggestions(query: string, k = 5): Promise<{success: boolean, suggestions: string[]}> {
+  async getSuggestions(query: string, lang = 'en', k = 5): Promise<{success: boolean, suggestions: string[]}> {
     try {
       // URL encode the query parameter
       const encodedQuery = encodeURIComponent(query);
 
-      const response = await fetch(`${API_BASE_URL}/suggest?q=${encodedQuery}&k=${k}`, {
+      const response = await fetch(`${API_BASE_URL}/suggest?q=${encodedQuery}&lang=${lang}&k=${k}`, {
         method: 'GET',
         headers: {
           'Accept': 'application/json, text/plain, */*',
@@ -576,6 +578,42 @@ export const apiService = {
       return {
         success: false,
         message: 'Failed to delete session. Please try again.'
+      };
+    }
+  },
+
+  // New method for submitting feedback
+  async submitFeedback(messageId: number, rating: number, comments: string = '', userId?: string): Promise<{success: boolean, message?: string}> {
+    try {
+      const finalUserId = userId || currentUserId;
+
+      const response = await fetch(`${API_BASE_URL}/feedback`, {
+        method: 'POST',
+        headers: {
+          'accept': 'application/json',
+          'x-user-id': finalUserId,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          message_id: messageId,
+          rating: rating,
+          comments: comments
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      return {
+        success: true,
+        message: 'Feedback submitted successfully'
+      };
+    } catch (error) {
+      console.error('Error submitting feedback:', error);
+      return {
+        success: false,
+        message: 'Failed to submit feedback. Please try again.'
       };
     }
   }
