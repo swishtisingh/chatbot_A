@@ -15,6 +15,7 @@ const ChatSidebar = forwardRef(({
   onLanguageChange,
   isMobile = false,
   onChatSelect,
+  onChatDelete,
 }, ref) => {
   const { t } = useTranslation(selectedLanguage);
   const [recentChats, setRecentChats] = useState([]);
@@ -22,6 +23,7 @@ const ChatSidebar = forwardRef(({
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [chatToDelete, setChatToDelete] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedSessionId, setSelectedSessionId] = useState(null);
   const dropdownRefs = useRef({});
 
   // Fetch chat history function
@@ -50,9 +52,10 @@ const ChatSidebar = forwardRef(({
     }
   };
 
-  // Expose refreshHistory method to parent
+  // Expose refreshHistory and setSelectedSession methods to parent
   useImperativeHandle(ref, () => ({
-    refreshHistory: fetchHistory
+    refreshHistory: fetchHistory,
+    setSelectedSession: setSelectedSessionId
   }));
 
   // Fetch chat history on component mount
@@ -93,6 +96,10 @@ const ChatSidebar = forwardRef(({
         const response = await apiService.deleteSession(chatToDeleteData.sessionId);
 
         if (response.success) {
+          // Notify parent component about deletion
+          if (onChatDelete) {
+            onChatDelete(chatToDeleteData.sessionId);
+          }
           // Remove from the UI only if API call was successful
           setRecentChats((prevChats) =>
             prevChats.filter((_, index) => index !== chatToDelete)
@@ -183,6 +190,8 @@ const ChatSidebar = forwardRef(({
             {/* New Chat Button */}
             <Button
               onClick={async () => {
+                // Clear selected session
+                setSelectedSessionId(null);
                 // Reset the welcome screen first
                 if (window.resetWelcomeScreen) {
                   window.resetWelcomeScreen();
@@ -224,18 +233,28 @@ const ChatSidebar = forwardRef(({
                       ref={(el) => (dropdownRefs.current[index] = el)}
                     >
                       <div
-                        className="w-full text-left p-3 rounded-lg text-sm text-gray-700 hover:bg-gray-200 transition-colors duration-150 flex items-center gap-2 group cursor-pointer"
+                        className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                          selectedSessionId === chat.sessionId
+                            ? 'bg-[#ECECEC] text-black'
+                            : 'text-gray-700 hover:bg-gray-200'
+                        }`}
                         title={chat.fullTitle}
                         onClick={() => handleChatClick(chat)}
                       >
-                        <MessageSquare className="w-4 h-4 text-gray-500 flex-shrink-0" />
+                        <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
+                          selectedSessionId === chat.sessionId ? 'text-gray-500' : 'text-gray-500'
+                        }`} />
                         <span className="truncate flex-1">{chat.title}</span>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleDropdown(index);
                           }}
-                          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-gray-600 transition-opacity duration-200 p-1"
+                          className={`opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-1 ${
+                            selectedSessionId === chat.sessionId
+                              ? 'text-gray-600'
+                              : 'text-gray-500'
+                          }`}
                         >
                           <MoreVertical className="w-4 h-4" />
                         </button>
@@ -310,6 +329,8 @@ const ChatSidebar = forwardRef(({
             {/* New Chat Button for collapsed state */}
             <Button
               onClick={async () => {
+                // Clear selected session
+                setSelectedSessionId(null);
                 // Reset the welcome screen first
                 if (window.resetWelcomeScreen) {
                   window.resetWelcomeScreen();

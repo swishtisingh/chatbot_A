@@ -11,6 +11,7 @@ const HRBotLayout = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentSessionId, setCurrentSessionId] = useState(null);
   const welcomeScreenRef = useRef();
   const sidebarRef = useRef();
 
@@ -71,9 +72,29 @@ const HRBotLayout = () => {
     if (welcomeScreenRef.current && welcomeScreenRef.current.loadSessionMessages) {
       welcomeScreenRef.current.loadSessionMessages(sessionData);
     }
+    // Track the currently displayed session
+    setCurrentSessionId(sessionData.sessionId);
+    // Update sidebar with selected session
+    if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+      sidebarRef.current.setSelectedSession(sessionData.sessionId);
+    }
     // Close mobile sidebar if open
     if (isMobile) {
       setIsMobileSidebarOpen(false);
+    }
+  };
+
+  const handleChatDelete = (deletedSessionId) => {
+    // If the deleted chat is currently being displayed, reset to welcome screen
+    if (currentSessionId === deletedSessionId) {
+      if (window.resetWelcomeScreen) {
+        window.resetWelcomeScreen();
+      }
+      setCurrentSessionId(null);
+      // Clear selected session in sidebar
+      if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+        sidebarRef.current.setSelectedSession(null);
+      }
     }
   };
 
@@ -101,6 +122,7 @@ const HRBotLayout = () => {
           onLanguageChange={handleLanguageChange}
           isMobile={false}
           onChatSelect={handleChatSelect}
+          onChatDelete={handleChatDelete}
         />
       )}
 
@@ -113,12 +135,14 @@ const HRBotLayout = () => {
           />
           <div className="fixed left-0 top-0 h-full z-50" style={{zIndex:'51'}}>
             <ChatSidebar
+              ref={sidebarRef}
               isExpanded={true}
               onToggle={toggleSidebar}
               selectedLanguage={selectedLanguage}
               onLanguageChange={handleLanguageChange}
               isMobile={true}
               onChatSelect={handleChatSelect}
+              onChatDelete={handleChatDelete}
             />
           </div>
         </>
