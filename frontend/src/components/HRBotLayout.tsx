@@ -3,7 +3,7 @@ import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
-import { createNewSession } from "@/services/apiService";
+import { createNewSession, setCurrentSessionId } from "@/services/apiService";
 
 const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
@@ -11,7 +11,7 @@ const HRBotLayout = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [currentSessionId, setCurrentSessionId] = useState(null);
+  const [activeSessionId, setActiveSessionId] = useState(null);
   const welcomeScreenRef = useRef();
   const sidebarRef = useRef();
 
@@ -72,7 +72,9 @@ const HRBotLayout = () => {
     if (welcomeScreenRef.current && welcomeScreenRef.current.loadSessionMessages) {
       welcomeScreenRef.current.loadSessionMessages(sessionData);
     }
-    // Track the currently displayed session
+    // Track the currently displayed session in state
+    setActiveSessionId(sessionData.sessionId);
+    // Set the session ID in apiService so all subsequent API calls use this session
     setCurrentSessionId(sessionData.sessionId);
     // Update sidebar with selected session
     if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
@@ -86,11 +88,13 @@ const HRBotLayout = () => {
 
   const handleChatDelete = (deletedSessionId) => {
     // If the deleted chat is currently being displayed, reset to welcome screen
-    if (currentSessionId === deletedSessionId) {
+    if (activeSessionId === deletedSessionId) {
       if (window.resetWelcomeScreen) {
         window.resetWelcomeScreen();
       }
-      setCurrentSessionId(null);
+      setActiveSessionId(null);
+      // Clear the session ID in apiService
+      setCurrentSessionId('');
       // Clear selected session in sidebar
       if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
         sidebarRef.current.setSelectedSession(null);

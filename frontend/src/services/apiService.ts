@@ -16,6 +16,12 @@ export const getUserSession = () => ({
   sessionId: currentSessionId
 });
 
+// Set the current session ID (used when loading a chat from history)
+export const setCurrentSessionId = (sessionId: string) => {
+  currentSessionId = sessionId;
+  console.log('Session ID updated in apiService:', sessionId);
+};
+
 // Create new session
 export const createNewSession = async (userId?: string): Promise<{success: boolean, sessionId?: string, message?: string}> => {
   try {

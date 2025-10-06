@@ -17,6 +17,8 @@ export const translations = {
     delete: "Delete",
     deleteChat: "Delete Chat",
     deleteChatConfirm: "Are you sure you want to delete this chat? This action cannot be undone.",
+    chatDeleted: "Chat Deleted",
+    chatDeletedSuccess: "The chat has been successfully deleted.",
     cancel: "Cancel",
 
     // Header
@@ -75,6 +77,8 @@ export const translations = {
     delete: "削除",
     deleteChat: "チャットを削除",
     deleteChatConfirm: "このチャットを削除してもよろしいですか？この操作は元に戻せません。",
+    chatDeleted: "チャットが削除されました",
+    chatDeletedSuccess: "チャットが正常に削除されました。",
     cancel: "キャンセル",
 
     // Header
