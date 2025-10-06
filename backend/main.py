@@ -165,7 +165,7 @@ class Role(str, Enum):
 
 class MemberIn(BaseModel):                   # <-- yeh "MemberIn" error fix karega
     name: str
-    email: EmailStr
+    email: str
     role: Optional[Role] = Role.member
     is_active: bool = True    
 
