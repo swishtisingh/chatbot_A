@@ -123,6 +123,15 @@
   .hover\:bg-sidebar-accent:hover {
     background-color: hsl(var(--sidebar-accent));
   }
+
+  /* hide scrollbars while keeping element scrollable */
+  .scrollbar-hide {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none; /* Safari and Chrome */
+  }
 }
 
 

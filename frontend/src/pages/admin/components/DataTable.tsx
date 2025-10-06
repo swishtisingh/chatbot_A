@@ -1,0 +1,135 @@
+import React, { useMemo, useState } from "react";
+
+export default function DataTable({
+  columns,
+  rows,
+  initialSort = { key: null, dir: "asc" },
+  pageSizeOptions = [5, 10, 20],
+  defaultPageSize = 6,
+  onExport,  // optional override
+}) {
+  const [sort, setSort] = useState(initialSort);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
+  const [page, setPage] = useState(1);
+
+  const sortedRows = useMemo(() => {
+    if (!sort.key) return rows;
+    const col = columns.find(c => c.key === sort.key);
+    const getVal = col?.sortValue || ((r) => r[sort.key]);
+    const next = [...rows].sort((a, b) => {
+      const va = getVal(a);
+      const vb = getVal(b);
+      if (va < vb) return sort.dir === "asc" ? -1 : 1;
+      if (va > vb) return sort.dir === "asc" ? 1 : -1;
+      return 0;
+    });
+    return next;
+  }, [rows, columns, sort]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  const start = (page - 1) * pageSize;
+  const pageRows = sortedRows.slice(start, start + pageSize);
+
+  const requestSort = (key) => {
+    setPage(1);
+    setSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }
+    );
+  };
+
+  const exportCsv = () => {
+    const headers = columns.map((c) => c.header);
+    const plainRows = sortedRows.map((r) =>
+      columns.map((c) => {
+        const raw = typeof r[c.key] === "undefined" ? "" : r[c.key];
+        return typeof raw === "string" ? raw.replace(/,/g, " ") : raw;
+      })
+    );
+    const csv = [headers, ...plainRows].map((arr) => arr.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "export.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="rounded-xl bg-white border border-gray-200 overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="min-w-full border-separate border-spacing-0">
+          <thead className="bg-[#F1FAFD]">
+            <tr>
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  className={`px-6 py-4 text-left text-sm font-semibold text-slate-800 ${col.width || ""} ${col.align || ""} cursor-pointer select-none`}
+                  onClick={() => requestSort(col.key)}
+                >
+                  <div className="inline-flex items-center gap-2">
+                    {col.header}
+                    {sort.key === col.key && (
+                      <span className="text-xs text-gray-500">{sort.dir === "asc" ? "▲" : "▼"}</span>
+                    )}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {pageRows.map((row, idx) => (
+              <tr key={row.id || idx} className={`border-b border-gray-100 ${idx % 2 ? "bg-white" : "bg-white"}`}>
+                {columns.map((col) => (
+                  <td key={col.key} className={`px-6 py-4 text-sm text-slate-800 ${col.width || ""} ${col.align || ""}`}>
+                    {col.render ? col.render(row) : String(row[col.key] ?? "")}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {pageRows.length === 0 && (
+              <tr>
+                <td colSpan={columns.length} className="px-6 py-10 text-center text-slate-500">
+                  No data available
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* footer: export + sort summary + pagination */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-end px-4 py-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="h-9 w-9 grid place-items-center rounded-full border border-gray-200 text-slate-700 disabled:opacity-40"
+            disabled={page === 1}
+            aria-label="Prev"
+          >‹</button>
+
+          {Array.from({ length: totalPages }).slice(0, 5).map((_, i) => {
+            const n = i + 1;
+            return (
+              <button
+                key={n}
+                onClick={() => setPage(n)}
+                className={`h-9 w-9 grid place-items-center rounded-full border ${n === page ? "bg-[#083F4B] text-white border-[#083F4B]" : "border-gray-200 text-slate-700 hover:bg-gray-50"}`}
+              >
+                {n}
+              </button>
+            );
+          })}
+
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            className="h-9 w-9 grid place-items-center rounded-full border border-gray-200 text-slate-700 disabled:opacity-40"
+            disabled={page === totalPages}
+            aria-label="Next"
+          >›</button>
+        </div>
+      </div>
+    </div>
+  );
+}
