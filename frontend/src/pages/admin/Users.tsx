@@ -88,7 +88,7 @@ const ICONS = {
 
 export default function Users() {
   return (
-    <div className="bg-white p-4 space-y-6 h-full overflow-y-auto bg-[#F6F8F9]" style={{ scrollbarWidth: 'none' }}>
+    <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
       {/* Title */}
       <h2 className="text-2xl font-semibold">Users</h2>
 
@@ -98,7 +98,7 @@ export default function Users() {
     </div>
 
       {/* Users list card with toolbar like the design */}
-      <div className="rounded-xl border border-gray-200 bg-white">
+      <div className="border border-gray-200 bg-white">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
           <h3 className="text-xl font-semibold">Users List</h3>
           <div className="flex items-center gap-3">
@@ -119,7 +119,7 @@ export default function Users() {
         </div>
 
         {/* Reusable table */}
-        <div className="p-4">
+        <div className="">
           <DataTable
             columns={usersColumns}
             rows={usersRows}

@@ -13,12 +13,13 @@ import {
 import KpiGrid from "./components/KpiGrid";
 import { KpiItem } from "./components/KpiGrid";
 import { FaUsers, FaUserCheck, FaComments, FaLightbulb, FaThumbsUp } from "react-icons/fa";
+import { LayoutGrid, Users, Star, MessageCirclePlus  } from 'lucide-react';
 // ---- demo data (adjust to your real series) ----
 const chatsSeries = [
   { label: "W1", value: 40 },
   { label: "W2", value: 30 },
   { label: "W3", value: 20 },
-  { label: "W4", value: 10 },
+  { label: "W4", value: 10 }
 ];
 
 const newUsersSeries = [
@@ -61,11 +62,11 @@ export default function DashboardPage() {
     // make full-height and scrollable so charts below are reachable on small screens
     // hide scrollbars but keep scrollability
     <div
-      className="h-[calc(100vh-64px)] overflow-auto space-y-6 p-4 scrollbar-hide bg-white"
+      className="h-[calc(100vh-64px)] overflow-auto space-y-6 p-6 scrollbar-hide bg-white rounded-lg"
       style={{ scrollbarWidth: 'none' }}
     >
       {/* Header + Filters */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between ">
         <h2 className="text-2xl font-semibold">Dashboard</h2>
 
         <div className="flex flex-wrap items-center gap-4">

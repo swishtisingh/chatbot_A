@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import HRLogo from '@/assets/hr_logo.svg';
 import MenuToggle from '@/assets/Menu.svg';
-import { LayoutGrid, Users, MessageSquare, Shield } from 'lucide-react';
+import { LayoutGrid, Users, Star, MessageCirclePlus  } from 'lucide-react';
 
 type Props = {
   isExpanded: boolean;
@@ -22,21 +22,24 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false 
   const nav = [
     { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutGrid },
     { to: '/admin/users', label: 'Users', icon: Users },
-    { to: '/admin/conversations', label: 'Conversations', icon: MessageSquare },
-    { to: '/admin/members', label: 'Members', icon: Shield },
+    { to: '/admin/conversations', label: 'Conversations', icon: MessageCirclePlus },
+    { to: '/admin/members', label: 'Members', icon: Star  },
   ];
 
-  function Item({ to, label, Icon, collapsed }) {
+  function Item({ to, label, Icon, collapsed, onClickNav }) {
     return (
       <NavLink
         to={to}
         className={({ isActive }) =>
           [
-            'flex items-center rounded-lg px-3 py-2 transition-colors',
+            'flex items-center rounded px-3 py-3 transition-colors',
             collapsed ? 'justify-center' : 'gap-3',
-            isActive ? 'bg-gray-100 font-semibold text-[#0B2E33]' : 'text-gray-700 hover:bg-gray-100',
+            // always include hover:bg-sidebar so hover shows the sidebar bg
+            'hover:bg-sidebar-background',
+            isActive ? 'bg-sidebar-background font-semibold text-[#0B2E33]' : 'text-gray-700',
           ].join(' ')
         }
+        onClick={onClickNav}
       >
         <Icon className="w-5 h-5" />
         {!collapsed && <span className="text-sm">{label}</span>}
@@ -61,7 +64,14 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false 
           <nav className="flex-1 overflow-y-auto">
             <div className="space-y-1">
               {nav.map((n) => (
-                <Item key={n.to} to={n.to} label={n.label} Icon={n.icon} collapsed={!expanded} />
+                <Item
+                  key={n.to}
+                  to={n.to}
+                  label={n.label}
+                  Icon={n.icon}
+                  collapsed={!expanded}
+                  onClickNav={isMobile ? onToggle : undefined}
+                />
               ))}
             </div>
           </nav>
@@ -76,7 +86,14 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false 
           <nav className="flex-1 overflow-y-auto">
             <div className="space-y-1">
               {nav.map((n) => (
-                <Item key={n.to} to={n.to} label={n.label} Icon={n.icon} collapsed={!expanded} />
+                <Item
+                  key={n.to}
+                  to={n.to}
+                  label={n.label}
+                  Icon={n.icon}
+                  collapsed={!expanded}
+                  onClickNav={isMobile ? onToggle : undefined}
+                />
               ))}
             </div>
           </nav>

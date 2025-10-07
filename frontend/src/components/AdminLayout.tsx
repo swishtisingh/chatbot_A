@@ -40,7 +40,7 @@ const AdminLayout: React.FC = () => {
 
       <div className="flex-1 flex flex-col h-full min-w-0">
         <HRBotHeader onMenuClick={toggleSidebar} onLogout={() => {}} selectedLanguage="English" showMobileMenu={isMobile} />
-        <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50 p-6">
+  <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50 p-6 safe-area-bottom">
           <Outlet />
         </main>
       </div>

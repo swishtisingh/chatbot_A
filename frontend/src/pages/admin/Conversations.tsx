@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import DataTable from "./components/DataTable";
-
+import DatePicker from "react-datepicker";
+import "react-datepicker/dist/react-datepicker.css";
+import { FaRegCalendarAlt } from "react-icons/fa"; 
 // ---- Mock Data ----
 const conversationRows = [
   { id: "12345", title: "Leave Policy and Balance", rating: 3, date: "02-10-2025", status: "Failed" },
@@ -100,7 +102,7 @@ export default function Conversations() {
   };
 
   return (
-    <div className="p-4 space-y-6 h-full overflow-y-auto bg-[#F6F8F9]" style={{ scrollbarWidth: 'none' }}>
+    <div className="p-6 space-y-6 h-full overflow-y-auto bg-white rounded-lg" style={{ scrollbarWidth: 'none' }}>
       {/* Filters */}
       <div className="rounded-xl border border-gray-200 bg-white p-6">
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -123,12 +125,32 @@ export default function Conversations() {
             <option value="2">★★☆☆☆</option>
             <option value="1">★☆☆☆☆</option>
           </select>
-          <input
-            type="date"
-            value={filters.date}
-            onChange={(e) => setFilters({ ...filters, date: e.target.value })}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
+
+
+        <div className="relative w-full rounded-md border border-gray-300 px-3 py-2 pr-12 focus-within:ring-2 focus-within:ring-[#1B8EA6]">
+          <DatePicker
+            selected={filters.date ? new Date(filters.date.split('-').reverse().join('-')) : null}
+            onChange={(d: Date | null) => {
+              const v = d
+                ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                : "";
+              setFilters({ ...filters, date: v });
+            }}
+            placeholderText="dd-mm-yyyy"
+            dateFormat="dd-MM-yyyy"
+            className="w-full bg-transparent outline-none text-base md:text-sm"
+            popperPlacement="bottom-start"
           />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer">
+            <FaRegCalendarAlt
+              onClick={(e) => {
+                const input = (e.target as Element).closest("div")?.querySelector("input");
+                if (input) input.focus();
+              }}
+            />
+          </span>
+        </div>
+
           <select
             value={filters.month}
             onChange={(e) => setFilters({ ...filters, month: e.target.value })}
@@ -176,7 +198,7 @@ export default function Conversations() {
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="">
           <DataTable
             columns={conversationColumns}
             rows={conversationRows}

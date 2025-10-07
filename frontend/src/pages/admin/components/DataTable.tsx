@@ -56,11 +56,11 @@ export default function DataTable({
   };
 
   return (
-    <div className="rounded-xl bg-white border border-gray-200 overflow-hidden">
+    <div className="bg-white border border-gray-200 overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="min-w-full border-separate border-spacing-0">
+        <table className="min-w-full border-spacing-0">
           <thead className="bg-[#F1FAFD]">
-            <tr>
+            <tr style={{  borderBottom: "1px solid #E7E7E7" }}>
               {columns.map((col) => (
                 <th
                   key={col.key}
@@ -80,7 +80,11 @@ export default function DataTable({
 
           <tbody>
             {pageRows.map((row, idx) => (
-              <tr key={row.id || idx} className={`border-b border-gray-100 ${idx % 2 ? "bg-white" : "bg-white"}`}>
+              <tr 
+                key={row.id || idx} 
+                className={`bg-white`} 
+                style={{ borderTop: "1px solid #E7E7E7", borderBottom: "1px solid #E7E7E7" }}
+              >
                 {columns.map((col) => (
                   <td key={col.key} className={`px-6 py-4 text-sm text-slate-800 ${col.width || ""} ${col.align || ""}`}>
                     {col.render ? col.render(row) : String(row[col.key] ?? "")}
