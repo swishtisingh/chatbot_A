@@ -980,12 +980,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       // Clear any previous errors
       setFeedbackError("");
 
-      // Update feedback state
-      setFeedbackState((prev) => ({
-        ...prev,
-        [messageIndex]: rating === 1 ? "up" : "down",
-      }));
-
       // If message has an ID, call the API
       if (message?.messageId) {
         try {
@@ -996,14 +990,29 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           );
           if (response.success) {
             console.log("Feedback submitted successfully");
+
+            // Update feedback state only after successful API response
+            setFeedbackState((prev) => ({
+              ...prev,
+              [messageIndex]: rating === 1 ? "up" : "down",
+            }));
+
             // Show success toast
             toast({
               title: t("feedbackSuccessTitle") || "Thank you for your feedback!",
               description: t("feedbackSuccessDesc") || "Your feedback helps us improve our service.",
               variant: "success",
             });
+
+            // Close modal and reset data
+            setFeedbackModalOpen(false);
+            setFeedbackModalData({
+              messageIndex: null,
+              rating: null,
+              comments: "",
+            });
           } else {
-            // Show error toast
+            // Show error toast but don't close modal
             toast({
               title: t("feedbackErrorTitle") || "Error",
               description: t("feedbackErrorDesc") || "Failed to submit feedback. Please try again.",
@@ -1012,7 +1021,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           }
         } catch (error) {
           console.error("Error submitting feedback:", error);
-          // Show error toast
+          // Show error toast but don't close modal
           toast({
             title: t("feedbackErrorTitle") || "Error",
             description: t("feedbackErrorDesc") || "Failed to submit feedback. Please try again.",
@@ -1020,14 +1029,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           });
         }
       }
-
-      // Close modal and reset data
-      setFeedbackModalOpen(false);
-      setFeedbackModalData({
-        messageIndex: null,
-        rating: null,
-        comments: "",
-      });
     };
 
     const handleFeedbackCancel = () => {
@@ -1549,20 +1550,20 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               autoComplete="off"
             />
 
-            {/* Microphone Button */}
-            <Button
-              onClick={handleMicToggle}
-              size="icon"
-              type="button"
-              style={{ background: "none", color: isListening ? "#ef4444" : "#656565" }}
-              className={`absolute right-14 rounded-lg transition-all duration-300 ${
-                isExpanded ? "top-3 w-10 h-10" : "top-1 w-7 h-7"
-              }`}
-              disabled={isLoadingUserQuery}
-              title={isListening ? t("stopListening") || "Stop listening" : t("startListening") || "Start voice input"}
-            >
-              <Mic className={`${isExpanded ? "w-5 h-5" : "w-4 h-4"} ${isListening ? "animate-pulse" : ""}`} />
-            </Button>
+            {/* Microphone Button - Only show when expanded */}
+            {isExpanded && (
+              <Button
+                onClick={handleMicToggle}
+                size="icon"
+                type="button"
+                style={{ background: "none", color: isListening ? "#ef4444" : "#656565" }}
+                className="absolute right-14 top-3 w-10 h-10 rounded-lg transition-all duration-300"
+                disabled={isLoadingUserQuery}
+                title={isListening ? t("stopListening") || "Stop listening" : t("startListening") || "Start voice input"}
+              >
+                <Mic className={`w-5 h-5 ${isListening ? "animate-pulse" : ""}`} />
+              </Button>
+            )}
 
             {/* Send Button */}
             <Button
