@@ -979,7 +979,7 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
     }
 
 # ========= Combined activate/deactivate endpoint =========
-@app.patch("/admin/members/{member_id}/status")
+@app.put("/admin/members/{member_id}/status")
 def admin_members_set_status(
     member_id: int,
     body: MemberStatusIn,
@@ -1301,11 +1301,11 @@ def insights_summary(
             "active_window_seconds": active_window_seconds,
         },
         "tiles": {
-            "total_users": int(total_users),
+            "total_users": int(total_users),            # STEP 1  
             "active_users": int(active_users),          # STEP 2
-            "chats": int(chats),                 # STEP 3
-            "understood_pct": understood_pct,      # STEP 4
-            "positive_ratings": int(positive_ratings),      # STEP 5
+            "chats": int(chats),                        # STEP 3
+            "understood_pct": understood_pct,           # STEP 4
+            "positive_ratings": int(positive_ratings),  # STEP 5
         },
     }
 
