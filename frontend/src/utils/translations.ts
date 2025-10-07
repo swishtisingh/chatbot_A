@@ -65,7 +65,10 @@ export const translations = {
     feedbackNegativeDesc : "We're sorry this wasn't helpful. Please let us know how we can improve.",
     feedbackCommentsLabel : "Feel free to leave a comment.",
     feedbackCommentsPlaceholder : "Share your thoughts...",
-    submit : "Submit"
+    submit : "Submit",
+    feedbackSuccessTitle : "Thank you for your feedback!",
+    feedbackSuccessDesc : "Your feedback helps us improve our service.",
+    feedbackCommentRequired : "Please provide a comment to help us improve."
 
   },
 
@@ -135,7 +138,11 @@ export const translations = {
     feedbackNegativeDesc : "お役に立てず申し訳ありません。改善のためにご意見をお聞かせください。",
     feedbackCommentsLabel : "お気軽にコメントをお寄せください。",
     feedbackCommentsPlaceholder : "ご意見をお聞かせください…",
-    submit : "送信"
+    submit : "送信",
+    feedbackSuccessTitle : "フィードバックをありがとうございます！",
+    feedbackSuccessDesc : "皆さまのフィードバックは、サービスの向上に役立ちます。",
+    feedbackCommentRequired : "改善のために、コメントをご記入ください。"
+
   }
 };
 

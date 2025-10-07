@@ -32,10 +32,12 @@ import SendButton from "@/assets/Send Button.svg";
 import Sparkle from "@/assets/Sparkle.svg";
 import { apiService } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
+import { useToast } from "@/hooks/use-toast";
 
 const ChatInterface = forwardRef(
   ({ isExpanded, setIsExpanded, selectedLanguage, onHistoryUpdate }, ref) => {
     const { t } = useTranslation(selectedLanguage);
+    const { toast } = useToast();
     const [message, setMessage] = useState("");
     const [chatMessages, setChatMessages] = useState([]);
 
@@ -75,6 +77,7 @@ const ChatInterface = forwardRef(
       rating: null,
       comments: "",
     });
+    const [feedbackError, setFeedbackError] = useState("");
 
     const chatContainerRef = useRef(null);
     const inputRef = useRef(null);
@@ -847,6 +850,7 @@ const ChatInterface = forwardRef(
           rating: 1,
           comments: "",
         });
+        setFeedbackError("");
         setFeedbackModalOpen(true);
       }
     };
@@ -871,6 +875,7 @@ const ChatInterface = forwardRef(
           rating: -1,
           comments: "",
         });
+        setFeedbackError("");
         setFeedbackModalOpen(true);
       }
     };
@@ -878,6 +883,19 @@ const ChatInterface = forwardRef(
     const handleFeedbackSubmit = async () => {
       const { messageIndex, rating, comments } = feedbackModalData;
       const message = chatMessages[messageIndex];
+
+      // Validate comments - require for both positive and negative feedback
+      if (!comments.trim()) {
+        if (rating === -1) {
+          setFeedbackError(t("feedbackCommentRequired") || "Please provide a comment to help us improve.");
+        } else {
+          setFeedbackError(t("feedbackCommentRequired") || "Please provide a comment.");
+        }
+        return;
+      }
+
+      // Clear any previous errors
+      setFeedbackError("");
 
       // Update feedback state
       setFeedbackState((prev) => ({
@@ -895,9 +913,28 @@ const ChatInterface = forwardRef(
           );
           if (response.success) {
             console.log("Feedback submitted successfully");
+            // Show success toast
+            toast({
+              title: t("feedbackSuccessTitle") || "Thank you for your feedback!",
+              description: t("feedbackSuccessDesc") || "Your feedback helps us improve our service.",
+              variant: "success",
+            });
+          } else {
+            // Show error toast
+            toast({
+              title: t("feedbackErrorTitle") || "Error",
+              description: t("feedbackErrorDesc") || "Failed to submit feedback. Please try again.",
+              variant: "destructive",
+            });
           }
         } catch (error) {
           console.error("Error submitting feedback:", error);
+          // Show error toast
+          toast({
+            title: t("feedbackErrorTitle") || "Error",
+            description: t("feedbackErrorDesc") || "Failed to submit feedback. Please try again.",
+            variant: "destructive",
+          });
         }
       }
 
@@ -912,6 +949,7 @@ const ChatInterface = forwardRef(
 
     const handleFeedbackCancel = () => {
       setFeedbackModalOpen(false);
+      setFeedbackError("");
       setFeedbackModalData({
         messageIndex: null,
         rating: null,
@@ -1465,23 +1503,34 @@ const ChatInterface = forwardRef(
               <div className="grid gap-2">
                 <label htmlFor="comments" className="text-sm font-medium">
                   {t("feedbackCommentsLabel")}
+                  <span className="text-red-500 ml-1">*</span>
                 </label>
                 <Textarea
                   id="comments"
                   placeholder={t("feedbackCommentsPlaceholder") || "Share your thoughts..."}
                   value={feedbackModalData.comments}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setFeedbackModalData((prev) => ({
                       ...prev,
                       comments: e.target.value,
-                    }))
-                  }
-                  className="min-h-[100px]"
+                    }));
+                    // Clear error when user starts typing
+                    if (feedbackError) {
+                      setFeedbackError("");
+                    }
+                  }}
+                  className={`min-h-[100px] border-gray-300 ${
+                    feedbackError ? "border-red-500 focus:ring-red-500" : ""
+                  }`}
                 />
+                {feedbackError && (
+                  <p className="text-sm text-red-500 mt-1">{feedbackError}</p>
+                )}
               </div>
             </div>
             <DialogFooter>
               <Button
+                className="border-gray-300"
                 type="button"
                 variant="outline"
                 onClick={handleFeedbackCancel}
