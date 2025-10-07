@@ -61,7 +61,10 @@ const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ select
       }}
     >
       {/* Conditional overlay - changes when chat starts */}
-      <div className={`absolute inset-0 transition-all duration-300 ${
+      <div 
+       style={{
+        backgroundImage: `url(${Background})`}}
+       className={`absolute inset-0 transition-all duration-300 ${
         isExpanded 
           ? 'bg-white/90 backdrop-blur-[2px]' 
           : 'bg-white/10 backdrop-blur-[1px]'
