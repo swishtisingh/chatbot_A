@@ -12,6 +12,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   useState,
   useEffect,
@@ -60,6 +69,12 @@ const ChatInterface = forwardRef(
 
     // Feedback state
     const [feedbackState, setFeedbackState] = useState({});
+    const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+    const [feedbackModalData, setFeedbackModalData] = useState({
+      messageIndex: null,
+      rating: null,
+      comments: "",
+    });
 
     const chatContainerRef = useRef(null);
     const inputRef = useRef(null);
@@ -812,45 +827,72 @@ const ChatInterface = forwardRef(
       // If already expanded, do nothing - just allow normal input focus
     };
 
-    const handleThumbsUp = async (messageIndex) => {
+    const handleThumbsUp = (messageIndex) => {
       console.log("Thumbs up for message:", messageIndex);
       const message = chatMessages[messageIndex];
 
-      // Toggle feedback state
+      // Check if already rated up
       const isAlreadyUp = feedbackState[messageIndex] === "up";
-      setFeedbackState((prev) => ({
-        ...prev,
-        [messageIndex]: isAlreadyUp ? null : "up",
-      }));
 
-      // If message has an ID and we're giving feedback (not removing it), call the API
-      if (message?.messageId && !isAlreadyUp) {
-        try {
-          const response = await apiService.submitFeedback(message.messageId, 1);
-          if (response.success) {
-            console.log("Feedback submitted successfully");
-          }
-        } catch (error) {
-          console.error("Error submitting feedback:", error);
-        }
+      if (isAlreadyUp) {
+        // Remove the rating
+        setFeedbackState((prev) => ({
+          ...prev,
+          [messageIndex]: null,
+        }));
+      } else {
+        // Open modal for feedback
+        setFeedbackModalData({
+          messageIndex: messageIndex,
+          rating: 1,
+          comments: "",
+        });
+        setFeedbackModalOpen(true);
       }
     };
 
-    const handleThumbsDown = async (messageIndex) => {
+    const handleThumbsDown = (messageIndex) => {
       console.log("Thumbs down for message:", messageIndex);
       const message = chatMessages[messageIndex];
 
-      // Toggle feedback state
+      // Check if already rated down
       const isAlreadyDown = feedbackState[messageIndex] === "down";
+
+      if (isAlreadyDown) {
+        // Remove the rating
+        setFeedbackState((prev) => ({
+          ...prev,
+          [messageIndex]: null,
+        }));
+      } else {
+        // Open modal for feedback
+        setFeedbackModalData({
+          messageIndex: messageIndex,
+          rating: -1,
+          comments: "",
+        });
+        setFeedbackModalOpen(true);
+      }
+    };
+
+    const handleFeedbackSubmit = async () => {
+      const { messageIndex, rating, comments } = feedbackModalData;
+      const message = chatMessages[messageIndex];
+
+      // Update feedback state
       setFeedbackState((prev) => ({
         ...prev,
-        [messageIndex]: isAlreadyDown ? null : "down",
+        [messageIndex]: rating === 1 ? "up" : "down",
       }));
 
-      // If message has an ID and we're giving feedback (not removing it), call the API
-      if (message?.messageId && !isAlreadyDown) {
+      // If message has an ID, call the API
+      if (message?.messageId) {
         try {
-          const response = await apiService.submitFeedback(message.messageId, -1);
+          const response = await apiService.submitFeedback(
+            message.messageId,
+            rating,
+            comments
+          );
           if (response.success) {
             console.log("Feedback submitted successfully");
           }
@@ -858,6 +900,23 @@ const ChatInterface = forwardRef(
           console.error("Error submitting feedback:", error);
         }
       }
+
+      // Close modal and reset data
+      setFeedbackModalOpen(false);
+      setFeedbackModalData({
+        messageIndex: null,
+        rating: null,
+        comments: "",
+      });
+    };
+
+    const handleFeedbackCancel = () => {
+      setFeedbackModalOpen(false);
+      setFeedbackModalData({
+        messageIndex: null,
+        rating: null,
+        comments: "",
+      });
     };
 
     return (
@@ -1386,6 +1445,59 @@ const ChatInterface = forwardRef(
             </Button>
           </div>
         </div>
+
+        {/* Feedback Modal */}
+        <Dialog open={feedbackModalOpen} onOpenChange={setFeedbackModalOpen}>
+          <DialogContent className="sm:max-w-[500px]">
+            <DialogHeader>
+              <DialogTitle>
+                {feedbackModalData.rating === 1
+                  ? t("feedbackPositiveTitle") || "Share your feedback"
+                  : t("feedbackNegativeTitle") || "Help us improve"}
+              </DialogTitle>
+              <DialogDescription>
+                {feedbackModalData.rating === 1
+                  ? t("feedbackPositiveDesc") || "We're glad you found this helpful! Would you like to add any comments?"
+                  : t("feedbackNegativeDesc") || "We're sorry this wasn't helpful. Please let us know how we can improve."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <label htmlFor="comments" className="text-sm font-medium">
+                  {t("feedbackCommentsLabel")}
+                </label>
+                <Textarea
+                  id="comments"
+                  placeholder={t("feedbackCommentsPlaceholder") || "Share your thoughts..."}
+                  value={feedbackModalData.comments}
+                  onChange={(e) =>
+                    setFeedbackModalData((prev) => ({
+                      ...prev,
+                      comments: e.target.value,
+                    }))
+                  }
+                  className="min-h-[100px]"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleFeedbackCancel}
+              >
+                {t("cancel") || "Cancel"}
+              </Button>
+              <Button
+                type="button"
+                onClick={handleFeedbackSubmit}
+                style={{ backgroundColor: "#014554", color: "white" }}
+              >
+                {t("submit")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </>
     );
   }
