@@ -11,7 +11,8 @@ import time
 import base64
 import io
 import csv
-from datetime import datetime, timedelta
+from datetime import datetime, date, timedelta
+import calendar
 
 
 from fastapi import FastAPI, Query, HTTPException, Header, Depends
@@ -150,6 +151,7 @@ class MessageItem(BaseModel):
     confidence: Optional[float] = None
     is_failed: int
     created_utc: str
+    rating: Optional[int] = None 
 
 class FeedbackIn(BaseModel):
     message_id: int                 # Messages.id (typically bot response row)
@@ -175,6 +177,12 @@ class MemberIn(BaseModel):                   # <-- yeh "MemberIn" error fix kare
     email: EmailStr
     role: Optional[Role] = Role.member
     is_active: bool = True    
+
+# ========= Combined activate/deactivate endpoint =========
+
+class MemberStatusIn(BaseModel):
+    is_active: Literal[0, 1]
+    
 
 # ===== Helpers =====
 def _norm_lang(v: Optional[str]) -> str:
@@ -237,13 +245,29 @@ def _list_sessions(user_id: str, limit: int = 50, offset: int = 0):
 def _get_messages(session_id: str, user_id: str, limit: int = 500):
     with ENGINE.begin() as cx:
         rows = cx.execute(text("""
-            SELECT id, role, message_text, answer_source, confidence, is_failed, created_utc
-            FROM messages
-            WHERE session_id = :sid AND user_id = :uid
-            ORDER BY id ASC
+            SELECT
+                m.id,
+                m.role,
+                m.message_text,
+                m.answer_source,
+                m.confidence,
+                m.is_failed,
+                m.created_utc,
+                (
+                  SELECT f.rating
+                  FROM feedback f
+                  WHERE f.message_id = m.id
+                    AND f.user_id    = :uid
+                  ORDER BY f.created_utc DESC, f.id DESC
+                  LIMIT 1
+                ) AS rating
+            FROM messages m
+            WHERE m.session_id = :sid AND m.user_id = :uid
+            ORDER BY m.id ASC
             LIMIT :lim
         """), {"sid": session_id, "uid": user_id, "lim": limit}).mappings().all()
-        return [dict(r) for r in rows]
+    return [dict(r) for r in rows]
+
 
 def load_flow_data(lang: str) -> List[dict]:
     try:
@@ -418,7 +442,45 @@ def prepare_html_answer(user_q: str, answer_html: str) -> str:
     return final_html
 
 
+# =================== Insights: Summary (STEP 1) ===================
 
+Granularity = Literal["weekly", "monthly", "yearly"]
+
+def _utc_now() -> datetime:
+    return datetime.utcnow()
+
+def _window_for(
+    view: Granularity = "weekly",
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+    week: Optional[int] = None,
+) -> tuple[datetime, datetime]:
+    """Return [start_utc, end_utc) for weekly/monthly/yearly. Default = current ISO week."""
+    today = _utc_now().date()
+
+    if view == "yearly":
+        y = year or today.year
+        start_d = date(y, 1, 1)
+        end_d   = date(y + 1, 1, 1)
+
+    elif view == "monthly":
+        y = year or today.year
+        m = month or today.month
+        start_d = date(y, m, 1)
+        last = calendar.monthrange(y, m)[1]
+        end_d = date(y, m, last) + timedelta(days=1)
+
+    else:  # weekly (default)
+        if year and week:
+            start_d = date.fromisocalendar(year, week, 1)  # Monday
+        else:
+            start_d = today - timedelta(days=today.weekday())
+        end_d = start_d + timedelta(days=7)
+
+    return (
+        datetime.combine(start_d, datetime.min.time()),
+        datetime.combine(end_d,   datetime.min.time()),
+    )
 
 # ===== Endpoints =====
 @app.get("/health")
@@ -832,33 +894,42 @@ def admin_members_list(
 @app.post("/admin/members")
 def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
     """
-    Add/update a project member (allowlist).
-    - Header: X-Admin-Email (must be super_admin)
-    - Upsert by email (unique)
-    - 'added_by' must reference users.user_id (FK)
-      => ensure_user(actor) so that actor is a valid users.user_id
+    Add/update a project member (allowlist) and return minimal fields.
+    Response:
+      {
+        "ok": true,
+        "created": <bool>,
+        "item": { "id": <int>, "name": <str>, "email": <str>, "role": <str> }
+      }
     """
+    # sanitize
     name  = (getattr(body, "name", "") or "").strip()
     email = (getattr(body, "email", "") or "").strip().lower()
-    role  = (getattr(body, "role", None) or "member").strip().lower()   # << default now 'member'
+    role  = (getattr(body, "role", None) or "member").strip().lower()  # safer default
     if role not in ("super_admin", "admin", "member"):
         raise HTTPException(status_code=400, detail="invalid_role")
     if not name or not email:
         raise HTTPException(status_code=400, detail="name and email are required")
 
-    # Honor is_active from body (default True)
+    # honor is_active if provided; default True (even if we don't return it)
     is_active = 1 if (getattr(body, "is_active", True) is not False) else 0
 
-    # 1) Make sure the actor exists in users table as user_id=actor (email)
+    # ensure actor exists in users table
     try:
-        ensure_user(actor)  # creates users row if missing
-        added_by_userid = actor  # use actor email as users.user_id
+        ensure_user(actor)
+        added_by_userid = actor
     except Exception as e:
         print("[/admin/members] ensure_user failed:", repr(e))
-        added_by_userid = None  # worst case: let it be NULL (but usually it won't)
+        added_by_userid = None
 
     with ENGINE.begin() as cx:
-        # Preferred MySQL 8+ alias upsert; fallback provided if needed
+        # check existing
+        existed_id = cx.execute(
+            text("SELECT id FROM project_members WHERE email=:e LIMIT 1"),
+            {"e": email}
+        ).scalar()
+
+        # upsert
         try:
             cx.execute(
                 text("""
@@ -887,49 +958,84 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
                 {"n": name, "e": email, "r": role, "ia": is_active, "ab": added_by_userid}
             )
 
-    return {"ok": True}
-
-
-@app.delete("/admin/members/{member_id}")
-def admin_members_delete(member_id: int, _: str = Depends(super_guard)):
-    with ENGINE.begin() as cx:
-        res = cx.execute(
-            text("UPDATE project_members SET is_active=0 WHERE id=:i AND is_active=1"),
-            {"i": member_id}
-        )
-        if getattr(res, "rowcount", 0) == 1:
-            return {"ok": True, "deactivated": True}
-
-        # idempotency / better errors:
+        # fetch minimal fields only
         row = cx.execute(
-            text("SELECT is_active FROM project_members WHERE id=:i"),
-            {"i": member_id}
-        ).fetchone()
+            text("""
+                SELECT id, name, email, role
+                FROM project_members
+                WHERE email=:e
+                LIMIT 1
+            """),
+            {"e": email}
+        ).mappings().first()
 
     if not row:
-        raise HTTPException(status_code=404, detail="not_found")
-    # already inactive
-    return {"ok": True, "deactivated": False, "already_inactive": True}
+        raise HTTPException(status_code=500, detail="upsert_failed")
 
+    return {
+        "ok": True,
+        "created": (existed_id is None),
+        "item": dict(row)  # {id, name, email, role}
+    }
 
-@app.post("/admin/members/{member_id}/activate")
-def admin_members_activate(member_id: int, _: str = Depends(super_guard)):
+# ========= Combined activate/deactivate endpoint =========
+@app.patch("/admin/members/{member_id}/status")
+def admin_members_set_status(
+    member_id: int,
+    body: MemberStatusIn,
+    _: str = Depends(super_guard),
+):
+    """
+    Activate/Deactivate a project member.
+    - Body: {"is_active": 0|1}
+    - Guard: super_guard
+    - Safety: cannot deactivate the last remaining super_admin
+    - Idempotent: returns changed=false if state already same
+    """
+    target = int(body.is_active)
+
     with ENGINE.begin() as cx:
-        res = cx.execute(
-            text("UPDATE project_members SET is_active=1 WHERE id=:i AND is_active=0"),
-            {"i": member_id}
-        )
-        if getattr(res, "rowcount", 0) == 1:
-            return {"ok": True, "activated": True}
-
         row = cx.execute(
-            text("SELECT is_active FROM project_members WHERE id=:i"),
+            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
             {"i": member_id}
-        ).fetchone()
+        ).mappings().first()
 
-    if not row:
-        raise HTTPException(status_code=404, detail="not_found")
-    return {"ok": True, "activated": False, "already_active": True}
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+
+        current = int(row["is_active"] or 0)
+        role = (row["role"] or "").lower()
+
+        # No-op (idempotent)
+        if current == target:
+            return {
+                "ok": True,
+                "is_active": current,
+                "changed": False,
+                "already_active": True if current == 1 else None,
+                "already_inactive": True if current == 0 else None,
+            }
+
+        # Safety: don't deactivate the last remaining super_admin
+        if target == 0 and role == "super_admin":
+            count_others = cx.execute(
+                text("""
+                    SELECT COUNT(*) FROM project_members
+                    WHERE role='super_admin' AND is_active=1 AND id<>:i
+                """),
+                {"i": member_id}
+            ).scalar()
+            if int(count_others or 0) == 0:
+                raise HTTPException(status_code=400, detail="cannot_deactivate_last_super_admin")
+
+        # Update
+        res = cx.execute(
+            text("UPDATE project_members SET is_active=:ia WHERE id=:i AND is_active<>:ia"),
+            {"ia": target, "i": member_id}
+        )
+        changed = (getattr(res, "rowcount", 0) == 1)
+
+    return {"ok": True, "is_active": target, "changed": changed}
 
 # ===== # =================== /Failed conversations export =================== =====
 
@@ -1105,7 +1211,61 @@ def export_failed_conversations(
                 "X-Note": f"xlsx unavailable: {type(e).__name__}"
             }
         )
+# =================== /Insights: Summary (STEP 1) ===================
 
+@app.get("/insights/summary")
+def insights_summary(
+    view: Granularity = "weekly",          # default weekly
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+    week: Optional[int] = None,
+    active_window_seconds: int = 15,      # we'll use this in Step 2 (active users)
+    _: str = Depends(admin_guard),         # keep your guard; middleware later
+):
+    start_utc, end_utc = _window_for(view, year, month, week)
+
+    with ENGINE.begin() as cx:
+        # STEP 1: Total Users = active members in project_members
+        total_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members WHERE is_active=1")
+        ).scalar() or 0
+
+        active_users = cx.execute(
+            text("""
+                SELECT COUNT(DISTINCT user_id)
+                FROM messages
+                WHERE role = 'user'
+                    AND ts >= (NOW() - INTERVAL :secs SECOND)
+            """),
+            {"secs": max(5, min(active_window_seconds, 3600))},  # clamp 5s..1h
+        ).scalar() or 0
+
+        # 3) Chats = total messages in the selected window
+        chats = cx.execute(
+            text("""
+                SELECT COUNT(*)
+                FROM messages
+                WHERE created_utc >= :s AND created_utc < :e
+            """),
+            {"s": start_utc, "e": end_utc},
+        ).scalar() or 0        
+
+    # Other tiles will be implemented in Steps 2..5
+    return {
+        "window": {
+            "view": view, "year": year, "month": month, "week": week,
+            "start_utc": start_utc.isoformat() + "Z",
+            "end_utc":   end_utc.isoformat() + "Z",
+            "active_window_seconds": active_window_seconds,
+        },
+        "tiles": {
+            "total_users": int(total_users),
+            "active_users": int(active_users),          # STEP 2
+            "chats": 0,                 # STEP 3
+            "understood_pct": 0.0,      # STEP 4
+            "positive_ratings": 0,      # STEP 5
+        },
+    }
 
 
 import uvicorn
