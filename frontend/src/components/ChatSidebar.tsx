@@ -28,6 +28,45 @@ const ChatSidebar = forwardRef(({
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
   const dropdownRefs = useRef({});
 
+  // Helper function to categorize chats by date
+  const categorizeChatsByDate = (chats) => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const sevenDaysAgo = new Date(today);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    const thirtyDaysAgo = new Date(today);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const categories = {
+      today: [],
+      yesterday: [],
+      past7Days: [],
+      past30Days: [],
+      older: []
+    };
+
+    chats.forEach((chat) => {
+      const chatDate = new Date(chat.updatedAt);
+      const chatDateOnly = new Date(chatDate.getFullYear(), chatDate.getMonth(), chatDate.getDate());
+
+      if (chatDateOnly.getTime() === today.getTime()) {
+        categories.today.push(chat);
+      } else if (chatDateOnly.getTime() === yesterday.getTime()) {
+        categories.yesterday.push(chat);
+      } else if (chatDate >= sevenDaysAgo) {
+        categories.past7Days.push(chat);
+      } else if (chatDate >= thirtyDaysAgo) {
+        categories.past30Days.push(chat);
+      } else {
+        categories.older.push(chat);
+      }
+    });
+
+    return categories;
+  };
+
   // Fetch chat history function
   const fetchHistory = async () => {
     setIsLoading(true);
@@ -176,16 +215,19 @@ const ChatSidebar = forwardRef(({
       >
         {(isExpanded || isMobile) ? (
           <div className="p-4 h-full flex flex-col">
-            {/* Toggle Button */}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onToggle}
-              className="mb-4 hover:bg-gray-200 self-start "
-            >
-              {/* <Menu className="w-5 h-5" /> */}
-              <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
-            </Button>
+            {/* Toggle Button and Jinji-san Name */}
+            <div className="flex items-center gap-3 mb-4">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onToggle}
+                className="hover:bg-gray-200"
+              >
+                {/* <Menu className="w-5 h-5" /> */}
+                <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
+              </Button>
+              <h1 className="text-xl font-semibold text-[#006f88]">Jinji-san</h1>
+            </div>
 
             {/* HR Chatbot Logo */}
             <div className="flex justify-left mb-4">
@@ -231,54 +273,314 @@ const ChatSidebar = forwardRef(({
                     <p>No recent chats</p>
                   </div>
                 ) : (
-                  recentChats.map((chat, index) => (
-                    <div
-                      key={chat.sessionId + index}
-                      className="relative"
-                      ref={(el) => (dropdownRefs.current[index] = el)}
-                    >
-                      <div
-                        className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
-                          selectedSessionId === chat.sessionId
-                            ? 'bg-[#ECECEC] text-black'
-                            : 'text-gray-700 hover:bg-gray-200'
-                        }`}
-                        title={chat.fullTitle}
-                        onClick={() => handleChatClick(chat)}
-                      >
-                        <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
-                          selectedSessionId === chat.sessionId ? 'text-gray-500' : 'text-gray-500'
-                        }`} />
-                        <span className="truncate flex-1">{chat.title}</span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleDropdown(index);
-                          }}
-                          className={`opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-1 ${
-                            selectedSessionId === chat.sessionId
-                              ? 'text-gray-600'
-                              : 'text-gray-500'
-                          }`}
-                        >
-                          <MoreVertical className="w-4 h-4" />
-                        </button>
-                      </div>
+                  (() => {
+                    const categorizedChats = categorizeChatsByDate(recentChats);
+                    let globalIndex = 0;
 
-                      {/* Dropdown Menu */}
-                      {activeDropdown === index && (
-                        <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
-                          <button
-                            onClick={() => handleDeleteClick(index)}
-                            className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            {t("delete")}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))
+                    return (
+                      <>
+                        {/* Today */}
+                        {categorizedChats.today.length > 0 && (
+                          <div className="mb-4">
+                            <h4 className="text-xs font-semibold text-gray-500 mb-2 px-1">
+                              {t("today") || "Today"}
+                            </h4>
+                            {categorizedChats.today.map((chat) => {
+                              const index = globalIndex++;
+                              return (
+                                <div
+                                  key={chat.sessionId + index}
+                                  className="relative mb-1"
+                                  ref={(el) => (dropdownRefs.current[index] = el)}
+                                >
+                                  <div
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                      selectedSessionId === chat.sessionId
+                                        ? 'bg-[#ECECEC] text-black'
+                                        : 'text-gray-700 hover:bg-gray-200'
+                                    }`}
+                                    title={chat.fullTitle}
+                                    onClick={() => handleChatClick(chat)}
+                                  >
+                                    <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
+                                      selectedSessionId === chat.sessionId ? 'text-gray-500' : 'text-gray-500'
+                                    }`} />
+                                    <span className="truncate flex-1">{chat.title}</span>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleDropdown(index);
+                                      }}
+                                      className={`opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-1 ${
+                                        selectedSessionId === chat.sessionId
+                                          ? 'text-gray-600'
+                                          : 'text-gray-500'
+                                      }`}
+                                    >
+                                      <MoreVertical className="w-4 h-4" />
+                                    </button>
+                                  </div>
+
+                                  {/* Dropdown Menu */}
+                                  {activeDropdown === index && (
+                                    <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
+                                      <button
+                                        onClick={() => handleDeleteClick(index)}
+                                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        {t("delete")}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Yesterday */}
+                        {categorizedChats.yesterday.length > 0 && (
+                          <div className="mb-4">
+                            <h4 className="text-xs font-semibold text-gray-500 mb-2 px-1">
+                              {t("yesterday") || "Yesterday"}
+                            </h4>
+                            {categorizedChats.yesterday.map((chat) => {
+                              const index = globalIndex++;
+                              return (
+                                <div
+                                  key={chat.sessionId + index}
+                                  className="relative mb-1"
+                                  ref={(el) => (dropdownRefs.current[index] = el)}
+                                >
+                                  <div
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                      selectedSessionId === chat.sessionId
+                                        ? 'bg-[#ECECEC] text-black'
+                                        : 'text-gray-700 hover:bg-gray-200'
+                                    }`}
+                                    title={chat.fullTitle}
+                                    onClick={() => handleChatClick(chat)}
+                                  >
+                                    <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
+                                      selectedSessionId === chat.sessionId ? 'text-gray-500' : 'text-gray-500'
+                                    }`} />
+                                    <span className="truncate flex-1">{chat.title}</span>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleDropdown(index);
+                                      }}
+                                      className={`opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-1 ${
+                                        selectedSessionId === chat.sessionId
+                                          ? 'text-gray-600'
+                                          : 'text-gray-500'
+                                      }`}
+                                    >
+                                      <MoreVertical className="w-4 h-4" />
+                                    </button>
+                                  </div>
+
+                                  {/* Dropdown Menu */}
+                                  {activeDropdown === index && (
+                                    <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
+                                      <button
+                                        onClick={() => handleDeleteClick(index)}
+                                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        {t("delete")}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Past 7 Days */}
+                        {categorizedChats.past7Days.length > 0 && (
+                          <div className="mb-4">
+                            <h4 className="text-xs font-semibold text-gray-500 mb-2 px-1">
+                              {t("past7Days") || "Past 7 Days"}
+                            </h4>
+                            {categorizedChats.past7Days.map((chat) => {
+                              const index = globalIndex++;
+                              return (
+                                <div
+                                  key={chat.sessionId + index}
+                                  className="relative mb-1"
+                                  ref={(el) => (dropdownRefs.current[index] = el)}
+                                >
+                                  <div
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                      selectedSessionId === chat.sessionId
+                                        ? 'bg-[#ECECEC] text-black'
+                                        : 'text-gray-700 hover:bg-gray-200'
+                                    }`}
+                                    title={chat.fullTitle}
+                                    onClick={() => handleChatClick(chat)}
+                                  >
+                                    <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
+                                      selectedSessionId === chat.sessionId ? 'text-gray-500' : 'text-gray-500'
+                                    }`} />
+                                    <span className="truncate flex-1">{chat.title}</span>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleDropdown(index);
+                                      }}
+                                      className={`opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-1 ${
+                                        selectedSessionId === chat.sessionId
+                                          ? 'text-gray-600'
+                                          : 'text-gray-500'
+                                      }`}
+                                    >
+                                      <MoreVertical className="w-4 h-4" />
+                                    </button>
+                                  </div>
+
+                                  {/* Dropdown Menu */}
+                                  {activeDropdown === index && (
+                                    <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
+                                      <button
+                                        onClick={() => handleDeleteClick(index)}
+                                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        {t("delete")}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Past 30 Days */}
+                        {categorizedChats.past30Days.length > 0 && (
+                          <div className="mb-4">
+                            <h4 className="text-xs font-semibold text-gray-500 mb-2 px-1">
+                              {t("past30Days") || "Past 30 Days"}
+                            </h4>
+                            {categorizedChats.past30Days.map((chat) => {
+                              const index = globalIndex++;
+                              return (
+                                <div
+                                  key={chat.sessionId + index}
+                                  className="relative mb-1"
+                                  ref={(el) => (dropdownRefs.current[index] = el)}
+                                >
+                                  <div
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                      selectedSessionId === chat.sessionId
+                                        ? 'bg-[#ECECEC] text-black'
+                                        : 'text-gray-700 hover:bg-gray-200'
+                                    }`}
+                                    title={chat.fullTitle}
+                                    onClick={() => handleChatClick(chat)}
+                                  >
+                                    <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
+                                      selectedSessionId === chat.sessionId ? 'text-gray-500' : 'text-gray-500'
+                                    }`} />
+                                    <span className="truncate flex-1">{chat.title}</span>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleDropdown(index);
+                                      }}
+                                      className={`opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-1 ${
+                                        selectedSessionId === chat.sessionId
+                                          ? 'text-gray-600'
+                                          : 'text-gray-500'
+                                      }`}
+                                    >
+                                      <MoreVertical className="w-4 h-4" />
+                                    </button>
+                                  </div>
+
+                                  {/* Dropdown Menu */}
+                                  {activeDropdown === index && (
+                                    <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
+                                      <button
+                                        onClick={() => handleDeleteClick(index)}
+                                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        {t("delete")}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Older */}
+                        {categorizedChats.older.length > 0 && (
+                          <div className="mb-4">
+                            <h4 className="text-xs font-semibold text-gray-500 mb-2 px-1">
+                              {t("older") || "Older"}
+                            </h4>
+                            {categorizedChats.older.map((chat) => {
+                              const index = globalIndex++;
+                              return (
+                                <div
+                                  key={chat.sessionId + index}
+                                  className="relative mb-1"
+                                  ref={(el) => (dropdownRefs.current[index] = el)}
+                                >
+                                  <div
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                      selectedSessionId === chat.sessionId
+                                        ? 'bg-[#ECECEC] text-black'
+                                        : 'text-gray-700 hover:bg-gray-200'
+                                    }`}
+                                    title={chat.fullTitle}
+                                    onClick={() => handleChatClick(chat)}
+                                  >
+                                    <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
+                                      selectedSessionId === chat.sessionId ? 'text-gray-500' : 'text-gray-500'
+                                    }`} />
+                                    <span className="truncate flex-1">{chat.title}</span>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleDropdown(index);
+                                      }}
+                                      className={`opacity-0 group-hover:opacity-100 transition-opacity duration-200 p-1 ${
+                                        selectedSessionId === chat.sessionId
+                                          ? 'text-gray-600'
+                                          : 'text-gray-500'
+                                      }`}
+                                    >
+                                      <MoreVertical className="w-4 h-4" />
+                                    </button>
+                                  </div>
+
+                                  {/* Dropdown Menu */}
+                                  {activeDropdown === index && (
+                                    <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-10 min-w-[120px]">
+                                      <button
+                                        onClick={() => handleDeleteClick(index)}
+                                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        {t("delete")}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()
                 )}
               </div>
             </div>
