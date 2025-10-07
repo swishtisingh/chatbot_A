@@ -157,6 +157,7 @@ interface SessionMessage {
   confidence: number | null;
   is_failed: number;
   created_utc: string;
+  rating?: number | null;
 }
 
 interface SessionMessagesResponse {

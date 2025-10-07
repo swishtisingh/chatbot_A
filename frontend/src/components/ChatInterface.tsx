@@ -362,6 +362,19 @@ const ChatInterface = forwardRef(
         setWelcomeMessage("");
         setFeedbackState({});
 
+        // Initialize feedback state based on ratings from API
+        const newFeedbackState = {};
+        sessionData.messages.forEach((msg, index) => {
+          // Only set feedback state for bot/assistant messages with ratings
+          if ((msg.role === "bot" || msg.role === "assistant") && msg.rating !== null && msg.rating !== undefined) {
+            if (msg.rating === 1) {
+              newFeedbackState[index] = "up";
+            } else if (msg.rating === -1) {
+              newFeedbackState[index] = "down";
+            }
+          }
+        });
+
         // Transform the session messages to chat messages format
         const transformedMessages = sessionData.messages.map((msg) => {
           // Process the message content to handle HTML, markdown tables, etc.
@@ -379,6 +392,7 @@ const ChatInterface = forwardRef(
         });
 
         setChatMessages(transformedMessages);
+        setFeedbackState(newFeedbackState);
       },
     }));
 
