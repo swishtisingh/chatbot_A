@@ -51,7 +51,7 @@ app = FastAPI()
 # Initialize both language handlers
 handlers = {
     "en": ENFlowHandler(),
-    "jp": JPFlowHandler()
+    "ja": JPFlowHandler()
 }
 
 def get_handler(lang: str):
@@ -65,7 +65,7 @@ def get_handler(lang: str):
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH)
 
-# ===== Env =====
+# ===== Env =====#00AA44
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
 
 AZURE_QNA_ENDPOINT   = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
@@ -271,7 +271,7 @@ def _get_messages(session_id: str, user_id: str, limit: int = 500):
 
 def load_flow_data(lang: str) -> List[dict]:
     try:
-        file_suffix = "en" if lang.lower() == "en" else "jp"
+        file_suffix = "en" if lang.lower() == "en" else "ja"
         file_path = BASE_DIR / "data" / f"flow_{file_suffix}.json"
         with open(file_path, 'r', encoding='utf-8') as f:
             return json.load(f)
@@ -281,7 +281,7 @@ def load_flow_data(lang: str) -> List[dict]:
 
 def load_faq_data(lang: str) -> dict:
     try:
-        file_suffix = "en" if lang.lower() == "en" else "jp"
+        file_suffix = "en" if lang.lower() == "en" else "ja"
         file_path = BASE_DIR / "data" / f"HR_FAQ_{file_suffix}.md"
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
@@ -979,7 +979,7 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
     }
 
 # ========= Combined activate/deactivate endpoint =========
-@app.patch("/admin/members/{member_id}/status")
+@app.put("/admin/members/{member_id}/status")
 def admin_members_set_status(
     member_id: int,
     body: MemberStatusIn,
@@ -1224,6 +1224,16 @@ def insights_summary(
 ):
     start_utc, end_utc = _window_for(view, year, month, week)
 
+    # Use plain strings to avoid any timezone coercion by the driver
+    s_str = start_utc.strftime('%Y-%m-%d %H:%M:%S')
+    e_str = end_utc.strftime('%Y-%m-%d %H:%M:%S')
+
+    # clamp snapshot window 5s..1h
+    aw = max(5, min(active_window_seconds, 3600))
+
+    # one param bag for all queries
+    params = {"s": s_str, "e": e_str, "aw": aw}
+
     with ENGINE.begin() as cx:
         # STEP 1: Total Users = active members in project_members
         total_users = cx.execute(
@@ -1248,7 +1258,39 @@ def insights_summary(
                 WHERE created_utc >= :s AND created_utc < :e
             """),
             {"s": start_utc, "e": end_utc},
-        ).scalar() or 0        
+        ).scalar() or 0    
+
+        # 4) Understood %: only BOT replies inside the window
+        row = cx.execute(
+            text("""
+                SELECT
+                SUM(CASE WHEN is_failed = 0 THEN 1 ELSE 0 END) AS ok_cnt,
+                COUNT(*)                                       AS bot_cnt
+                FROM messages
+                WHERE role = 'bot'
+                AND COALESCE(created_utc, ts) >= :s
+                AND COALESCE(created_utc, ts) <  :e
+            """),
+            params,
+        ).mappings().first() or {}
+
+
+        # 5) Positive ratings = feedback.rating > 0 in the window
+        positive_ratings = cx.execute(
+            text("""
+                SELECT COUNT(*)
+                FROM feedback
+                WHERE rating > 0
+                AND created_utc >= :s
+                AND created_utc <  :e
+            """),
+            params,
+        ).scalar() or 0
+
+        ok_cnt  = int(row.get("ok_cnt") or 0)
+        bot_cnt = int(row.get("bot_cnt") or 0)
+        understood_pct = round((ok_cnt * 100.0 / bot_cnt), 2) if bot_cnt else 0.0    
+
 
     # Other tiles will be implemented in Steps 2..5
     return {
@@ -1259,11 +1301,11 @@ def insights_summary(
             "active_window_seconds": active_window_seconds,
         },
         "tiles": {
-            "total_users": int(total_users),
+            "total_users": int(total_users),            # STEP 1  
             "active_users": int(active_users),          # STEP 2
-            "chats": 0,                 # STEP 3
-            "understood_pct": 0.0,      # STEP 4
-            "positive_ratings": 0,      # STEP 5
+            "chats": int(chats),                        # STEP 3
+            "understood_pct": understood_pct,           # STEP 4
+            "positive_ratings": int(positive_ratings),  # STEP 5
         },
     }
 
