@@ -1224,6 +1224,16 @@ def insights_summary(
 ):
     start_utc, end_utc = _window_for(view, year, month, week)
 
+    # Use plain strings to avoid any timezone coercion by the driver
+    s_str = start_utc.strftime('%Y-%m-%d %H:%M:%S')
+    e_str = end_utc.strftime('%Y-%m-%d %H:%M:%S')
+
+    # clamp snapshot window 5s..1h
+    aw = max(5, min(active_window_seconds, 3600))
+
+    # one param bag for all queries
+    params = {"s": s_str, "e": e_str, "aw": aw}
+
     with ENGINE.begin() as cx:
         # STEP 1: Total Users = active members in project_members
         total_users = cx.execute(
@@ -1248,7 +1258,39 @@ def insights_summary(
                 WHERE created_utc >= :s AND created_utc < :e
             """),
             {"s": start_utc, "e": end_utc},
-        ).scalar() or 0        
+        ).scalar() or 0    
+
+        # 4) Understood %: only BOT replies inside the window
+        row = cx.execute(
+            text("""
+                SELECT
+                SUM(CASE WHEN is_failed = 0 THEN 1 ELSE 0 END) AS ok_cnt,
+                COUNT(*)                                       AS bot_cnt
+                FROM messages
+                WHERE role = 'bot'
+                AND COALESCE(created_utc, ts) >= :s
+                AND COALESCE(created_utc, ts) <  :e
+            """),
+            params,
+        ).mappings().first() or {}
+
+
+        # 5) Positive ratings = feedback.rating > 0 in the window
+        positive_ratings = cx.execute(
+            text("""
+                SELECT COUNT(*)
+                FROM feedback
+                WHERE rating > 0
+                AND created_utc >= :s
+                AND created_utc <  :e
+            """),
+            params,
+        ).scalar() or 0
+
+        ok_cnt  = int(row.get("ok_cnt") or 0)
+        bot_cnt = int(row.get("bot_cnt") or 0)
+        understood_pct = round((ok_cnt * 100.0 / bot_cnt), 2) if bot_cnt else 0.0    
+
 
     # Other tiles will be implemented in Steps 2..5
     return {
@@ -1261,9 +1303,9 @@ def insights_summary(
         "tiles": {
             "total_users": int(total_users),
             "active_users": int(active_users),          # STEP 2
-            "chats": 0,                 # STEP 3
-            "understood_pct": 0.0,      # STEP 4
-            "positive_ratings": 0,      # STEP 5
+            "chats": int(chats),                 # STEP 3
+            "understood_pct": understood_pct,      # STEP 4
+            "positive_ratings": int(positive_ratings),      # STEP 5
         },
     }
 
