@@ -1,6 +1,8 @@
 import React from 'react';
 import Login from '@/assets/login.svg';
 import { useTranslation } from '@/utils/translations';
+import Background from "@/assets/Background.svg";
+
 
 const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const { t } = useTranslation(selectedLanguage || 'English');
@@ -16,7 +18,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
+    <div  style={{
+            backgroundImage: `url(${Background})`}}
+             className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
       {/* Language Toggle - Fixed position */}
       {/* <div className="fixed top-4 right-4 z-50">
         <div className="flex bg-gray-200 rounded-full p-1">
