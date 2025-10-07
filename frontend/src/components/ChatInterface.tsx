@@ -9,6 +9,7 @@ import {
   ThumbsUp,
   ThumbsDown,
   Loader2,
+  Mic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,6 +86,10 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       comments: "",
     });
     const [feedbackError, setFeedbackError] = useState("");
+
+    // Speech recognition state
+    const [isListening, setIsListening] = useState(false);
+    const [recognition, setRecognition] = useState(null);
 
     const chatContainerRef = useRef(null);
     const inputRef = useRef(null);
@@ -343,6 +348,71 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       };
     }, []);
 
+    // Initialize speech recognition
+    useEffect(() => {
+      if (typeof window !== 'undefined') {
+        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (SpeechRecognition) {
+          const recognitionInstance = new SpeechRecognition();
+          recognitionInstance.continuous = true; // Changed to true for continuous listening
+          recognitionInstance.interimResults = true;
+
+          // Set language based on selected language
+          recognitionInstance.lang = selectedLanguage === "Japanese" ? "ja-JP" : "en-US";
+
+          recognitionInstance.onresult = (event: any) => {
+            const transcript = Array.from(event.results)
+              .map((result: any) => result[0])
+              .map((result) => result.transcript)
+              .join('');
+            setMessage(transcript);
+          };
+
+          recognitionInstance.onerror = (event: any) => {
+            console.error('Speech recognition error:', event.error);
+            // Only stop listening on critical errors, not on no-speech
+            if (event.error !== 'no-speech') {
+              setIsListening(false);
+            }
+          };
+
+          recognitionInstance.onend = () => {
+            // Only set listening to false if it was manually stopped
+            // Otherwise, restart it to keep continuous listening
+            if (isListening && recognitionInstance) {
+              try {
+                recognitionInstance.start();
+              } catch (e) {
+                console.log('Recognition restart prevented:', e);
+              }
+            }
+          };
+
+          setRecognition(recognitionInstance);
+        }
+      }
+    }, [selectedLanguage]);
+
+    // Handle microphone toggle
+    const handleMicToggle = () => {
+      if (!recognition) {
+        toast({
+          title: t("speechNotSupported") || "Speech Recognition Not Supported",
+          description: t("speechNotSupportedDesc") || "Your browser doesn't support speech recognition.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (isListening) {
+        recognition.stop();
+        setIsListening(false);
+      } else {
+        recognition.start();
+        setIsListening(true);
+      }
+    };
+
     // Expose reset function to parent components
     useImperativeHandle(ref, () => ({
       resetChat: () => {
@@ -424,6 +494,12 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     // Updated handleSubmit function to use the new /ask API
     const handleSubmit = async () => {
       if (message.trim()) {
+        // Stop speech recognition if it's active
+        if (isListening && recognition) {
+          recognition.stop();
+          setIsListening(false);
+        }
+
         // Close suggestions when submitting
         setShowSuggestions(false);
         setSuggestions([]);
@@ -1466,13 +1542,29 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                 background: isExpanded ? "white" : "#F6F6F6",
                 boxShadow: isExpanded ? "0px 0px 2px 0px #00000040" : "none",
               }}
-              className={`pr-16 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
+              className={`pr-24 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
                 isExpanded ? "h-16 w-full text-lg" : "h-10 w-full"
               }`}
               disabled={isLoadingUserQuery}
               autoComplete="off"
             />
 
+            {/* Microphone Button */}
+            <Button
+              onClick={handleMicToggle}
+              size="icon"
+              type="button"
+              style={{ background: "none", color: isListening ? "#ef4444" : "#656565" }}
+              className={`absolute right-14 rounded-lg transition-all duration-300 ${
+                isExpanded ? "top-3 w-10 h-10" : "top-1 w-7 h-7"
+              }`}
+              disabled={isLoadingUserQuery}
+              title={isListening ? t("stopListening") || "Stop listening" : t("startListening") || "Start voice input"}
+            >
+              <Mic className={`${isExpanded ? "w-5 h-5" : "w-4 h-4"} ${isListening ? "animate-pulse" : ""}`} />
+            </Button>
+
+            {/* Send Button */}
             <Button
               onClick={handleSubmit}
               size="icon"
