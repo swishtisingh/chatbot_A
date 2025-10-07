@@ -9,7 +9,24 @@ import MenuToggle from "@/assets/Menu.svg";
 import { apiService, createNewSession } from "@/services/apiService";
 import { toast } from "@/hooks/use-toast";
 
-const ChatSidebar = forwardRef(({
+interface ChatSidebarProps {
+  isExpanded: boolean;
+  onToggle: () => void;
+  selectedLanguage: string;
+  onLanguageChange: (language: string) => void;
+  isMobile?: boolean;
+  onChatSelect?: (sessionData: any) => void;
+  onChatDelete?: (sessionId: string) => void;
+}
+
+// Extend Window interface for resetWelcomeScreen
+declare global {
+  interface Window {
+    resetWelcomeScreen?: () => void;
+  }
+}
+
+const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
   isExpanded,
   onToggle,
   selectedLanguage,
@@ -190,7 +207,7 @@ const ChatSidebar = forwardRef(({
 
   return (
     <>
-      <style jsx>{`
+      <style>{`
         .sidebar-scroll::-webkit-scrollbar {
           width: 4px;
         }
@@ -265,7 +282,7 @@ const ChatSidebar = forwardRef(({
               <div className="space-y-1">
                 {isLoading ? (
                   <div className="text-center py-8 text-gray-400 text-sm">
-                    <p>Loading...</p>
+                    <p>{t("loading")} </p>
                   </div>
                 ) : recentChats.length === 0 ? (
                   <div className="text-center py-8 text-gray-400 text-sm">
@@ -737,16 +754,16 @@ const ChatSidebar = forwardRef(({
           <div className="fixed top-4 right-4 z-[60] animate-in slide-in-from-top-5 fade-in duration-300">
             <div className="bg-green-400 rounded-lg p-4 shadow-xl border border-gray-200 min-w-[320px]">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <div className="w-8 h-8  text-white bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
                   <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-sm font-semibold text-gray-900">
+                  <h3 className="text-sm font-semibold  text-white">
                     {t("chatDeleted") || "Chat Deleted"}
                   </h3>
-                  <p className="text-xs text-gray-600 mt-0.5">
+                  <p className="text-xs  text-white mt-0.5">
                     {t("chatDeletedSuccess") || "The chat has been successfully deleted."}
                   </p>
                 </div>

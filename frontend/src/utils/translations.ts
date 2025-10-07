@@ -75,7 +75,8 @@ export const translations = {
     yesterday : "Yesterday",
     past7Days : "Past 7 Days",
     past30Days : "Past 30 Days",
-    older : "Older"
+    older : "Older",
+    loading : "Loading..."
 
   },
 
@@ -155,7 +156,9 @@ export const translations = {
     yesterday : "昨日",
     past7Days : "過去7日間",
     past30Days : "過去30日間",
-    older : "以前"
+    older : "以前",
+    loading : "読み込み中..."
+
 
   }
 };

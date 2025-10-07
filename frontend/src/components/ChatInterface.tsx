@@ -34,7 +34,14 @@ import { apiService } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
 import { useToast } from "@/hooks/use-toast";
 
-const ChatInterface = forwardRef(
+interface ChatInterfaceProps {
+  isExpanded: boolean;
+  setIsExpanded: (expanded: boolean) => void;
+  selectedLanguage: string;
+  onHistoryUpdate?: () => void;
+}
+
+const ChatInterface = forwardRef<any, ChatInterfaceProps>(
   ({ isExpanded, setIsExpanded, selectedLanguage, onHistoryUpdate }, ref) => {
     const { t } = useTranslation(selectedLanguage);
     const { toast } = useToast();
@@ -959,7 +966,7 @@ const ChatInterface = forwardRef(
 
     return (
       <>
-        <style jsx>{`
+        <style>{`
           .chat-scroll-container::-webkit-scrollbar {
             width: 6px;
           }
