@@ -57,6 +57,16 @@ export const translations = {
     simplifyingWork: "Simplifying Work,",
     oneQuery: "One Query at a Time",
     oneStopAssistant: "Your one-stop assistant for all HR queries – salary, leave, benefits, and more.",
+
+    //Feedback
+    feedbackPositiveTitle : "Share your feedback",
+    feedbackNegativeTitle : "Help us improve",
+    feedbackPositiveDesc : "We're glad you found this helpful! Would you like to add any comments?",
+    feedbackNegativeDesc : "We're sorry this wasn't helpful. Please let us know how we can improve.",
+    feedbackCommentsLabel : "Feel free to leave a comment.",
+    feedbackCommentsPlaceholder : "Share your thoughts...",
+    submit : "Submit"
+
   },
 
   Japanese: {
@@ -117,6 +127,15 @@ export const translations = {
     simplifyingWork: "仕事を簡素化し、",
     oneQuery: "一度に一つのクエリ",
     oneStopAssistant: "給与、休暇、福利厚生など、すべてのHRクエリのワンストップアシスタント。",
+
+    // Feedback
+    feedbackPositiveTitle : "フィードバックを共有する",
+    feedbackNegativeTitle : "改善にご協力ください",
+    feedbackPositiveDesc : "お役に立ててうれしいです！何かコメントを追加しますか？",
+    feedbackNegativeDesc : "お役に立てず申し訳ありません。改善のためにご意見をお聞かせください。",
+    feedbackCommentsLabel : "お気軽にコメントをお寄せください。",
+    feedbackCommentsPlaceholder : "ご意見をお聞かせください…",
+    submit : "送信"
   }
 };
 

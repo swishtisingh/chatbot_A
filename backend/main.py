@@ -51,7 +51,7 @@ app = FastAPI()
 # Initialize both language handlers
 handlers = {
     "en": ENFlowHandler(),
-    "jp": JPFlowHandler()
+    "ja": JPFlowHandler()
 }
 
 def get_handler(lang: str):
@@ -65,7 +65,7 @@ def get_handler(lang: str):
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH)
 
-# ===== Env =====
+# ===== Env =====#00AA44
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
 
 AZURE_QNA_ENDPOINT   = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
@@ -271,7 +271,7 @@ def _get_messages(session_id: str, user_id: str, limit: int = 500):
 
 def load_flow_data(lang: str) -> List[dict]:
     try:
-        file_suffix = "en" if lang.lower() == "en" else "jp"
+        file_suffix = "en" if lang.lower() == "en" else "ja"
         file_path = BASE_DIR / "data" / f"flow_{file_suffix}.json"
         with open(file_path, 'r', encoding='utf-8') as f:
             return json.load(f)
@@ -281,7 +281,7 @@ def load_flow_data(lang: str) -> List[dict]:
 
 def load_faq_data(lang: str) -> dict:
     try:
-        file_suffix = "en" if lang.lower() == "en" else "jp"
+        file_suffix = "en" if lang.lower() == "en" else "ja"
         file_path = BASE_DIR / "data" / f"HR_FAQ_{file_suffix}.md"
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
