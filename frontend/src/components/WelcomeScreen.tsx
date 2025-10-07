@@ -5,12 +5,24 @@ import ChatInterface from "./ChatInterface";
 import { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react";
 import { useTranslation } from "@/utils/translations";
 
-const WelcomeScreen = forwardRef(({ selectedLanguage, onHistoryUpdate }, ref) => {
+interface WelcomeScreenProps {
+  selectedLanguage: string;
+  onHistoryUpdate?: () => void;
+}
+
+interface WelcomeScreenRef {
+  loadSessionMessages: (sessionData: any) => void;
+}
+
+const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ selectedLanguage, onHistoryUpdate }, ref) => {
+
+  console.log('WelcomeScreen');
+
   const { t } = useTranslation(selectedLanguage);
   console.log('WelcomeScreen selectedLanguage:', selectedLanguage);
   console.log('WelcomeScreen welcomeTitle translation:', t('welcomeTitle'));
   const [isExpanded, setIsExpanded] = useState(false);
-  const chatInterfaceRef = useRef();
+  const chatInterfaceRef = useRef<any>();
 
   // Force re-render when language changes
   useEffect(() => {

@@ -5,15 +5,27 @@ import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
 import { createNewSession, setCurrentSessionId } from "@/services/apiService";
 
+interface WelcomeScreenRef {
+  loadSessionMessages: (sessionData: any) => void;
+}
+
+interface SidebarRef {
+  refreshHistory: () => void;
+  setSelectedSession: (sessionId: string | null) => void;
+}
+
 const HRBotLayout = () => {
+
+  console.log('HRBotLayout');
+
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState(null);
-  const welcomeScreenRef = useRef();
-  const sidebarRef = useRef();
+  const welcomeScreenRef = useRef<WelcomeScreenRef>();
+  const sidebarRef = useRef<SidebarRef>();
 
   // Check if device is mobile
   useEffect(() => {
