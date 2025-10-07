@@ -895,24 +895,19 @@ def admin_members_list(
 def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
     """
     Add/update a project member (allowlist) and return minimal fields.
-    Response:
-      {
-        "ok": true,
-        "created": <bool>,
-        "item": { "id": <int>, "name": <str>, "email": <str>, "role": <str> }
-      }
+    Always (re)activate the member: is_active = 1
     """
     # sanitize
     name  = (getattr(body, "name", "") or "").strip()
     email = (getattr(body, "email", "") or "").strip().lower()
-    role  = (getattr(body, "role", None) or "member").strip().lower()  # safer default
+    role  = (getattr(body, "role", None) or "member").strip().lower()
     if role not in ("super_admin", "admin", "member"):
         raise HTTPException(status_code=400, detail="invalid_role")
     if not name or not email:
         raise HTTPException(status_code=400, detail="name and email are required")
 
-    # honor is_active if provided; default True (even if we don't return it)
-    is_active = 1 if (getattr(body, "is_active", True) is not False) else 0
+    # NOTE: ignore body.is_active; we always set 1 on add/update
+    # (remove any old line that re-derives is_active from body)
 
     # ensure actor exists in users table
     try:
@@ -929,39 +924,39 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
             {"e": email}
         ).scalar()
 
-        # upsert
+        # upsert -> INSERT is_active=1 ; UPDATE is_active=1
         try:
             cx.execute(
                 text("""
                     INSERT INTO project_members (name, email, role, is_active, added_by)
-                    VALUES (:n, :e, :r, :ia, :ab) AS pm
+                    VALUES (:n, :e, :r, 1, :ab) AS pm
                     ON DUPLICATE KEY UPDATE
                       name      = pm.name,
                       role      = pm.role,
-                      is_active = pm.is_active,
+                      is_active = 1,
                       added_by  = COALESCE(project_members.added_by, pm.added_by)
                 """),
-                {"n": name, "e": email, "r": role, "ia": is_active, "ab": added_by_userid}
+                {"n": name, "e": email, "r": role, "ab": added_by_userid}
             )
         except Exception as e:
             print("[/admin/members] alias upsert failed; fallback VALUES():", repr(e))
             cx.execute(
                 text("""
                     INSERT INTO project_members (name, email, role, is_active, added_by)
-                    VALUES (:n, :e, :r, :ia, :ab)
+                    VALUES (:n, :e, :r, 1, :ab)
                     ON DUPLICATE KEY UPDATE
                       name      = VALUES(name),
                       role      = VALUES(role),
-                      is_active = VALUES(is_active),
+                      is_active = 1,
                       added_by  = COALESCE(project_members.added_by, VALUES(added_by))
                 """),
-                {"n": name, "e": email, "r": role, "ia": is_active, "ab": added_by_userid}
+                {"n": name, "e": email, "r": role, "ab": added_by_userid}
             )
 
-        # fetch minimal fields only
+        # fetch minimal fields INCLUDING is_active
         row = cx.execute(
             text("""
-                SELECT id, name, email, role
+                SELECT id, name, email, role, is_active
                 FROM project_members
                 WHERE email=:e
                 LIMIT 1
@@ -975,7 +970,13 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
     return {
         "ok": True,
         "created": (existed_id is None),
-        "item": dict(row)  # {id, name, email, role}
+        "item": {
+            "id": row["id"],
+            "name": row["name"],
+            "email": row["email"],
+            "role": row["role"],
+            "is_active": int(row["is_active"]),  # <- now 1
+        },
     }
 
 # ========= Combined activate/deactivate endpoint =========
