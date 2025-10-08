@@ -31,7 +31,7 @@ import {
 } from "react";
 import SendButton from "@/assets/Send Button.svg";
 import Sparkle from "@/assets/Sparkle.svg";
-import { apiService } from "@/services/apiService";
+import { apiService, createNewSession } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
 import { useToast } from "@/hooks/use-toast";
 
@@ -877,6 +877,18 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       if (!isExpanded) {
         setIsExpanded(true);
 
+        // Create a new session when user clicks the input box
+        try {
+          const sessionResponse = await createNewSession();
+          if (sessionResponse.success) {
+            console.log('New session created on input click:', sessionResponse.sessionId);
+          } else {
+            console.error('Failed to create session:', sessionResponse.message);
+          }
+        } catch (error) {
+          console.error('Error creating session:', error);
+        }
+
         // Call API to get categories
         try {
           // Map the UI language to the API language code
@@ -892,6 +904,11 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
             // Set categories from API
             setCategories(apiCategories || []);
+
+            // Trigger history update (refresh) after successful categories fetch
+            if (onHistoryUpdate) {
+              onHistoryUpdate();
+            }
           } else {
             // Set fallback message if API fails
             setWelcomeMessage(t("fallbackWelcome"));

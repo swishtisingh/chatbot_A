@@ -465,7 +465,7 @@ export const apiService = {
   },
 
   // New method for getting chat history
-  async getHistory(userId?: string, limit = 30, offset = 0): Promise<HistoryResponse> {
+  async getHistory(userId?: string, limit = 100, offset = 0): Promise<HistoryResponse> {
     try {
       const finalUserId = userId || currentUserId;
 

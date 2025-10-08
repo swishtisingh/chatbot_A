@@ -83,22 +83,7 @@ const HRBotLayout = () => {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // Create a new session on page load
-  useEffect(() => {
-    const initializeSession = async () => {
-      const sessionResponse = await createNewSession();
-      if (sessionResponse.success) {
-        console.log('Initial session created:', sessionResponse.sessionId);
-      } else {
-        console.error('Failed to create initial session:', sessionResponse.message);
-      }
-    };
-
-    // Only create session if authenticated
-    if (isAuthenticated) {
-      initializeSession();
-    }
-  }, [isAuthenticated]);
+  // Removed: Session creation moved to input click handler in ChatInterface
 
   const toggleSidebar = () => {
     if (isMobile) {
@@ -119,14 +104,7 @@ const HRBotLayout = () => {
       sidebarRef.current.setSelectedSession(null);
     }
 
-    // Create a new session
-    const initializeNewSession = async () => {
-      const sessionResponse = await createNewSession();
-      if (sessionResponse.success) {
-        console.log('New session created after language change:', sessionResponse.sessionId);
-      }
-    };
-    initializeNewSession();
+    // Session creation removed - will be created when user clicks input box
 
     // Update URL based on language
     if (language === "Japanese") {

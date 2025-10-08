@@ -227,7 +227,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
       `}</style>
       <aside
         className={`h-full bg-gray-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isMobile ? "w-64" : (isExpanded ? "w-64" : "w-20")
+          isMobile ? "w-64" : (isExpanded ? "w-60" : "w-20")
         }`}
       >
         {(isExpanded || isMobile) ? (
@@ -253,20 +253,14 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
 
             {/* New Chat Button */}
             <Button
-              onClick={async () => {
+              onClick={() => {
                 // Clear selected session
                 setSelectedSessionId(null);
-                // Reset the welcome screen first
+                // Reset the welcome screen
                 if (window.resetWelcomeScreen) {
                   window.resetWelcomeScreen();
                 }
-                // Then create a new session
-                const sessionResponse = await createNewSession();
-                if (sessionResponse.success) {
-                  console.log('New session created:', sessionResponse.sessionId);
-                  // Refresh the chat history
-                  fetchHistory();
-                }
+                // Session will be created when user clicks the input box
               }}
               className="w-full justify-start gap-2 mb-6 bg-[#ECECEC] text-gray-800 rounded-[20px] hover:bg-[#ECECEC] hover:text-gray-800"
             >
@@ -652,20 +646,14 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
 
             {/* New Chat Button for collapsed state */}
             <Button
-              onClick={async () => {
+              onClick={() => {
                 // Clear selected session
                 setSelectedSessionId(null);
-                // Reset the welcome screen first
+                // Reset the welcome screen
                 if (window.resetWelcomeScreen) {
                   window.resetWelcomeScreen();
                 }
-                // Then create a new session
-                const sessionResponse = await createNewSession();
-                if (sessionResponse.success) {
-                  console.log('New session created:', sessionResponse.sessionId);
-                  // Refresh the chat history
-                  fetchHistory();
-                }
+                // Session will be created when user clicks the input box
               }}
               size="icon"
               className="mb-6 bg-[#ECECEC] hover:bg-[#ECECEC] text-gray-800 rounded-[20px] w-12 h-12"
