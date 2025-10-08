@@ -188,6 +188,25 @@ class AskResponse(BaseModel):
     source: Optional[str] = None
     message_id: int
 
+class CategoriesResponse(BaseModel):
+    global_description: str
+    categories: List[dict]
+    message_id: int   # <-- add this line
+
+class SubcategoriesResponse(BaseModel):
+    sub_category_description: str
+    subcategories: List[dict]
+    message_id: str  # <-- added this
+
+class QuestionsResponse(BaseModel):
+    description: str
+    questions: List[dict]
+    message_id: str  # <-- added this
+
+class AnswerResponse(BaseModel):
+    answer_html: str
+    matched_question: str
+    message_id: str  # <-- added this
 
 # --- Sessions/Feedback models ---
 class NewSessionOut(BaseModel):
@@ -613,6 +632,7 @@ def ask(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None),
 ):
+    print("question API got hit")
     import base64
 
     # ensure user & session rows
@@ -756,9 +776,14 @@ def get_categories(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    print("Categories endpoint hit!")
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg="show categories")
 
+    # Fetch categories
     handler = get_handler(lang)
     data = handler.get_categories()
 
@@ -768,13 +793,18 @@ def get_categories(
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    insert_message(session_id, user_id, role="bot", text_msg=f"Available categories: {[b['label'] for b in buttons]}")
-
-    return CategoriesResponse(
-        global_description=data.get("global_description", ""),
-        categories=buttons
+    # Log bot response and capture message id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=f"Available categories: {[b['label'] for b in buttons]}"
     )
 
+    # Return categories response including message id
+    return CategoriesResponse(
+        global_description=data.get("global_description", ""),
+        categories=buttons,
+        message_id=bot_mid  # <-- added message_id here
+    )
 
 @app.get("/subcategories", response_model=SubcategoriesResponse)
 def get_subcategories(
@@ -784,27 +814,38 @@ def get_subcategories(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"{category}")
 
+    # Fetch subcategories
     handler = get_handler(lang)
     data = handler.get_subcategories(category)
+
     if not data["buttons"]:
         raise HTTPException(status_code=404, detail=f"No subcategories found for category '{category}'")
 
+    # Prepare buttons
     buttons = []
     for btn in data["buttons"]:
         btn_copy = btn.copy()
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    insert_message(session_id, user_id, role="bot", text_msg=f"Available subcategories: {[b['label'] for b in buttons]}")
-
-    return SubcategoriesResponse(
-        sub_category_description=data.get("sub_category_description", ""),
-        subcategories=buttons
+    # Log bot response and capture message id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=f"Available subcategories: {[b['label'] for b in buttons]}"
     )
 
+    # Return response including message id
+    return SubcategoriesResponse(
+        sub_category_description=data.get("sub_category_description", ""),
+        subcategories=buttons,
+        message_id=str(bot_mid)  # <-- convert int to string
+    )
 
 @app.get("/questions", response_model=QuestionsResponse)
 def get_questions(
@@ -815,25 +856,40 @@ def get_questions(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}")
 
+    # Fetch questions
     handler = get_handler(lang)
     data = handler.get_questions(category, subcategory)
-    if not data["buttons"]:
-        raise HTTPException(status_code=404, detail=f"No questions found for category '{category}' and subcategory '{subcategory}'")
 
+    if not data["buttons"]:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No questions found for category '{category}' and subcategory '{subcategory}'"
+        )
+
+    # Prepare buttons
     buttons = []
     for btn in data["buttons"]:
         btn_copy = btn.copy()
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    insert_message(session_id, user_id, role="bot", text_msg=f"Available questions: {[b['label'] for b in buttons]}")
+    # Log bot response and capture message_id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=f"Available questions: {[b['label'] for b in buttons]}"
+    )
 
+    # Return questions response including message_id
     return QuestionsResponse(
         description=data.get("description", ""),
-        questions=buttons
+        questions=buttons,
+        message_id=str(bot_mid)  # <-- ensure message_id is a string
     )
 
 
@@ -844,20 +900,32 @@ def get_answer(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
 
+    # Fetch answer
     handler = get_handler(lang)
     data = handler.get_answer(question)
+
     if data["answer"] == "Not found":
         raise HTTPException(status_code=404, detail="No answer found for the question")
 
-    insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
+    # Log bot response and capture message_id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=data["answer"]
+    )
 
+    # Return response including message_id
     return AnswerResponse(
         answer_html=data["answer"],
-        matched_question=data["question"]
+        matched_question=data["question"],
+        message_id=str(bot_mid)  # <-- added message_id, converted to string for consistency
     )
+
 
 
 # =================== Flow (POST wrappers) ===================
