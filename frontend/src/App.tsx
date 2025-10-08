@@ -15,6 +15,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
+          <Route path="/login" element={<Index />} />
           <Route path="/" element={<Index />} />
           <Route path="/hr-bot-ja" element={<Index />} />
           <Route path="/hr-bot-en" element={<Index />} />

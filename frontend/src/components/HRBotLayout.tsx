@@ -30,17 +30,34 @@ const HRBotLayout = () => {
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
-  // Set language based on URL
+  // Set language based on URL and protect against manual URL changes
   useEffect(() => {
-    if (location.pathname === "/hr-bot-ja") {
-      setSelectedLanguage("Japanese");
-    } else if (location.pathname === "/hr-bot-en") {
-      setSelectedLanguage("English");
-    } else {
-      // Default to English for root path
-      setSelectedLanguage("English");
+    // If authenticated and URL changes manually (not to allowed paths), logout
+    if (isAuthenticated) {
+      const allowedPaths = ["/hr-bot-ja", "/hr-bot-en"];
+
+      if (!allowedPaths.includes(location.pathname)) {
+        // User manually changed URL to unauthorized path, logout
+        setIsAuthenticated(false);
+        setActiveSessionId(null);
+        setCurrentSessionId('');
+        navigate("/login");
+        return;
+      }
+
+      // Set language based on valid URL and update page title
+      if (location.pathname === "/hr-bot-ja") {
+        setSelectedLanguage("Japanese");
+        document.title = 'じんじさん - HRチャットボット';
+      } else if (location.pathname === "/hr-bot-en") {
+        setSelectedLanguage("English");
+        document.title = 'Jinji-san - HR Chatbot';
+      }
+    } else if (location.pathname !== "/login" && location.pathname !== "/") {
+      // If not authenticated and trying to access protected routes, redirect to login
+      navigate("/login");
     }
-  }, [location.pathname]);
+  }, [location.pathname, isAuthenticated, navigate]);
 
   // Check if device is mobile
   useEffect(() => {

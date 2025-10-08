@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import Login from '@/assets/login.svg';
 import { useTranslation } from '@/utils/translations';
 import Background from "@/assets/Background.svg";
@@ -6,11 +6,17 @@ import Background from "@/assets/Background.svg";
 
 const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const { t } = useTranslation(selectedLanguage || 'English');
+
+  // Set page title
+  useEffect(() => {
+    document.title = 'Login - Jinji-san HR Chatbot';
+  }, []);
+
   const handleMicrosoftLogin = () => {
     // Here you would integrate with Microsoft OAuth
     // For now, we'll simulate a successful login
     console.log("Initiating Microsoft login...");
-    
+
     // Simulate login success
     if (onLogin) {
       onLogin();
