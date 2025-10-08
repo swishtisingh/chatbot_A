@@ -56,7 +56,7 @@ from suggest import index
 # ------------------------------------------------------------------
 # ✅ Azure OpenAI Embeddings + Azure Search (Vector Store) Setup
 # ------------------------------------------------------------------
-from langchain_community.embeddings import OpenAIEmbeddings
+from langchain_openai import AzureOpenAIEmbeddings
 from langchain_community.vectorstores import AzureSearch
 
 try:
@@ -72,14 +72,13 @@ try:
     AZURE_INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME")
 
 
-    embeddings = OpenAIEmbeddings(
-    model=AZURE_EMBEDDING_MODEL,
-    deployment=AZURE_EMBEDDING_DEPLOYMENT,
-    chunk_size=1,
-    openai_api_key=AZURE_OPENAI_API_KEY,
-    openai_api_base=AZURE_OPENAI_ENDPOINT,
-    openai_api_version=AZURE_OPENAI_API_VERSION
-)
+    embeddings = AzureOpenAIEmbeddings(
+        azure_endpoint=AZURE_OPENAI_ENDPOINT,       # e.g. https://<your-resource>.openai.azure.com/
+        api_key=AZURE_OPENAI_API_KEY,
+        api_version=AZURE_OPENAI_API_VERSION,       # e.g. 2024-08-01-preview
+        deployment=AZURE_EMBEDDING_DEPLOYMENT,      # the underlying *model name*
+        chunk_size=1,
+    )
     # Initialize Azure Search vector store
     index = AzureSearch(
         index_name=AZURE_INDEX_NAME,
