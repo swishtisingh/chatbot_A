@@ -15,7 +15,6 @@ from datetime import datetime, date, timedelta
 import calendar
 import xlsxwriter
 
-
 from fastapi import FastAPI, Query, HTTPException, Header, Depends
 from fastapi import Response
 from fastapi.responses import StreamingResponse
@@ -39,9 +38,60 @@ from pydantic import BaseModel, EmailStr
 from typing import Optional, Literal
 from enum import Enum
 
+import logging
+
+# Configure logger (place this once near the top)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
+
 # Azure + Suggest
-from azure_qna import query_kb, QnAError
+from azure_qna import QnAError  # keep QnAError if you still want to catch it
+from app.utils.azure_search_utils import load_vectorstore
+from app.utils.rag_pipeline import get_answer_rag  # import your hybrid QnA + RAG function
 from suggest import index
+
+# ------------------------------------------------------------------
+# ✅ Azure OpenAI Embeddings + Azure Search (Vector Store) Setup
+# ------------------------------------------------------------------
+from langchain_community.embeddings import OpenAIEmbeddings
+from langchain_community.vectorstores import AzureSearch
+
+try:
+    # Load environment variables
+    AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
+    AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
+    AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")
+    AZURE_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
+    AZURE_EMBEDDING_MODEL = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
+
+    AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
+    AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
+    AZURE_INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME")
+
+
+    embeddings = OpenAIEmbeddings(
+    model=AZURE_EMBEDDING_MODEL,
+    deployment=AZURE_EMBEDDING_DEPLOYMENT,
+    chunk_size=1,
+    openai_api_key=AZURE_OPENAI_API_KEY,
+    openai_api_base=AZURE_OPENAI_ENDPOINT,
+    openai_api_version=AZURE_OPENAI_API_VERSION
+)
+    # Initialize Azure Search vector store
+    index = AzureSearch(
+        index_name=AZURE_INDEX_NAME,
+        embedding_function=embeddings,
+        azure_search_endpoint=AZURE_SEARCH_ENDPOINT,
+        azure_search_key=AZURE_SEARCH_KEY
+    )
+    logger.info("✅ Azure Search vector store initialized successfully.")
+
+except Exception as e:
+    logger.exception("❌ Failed to initialize Azure Search or embeddings.")
+    raise e
 
 # DB utils
 from sqlalchemy import text
@@ -564,6 +614,8 @@ def ask(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None),
 ):
+    import base64
+
     # ensure user & session rows
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
 
@@ -577,76 +629,105 @@ def ask(
     except Exception:
         pass
 
-    proj = pick_project(req.lang)
-
     # --- METRICS TIMER START ---
     t0 = time.perf_counter()
 
+    ans_result = None
+    conf = 0.0
+    src = "unknown"
+
     try:
-        # Azure CQA call
-        raw = query_kb(
-            question=req.question,
-            project_name=proj,
-            # TOP_K is your global; ensure we request at least that many
-            top=max(req.top, TOP_K)
+        print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, top: {req.top}")
+
+        # Call RAG / QnA
+        ans_result = get_answer_rag(
+            query=req.question,
+            vector_store=index,
+            language=req.lang,
+            top_k_qna=max(req.top, TOP_K),
+            top_k_rag=5
         )
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-    except QnAError:
-        # upstream error → single fallback
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        bot_mid = insert_message(
-            session_id, user_id, role="bot",
-            text_msg="Service temporarily unavailable. Please try again.",
-            is_failed=True
-        )
-        _update_msg_metrics(bot_mid, elapsed_ms, 0)
-        try:
-            update_session_activity(session_id)
-        except Exception:
-            pass
-        return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.", message_id=bot_mid)
+        print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
 
-    # --- Single decision path: answer vs fallback ---
-    answers = (raw or {}).get("answers") or []
-    results_cnt = len(answers)
+        # --- Decode HTML64 answers if present ---
+        if isinstance(ans_result, dict) and "answer" in ans_result:
+            raw_answer = ans_result["answer"]
+            if raw_answer.startswith("HTML64:"):
+                encoded_part = raw_answer[len("HTML64:"):]
+                decoded_bytes = base64.b64decode(encoded_part)
+                ans_text = decoded_bytes.decode("utf-8")
+            else:
+                ans_text = raw_answer
+            conf = ans_result.get("confidenceScore", 1.0)
+            src = ans_result.get("source", "qna")
+        elif isinstance(ans_result, str):
+            conf = 1.0 if ans_result != "I do not have enough information." else 0.0
+            src = "rag"
 
-    best = answers[0] if answers else {}
-    ans_html_raw = (best.get("answer") or "")
-    conf = float(best.get("confidenceScore") or 0.0)
-    src = best.get("source")
+    except Exception as e:
+        print(f"[ERROR] get_answer_rag failed: {e}", flush=True)
+        ans_result = None
+        conf = 0.0
+        src = "error"
 
-    # Low-confidence → fallback
-    if conf < CONFIDENCE_THRESHOLD:
+    # --- Handle fallback for low confidence or missing answer ---
+    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+    if conf < CONFIDENCE_THRESHOLD or not ans_result:
         fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         bot_mid = insert_message(
             session_id, user_id, role="bot",
             text_msg=fb_msg,
             is_failed=True, answer_source=src, confidence=conf
         )
-        _update_msg_metrics(bot_mid, elapsed_ms, results_cnt)
+        _update_msg_metrics(bot_mid, elapsed_ms, 1)
         try:
             update_session_activity(session_id)
         except Exception:
             pass
-        return AskResponse(mode="fallback", answer=fb_msg, message_id=bot_mid)
+        return AskResponse(
+            mode="fallback",
+            answer=fb_msg,
+            message_id=bot_mid
+        )
+
+    # --- Success path: insert bot answer ---
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=ans_result, answer_source=src, confidence=conf
+    )
+    _update_msg_metrics(bot_mid, elapsed_ms, 0)
+    try:
+        update_session_activity(session_id)
+    except Exception:
+        pass
+
+    return AskResponse(
+        mode="answer",
+        answer=ans_result,
+        message_id=bot_mid
+    )
 
     # ----- SUCCESS -----
-    # Decode HTML64 (+ placeholder replace, optional wrapper) → EXACT HTML out
-    ans_final_html = prepare_html_answer(req.question, ans_html_raw)
+    ans_final_html = prepare_html_answer(req.question, ans_text)
 
     bot_mid = insert_message(
         session_id, user_id, role="bot",
         text_msg=ans_final_html, answer_source=src, confidence=conf, is_failed=False
     )
-    _update_msg_metrics(bot_mid, elapsed_ms, results_cnt)
+    _update_msg_metrics(bot_mid, elapsed_ms, 1)
 
     try:
         update_session_activity(session_id)
     except Exception:
         pass
 
-    return AskResponse(mode="answer", answer=ans_final_html, confidence=conf, source=src, message_id=bot_mid)
-
+    return AskResponse(
+        mode="answer",
+        answer=ans_final_html,
+        confidence=conf,
+        source=src,
+        message_id=bot_mid
+    )
 
 
 # =================== Suggest ===================
@@ -809,12 +890,34 @@ def post_answer(req: FlowRequest):
 # =================== Diagnostics ===================
 @app.get("/diag/ping")
 def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
-    proj = pick_project(lang)
     try:
-        raw = query_kb(question=q, project_name=proj, top=top)
-        return {"ok": True, "project_used": proj, "upstream": raw}
+        ans_result = get_answer(
+            query=q,
+            vector_store=index,   # your RAG vector store
+            language=lang,
+            top_k_qna=top,
+            top_k_rag=5           # adjust if you have a different default for RAG
+        )
+
+        # If get_answer returns a dict, extract text for display
+        if isinstance(ans_result, dict):
+            answer_text = ans_result.get("text", "")
+            source = ans_result.get("source", "rag")
+        else:
+            answer_text = ans_result
+            source = "rag"
+
+        return {
+            "ok": True,
+            "project_used": "Hybrid QnA + RAG",
+            "answer": answer_text,
+            "source": source
+        }
+
     except QnAError as e:
-        return {"ok": False, "project_used": proj, "error": str(e)}
+        return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
+    except Exception as e:
+        return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
 
 # =================== Feedback ===================
 @app.post("/feedback")

@@ -13,10 +13,13 @@ from langchain.schema import Document
 load_dotenv()
 
 # -------------------- 1. Initialize embeddings --------------------
-embeddings_model = OpenAIEmbeddings(
-    model="text-embedding-ada-002",        # Azure embedding model
-    deployment="text-embedding-ada-002",   # Azure embedding deployment name
-    chunk_size=1                            # one doc per batch
+from langchain_openai import AzureOpenAIEmbeddings
+
+embeddings_model = AzureOpenAIEmbeddings(
+    azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
+    api_key=os.getenv("AZURE_OPENAI_API_KEY"),
+    model=os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", "text-embedding-ada-002"),
+    api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
 )
 
 # -------------------- 2. Create / connect Azure Search index --------------------
@@ -41,11 +44,12 @@ def get_vectorstore(documents: list[Document], index_name: str) -> AzureSearch:
 
     vectorstore = AzureSearch.from_documents(
         documents=documents,
-        embedding_function=embeddings_model.embed_query,
-        index_name=index_name,
+        embedding=embeddings_model,  # ✅ Add this line
         azure_search_endpoint=endpoint,
-        azure_search_key=key
+        azure_search_key=key,
+        index_name=index_name,
     )
+
 
     print(f"✅ Azure Search index '{index_name}' is ready with {len(documents)} documents.")
     return vectorstore
@@ -84,10 +88,15 @@ if __name__ == "__main__":
     index_name = "test-index"
     vectorstore = get_vectorstore(sample_docs, index_name)
 
-    # Load existing vectorstore and test retrieval
+    # Load vectorstore
     loaded_vs = load_vectorstore(index_name)
-    retriever = loaded_vs.as_retriever(search_kwargs={"k": 2})
-    results = retriever.get_relevant_documents("semantic search")
-    print(f"\n🔍 Retrieved {len(results)} documents for query 'semantic search':")
+
+    # Use hybrid_search directly, specify k
+    results = loaded_vs.hybrid_search("semantic search", k=2)
+
+    print(f"\n🔍 Retrieved {len(results)} documents:")
     for doc in results:
         print(f"- {doc.page_content}")
+
+
+
