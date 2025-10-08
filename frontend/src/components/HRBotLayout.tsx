@@ -25,10 +25,18 @@ const HRBotLayout = () => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    // Check localStorage for authentication state on component mount
+    return localStorage.getItem('isAuthenticated') === 'true';
+  });
   const [activeSessionId, setActiveSessionId] = useState(null);
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
+
+  // Persist authentication state to localStorage
+  useEffect(() => {
+    localStorage.setItem('isAuthenticated', isAuthenticated.toString());
+  }, [isAuthenticated]);
 
   // Set language based on URL and protect against manual URL changes
   useEffect(() => {
@@ -39,6 +47,7 @@ const HRBotLayout = () => {
       if (!allowedPaths.includes(location.pathname)) {
         // User manually changed URL to unauthorized path, logout
         setIsAuthenticated(false);
+        localStorage.removeItem('isAuthenticated');
         setActiveSessionId(null);
         setCurrentSessionId('');
         navigate("/login");
@@ -135,6 +144,8 @@ const HRBotLayout = () => {
 
   const handleLogout = () => {
     setIsAuthenticated(false);
+    localStorage.removeItem('isAuthenticated');
+    navigate("/login");
   };
 
   const handleChatSelect = (sessionData) => {
