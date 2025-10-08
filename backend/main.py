@@ -13,6 +13,7 @@ import io
 import csv
 from datetime import datetime, date, timedelta
 import calendar
+import xlsxwriter
 
 
 from fastapi import FastAPI, Query, HTTPException, Header, Depends
@@ -455,32 +456,36 @@ def _window_for(
     month: Optional[int] = None,
     week: Optional[int] = None,
 ) -> tuple[datetime, datetime]:
-    """Return [start_utc, end_utc) for weekly/monthly/yearly. Default = current ISO week."""
     today = _utc_now().date()
-
     if view == "yearly":
         y = year or today.year
-        start_d = date(y, 1, 1)
-        end_d   = date(y + 1, 1, 1)
-
+        start_d = date(y, 1, 1); end_d = date(y + 1, 1, 1)
     elif view == "monthly":
-        y = year or today.year
-        m = month or today.month
+        y = year or today.year; m = month or today.month
         start_d = date(y, m, 1)
-        last = calendar.monthrange(y, m)[1]
-        end_d = date(y, m, last) + timedelta(days=1)
-
-    else:  # weekly (default)
-        if year and week:
-            start_d = date.fromisocalendar(year, week, 1)  # Monday
-        else:
-            start_d = today - timedelta(days=today.weekday())
+        end_d = date(y, m, calendar.monthrange(y, m)[1]) + timedelta(days=1)
+    else:
+        start_d = date.fromisocalendar(year, week, 1) if (year and week) else (today - timedelta(days=today.weekday()))
         end_d = start_d + timedelta(days=7)
-
     return (
         datetime.combine(start_d, datetime.min.time()),
         datetime.combine(end_d,   datetime.min.time()),
     )
+
+def _series_labels(view: Granularity) -> list[str]:
+    if view == "weekly":  return [f"D{i}" for i in range(1, 8)]           # Mon..Sun
+    if view == "yearly":  return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+    return [f"W{i}" for i in range(1, 5)]                                  # monthly → W1..W4
+
+def _bucket_sql(view: Granularity, dt_expr: str) -> str:
+    # weekly Mon..Sun → 1..7  (MySQL DAYOFWEEK: Sun=1..Sat=7 → shift to Mon=1)
+    if view == "weekly":
+        return f"(((DAYOFWEEK({dt_expr}) + 5) % 7) + 1)"
+    if view == "yearly":
+        return f"MONTH({dt_expr})"  # 1..12
+    # monthly: week-of-month 1..4 (days 29–31 folded into W4)
+    return f"LEAST(FLOOR((DAY({dt_expr}) - 1)/7) + 1, 4)"
+
 
 # ===== Endpoints =====
 @app.get("/health")
@@ -1041,275 +1046,367 @@ def admin_members_set_status(
 # ===== # =================== /Failed conversations export =================== =====
 
 
-@app.get("/insights/failed:export")
-def export_failed_conversations(
-    _: str = Depends(admin_guard),                         # must be admin/super_admin
-    level: Literal["message", "session"] = "message",
-    format: Literal["xlsx", "csv"] = "xlsx",
-    date_from: Optional[str] = None,                       # YYYY-MM-DD
-    date_to: Optional[str] = None,                         # YYYY-MM-DD
-    lang: Optional[str] = None,                            # e.g., 'en' or 'jp'
-    limit: int = 200000                                    # cap to avoid memory blowups
-):
-    """
-    Export failed conversations.
-    Design: is_failed=1 marks the BOT fallback row; we also return the USER msg that triggered it.
-    - level=message → one row per failed bot reply + its previous user msg
-    - level=session → one row per session that has ≥1 failed bot reply (with aggregates)
-    - date filters apply on the bot reply time (messages.created_utc for failed row)
-    """
-
-    # ---- date window (defaults to last 180 days if not provided) ----
-    df = _parse_date(date_from)
-    dt = _parse_date(date_to)
-    if df and not dt:
-        dt = datetime.utcnow()
-    if not df and not dt:
-        dt = datetime.utcnow()
-        df = dt - timedelta(days=180)
-
-    where = ["m_bot.is_failed = 1", "m_bot.role = 'bot'"]
-    params = {"limit": limit}
-    if df:
-        where.append("m_bot.created_utc >= :from_utc")
-        params["from_utc"] = df.strftime("%Y-%m-%d 00:00:00")
-    if dt:
-        where.append("m_bot.created_utc < :to_utc")
-        params["to_utc"]   = dt.strftime("%Y-%m-%d 23:59:59")
-    if lang:
-        where.append("s.lang = :lang")
-        params["lang"] = lang
-
-    if level == "message":
-        # One row per failed BOT reply + the USER message that triggered it
-        sql = f"""
-            SELECT
-                m_bot.id             AS failed_message_id,
-                m_bot.session_id     AS session_id,
-                m_bot.user_id        AS user_id,
-                s.title              AS session_title,
-                s.lang               AS session_lang,
-
-                u.message_text       AS trigger_user_message,
-                u.created_utc        AS trigger_user_utc,
-
-                m_bot.message_text   AS fallback_bot_message,
-                m_bot.answer_source  AS answer_source,
-                m_bot.confidence     AS confidence,
-                m_bot.created_utc    AS bot_reply_utc
-
-            FROM messages m_bot
-            JOIN sessions s
-              ON s.session_id = m_bot.session_id AND s.user_id = m_bot.user_id
-
-            /* previous USER message in same session at/just before the bot reply */
-            LEFT JOIN messages u
-              ON u.id = (
-                  SELECT m2.id
-                  FROM messages m2
-                  WHERE m2.session_id = m_bot.session_id
-                    AND m2.user_id    = m_bot.user_id
-                    AND m2.role       = 'user'
-                    AND m2.created_utc <= m_bot.created_utc
-                  ORDER BY m2.created_utc DESC, m2.id DESC
-                  LIMIT 1
-              )
-
-            WHERE {" AND ".join(where)}
-            ORDER BY m_bot.created_utc DESC
-            LIMIT :limit
-        """
-        columns = [
-            "failed_message_id","session_id","user_id","session_title","session_lang",
-            "trigger_user_message","trigger_user_utc",
-            "fallback_bot_message","answer_source","confidence","bot_reply_utc"
-        ]
-
-    else:  # level == "session"
-        # One row per session having ≥1 failed bot reply
-        # Also include total messages in that session via correlated subquery
-        sql = f"""
-            SELECT
-                s.session_id                          AS session_id,
-                s.user_id                             AS user_id,
-                MAX(s.title)                          AS session_title,
-                MAX(s.lang)                           AS session_lang,
-                MIN(m_bot.created_utc)                AS first_fail_utc,
-                MAX(m_bot.created_utc)                AS last_fail_utc,
-                COUNT(*)                              AS failed_messages,
-                (
-                  SELECT COUNT(*) FROM messages mx
-                  WHERE mx.session_id = s.session_id AND mx.user_id = s.user_id
-                )                                     AS total_messages
-            FROM messages m_bot
-            JOIN sessions s
-              ON s.session_id = m_bot.session_id AND s.user_id = m_bot.user_id
-            WHERE {" AND ".join(where)}
-            GROUP BY s.session_id, s.user_id
-            ORDER BY last_fail_utc DESC
-            LIMIT :limit
-        """
-        columns = [
-            "session_id","user_id","session_title","session_lang",
-            "first_fail_utc","last_fail_utc","failed_messages","total_messages"
-        ]
-
-    with ENGINE.begin() as cx:
-        rows = cx.execute(text(sql), params).mappings().all()
-        data = [tuple(r.get(col) for col in columns) for r in rows]
-
-    # ---- filename ----
-    date_tag = ""
-    if df: date_tag += df.strftime("%Y%m%d")
-    if dt: date_tag += f"-{dt.strftime('%Y%m%d')}"
-    if not date_tag:
-        date_tag = "all"
-    fname = f"failed_{level}_{date_tag}.{format}"
-
-    # ---- CSV ----
-    if format == "csv":
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(columns)
-        writer.writerows(data)
-        return StreamingResponse(
-            io.BytesIO(buf.getvalue().encode("utf-8-sig")),
-            media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'}
-        )
-
-    # ---- XLSX (fallback to CSV if xlsxwriter missing) ----
-    try:
-        import xlsxwriter  # ensure xlsxwriter>=3.2.0 installed
-        out = io.BytesIO()
-        wb = xlsxwriter.Workbook(out, {'in_memory': True})
-        ws = wb.add_worksheet("failed")
-        # header
-        for j, h in enumerate(columns):
-            ws.write(0, j, h)
-        # rows
-        for i, row in enumerate(data, start=1):
-            for j, val in enumerate(row):
-                ws.write(i, j, "" if val is None else val)
-        wb.close()
-        out.seek(0)
-        return StreamingResponse(
-            out,
-            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'}
-        )
-    except Exception as e:
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(columns)
-        writer.writerows(data)
-        fallback = f"failed_{level}_{date_tag}.csv"
-        return StreamingResponse(
-            io.BytesIO(buf.getvalue().encode("utf-8-sig")),
-            media_type="text/csv",
-            headers={
-                "Content-Disposition": f'attachment; filename="{fallback}"',
-                "X-Note": f"xlsx unavailable: {type(e).__name__}"
-            }
-        )
-# =================== /Insights: Summary (STEP 1) ===================
-
 @app.get("/insights/summary")
 def insights_summary(
-    view: Granularity = "weekly",          # default weekly
+    view: Granularity = "weekly",
     year: Optional[int] = None,
     month: Optional[int] = None,
     week: Optional[int] = None,
-    active_window_seconds: int = 15,      # we'll use this in Step 2 (active users)
-    _: str = Depends(admin_guard),         # keep your guard; middleware later
+    lang: Optional[str] = Query(None, description="language filter: en | ja"),
+    active_window_seconds: int = 15,
+    _: str = Depends(admin_guard),
 ):
+    # ---- window + common fragments ----
     start_utc, end_utc = _window_for(view, year, month, week)
+    s_str = start_utc.strftime("%Y-%m-%d %H:%M:%S")
+    e_str = end_utc.strftime("%Y-%m-%d %H:%M:%S")
 
-    # Use plain strings to avoid any timezone coercion by the driver
-    s_str = start_utc.strftime('%Y-%m-%d %H:%M:%S')
-    e_str = end_utc.strftime('%Y-%m-%d %H:%M:%S')
+    labels   = _series_labels(view)
+    dt_expr  = "COALESCE(m.created_utc, m.ts)"
+    bucket   = _bucket_sql(view, dt_expr)
 
-    # clamp snapshot window 5s..1h
+    # language filter (sessions.lang)
+    lang_norm  = _norm_lang(lang) if lang else None
+    cond_lang  = (" AND s.lang = :lang") if lang_norm else ""
+    bind_lang  = ({"lang": lang_norm}   ) if lang_norm else {}
+
+    # active users snapshot clamp (5s..1h)
     aw = max(5, min(active_window_seconds, 3600))
 
-    # one param bag for all queries
-    params = {"s": s_str, "e": e_str, "aw": aw}
+    def expand_simple(rows: list[dict]) -> list[dict]:
+        # rows like [{"b": 1, "c": 10}, ...] → [{"label":"W1","value":10}, ...]
+        by = {int(r["b"]): int(r["c"]) for r in rows}
+        out = []
+        for i, lab in enumerate(labels, start=1):
+            out.append({"label": lab, "value": by.get(i, 0)})
+        return out
+
+    def expand_um(rows: list[dict]) -> list[dict]:
+        # rows like [{"b":1,"ok":5,"mis":2}, ...] → [{"label":"W1","understood":5,"misunderstood":2}, ...]
+        by = {int(r["b"]): (int(r["ok"]), int(r["mis"])) for r in rows}
+        out = []
+        for i, lab in enumerate(labels, start=1):
+            ok, mis = by.get(i, (0, 0))
+            out.append({"label": lab, "understood": ok, "misunderstood": mis})
+        return out
 
     with ENGINE.begin() as cx:
-        # STEP 1: Total Users = active members in project_members
+        # ===== Tiles =====
+        # 1) total users = active members
         total_users = cx.execute(
             text("SELECT COUNT(*) FROM project_members WHERE is_active=1")
         ).scalar() or 0
 
+        # 2) active users (snapshot) = distinct human users in last N seconds
         active_users = cx.execute(
-            text("""
-                SELECT COUNT(DISTINCT user_id)
-                FROM messages
-                WHERE role = 'user'
-                    AND ts >= (NOW() - INTERVAL :secs SECOND)
+            text(f"""
+                SELECT COUNT(DISTINCT m.user_id)
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='user'
+                  AND m.ts >= (NOW() - INTERVAL :aw SECOND)
+                  {cond_lang}
             """),
-            {"secs": max(5, min(active_window_seconds, 3600))},  # clamp 5s..1h
+            {"aw": aw, **bind_lang},
         ).scalar() or 0
 
-        # 3) Chats = total messages in the selected window
-        chats = cx.execute(
-            text("""
+        # 3) chats in the window
+        chats_total = cx.execute(
+            text(f"""
                 SELECT COUNT(*)
-                FROM messages
-                WHERE created_utc >= :s AND created_utc < :e
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
             """),
-            {"s": start_utc, "e": end_utc},
-        ).scalar() or 0    
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).scalar() or 0
 
-        # 4) Understood %: only BOT replies inside the window
+        # 4) understood % on bot turns in the window
         row = cx.execute(
-            text("""
+            text(f"""
                 SELECT
-                SUM(CASE WHEN is_failed = 0 THEN 1 ELSE 0 END) AS ok_cnt,
-                COUNT(*)                                       AS bot_cnt
-                FROM messages
-                WHERE role = 'bot'
-                AND COALESCE(created_utc, ts) >= :s
-                AND COALESCE(created_utc, ts) <  :e
+                  SUM(CASE WHEN m.is_failed = 0 THEN 1 ELSE 0 END) AS ok_cnt,
+                  COUNT(*) AS bot_cnt
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='bot'
+                  AND {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
             """),
-            params,
+            {"s": s_str, "e": e_str, **bind_lang},
         ).mappings().first() or {}
-
-
-        # 5) Positive ratings = feedback.rating > 0 in the window
-        positive_ratings = cx.execute(
-            text("""
-                SELECT COUNT(*)
-                FROM feedback
-                WHERE rating > 0
-                AND created_utc >= :s
-                AND created_utc <  :e
-            """),
-            params,
-        ).scalar() or 0
-
         ok_cnt  = int(row.get("ok_cnt") or 0)
         bot_cnt = int(row.get("bot_cnt") or 0)
-        understood_pct = round((ok_cnt * 100.0 / bot_cnt), 2) if bot_cnt else 0.0    
+        understood_pct = round((ok_cnt * 100.0 / bot_cnt), 2) if bot_cnt else 0.0
 
+        # 5) positive ratings
+        positive_ratings = cx.execute(
+            text("""
+                SELECT COUNT(*) FROM feedback
+                WHERE rating > 0 AND created_utc >= :s AND created_utc < :e
+            """),
+            {"s": s_str, "e": e_str},
+        ).scalar() or 0
 
-    # Other tiles will be implemented in Steps 2..5
+        # ===== Series for charts =====
+        # Chats series
+        rows_chats = cx.execute(
+            text(f"""
+                SELECT {bucket} AS b, COUNT(*) AS c
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+                GROUP BY b
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
+        # New users series: first-ever message time per user (respecting lang filter)
+        first_bucket = _bucket_sql(view, "t.first_dt")
+        rows_new_users = cx.execute(
+            text(f"""
+                SELECT {first_bucket} AS b, COUNT(*) AS c
+                FROM (
+                  SELECT m.user_id, MIN({dt_expr}) AS first_dt
+                  FROM messages m
+                  LEFT JOIN sessions s ON s.session_id = m.session_id
+                  WHERE 1=1 {cond_lang}
+                  GROUP BY m.user_id
+                ) t
+                WHERE t.first_dt >= :s AND t.first_dt < :e
+                GROUP BY b
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
+        # Understood vs Misunderstood series (bot turns)
+        rows_um = cx.execute(
+            text(f"""
+                SELECT {bucket} AS b,
+                       SUM(CASE WHEN m.is_failed = 0 THEN 1 ELSE 0 END) AS ok,
+                       SUM(CASE WHEN m.is_failed <> 0 THEN 1 ELSE 0 END) AS mis
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='bot'
+                  AND {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+                GROUP BY b
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
+        # Top queries (user turns) — prefer intent, else trimmed message_text
+        rows_top = cx.execute(
+            text(f"""
+                SELECT
+                  COALESCE(NULLIF(m.intent,''), LEFT(TRIM(m.message_text), 80)) AS label,
+                  COUNT(*) AS c
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='user'
+                  AND {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+                GROUP BY label
+                ORDER BY c DESC
+                LIMIT 6
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
     return {
         "window": {
-            "view": view, "year": year, "month": month, "week": week,
+            "view": view,
+            "year": year, "month": month, "week": week,
             "start_utc": start_utc.isoformat() + "Z",
             "end_utc":   end_utc.isoformat() + "Z",
-            "active_window_seconds": active_window_seconds,
+            "lang": lang_norm,
+            "active_window_seconds": aw,
         },
         "tiles": {
-            "total_users": int(total_users),            # STEP 1  
-            "active_users": int(active_users),          # STEP 2
-            "chats": int(chats),                        # STEP 3
-            "understood_pct": understood_pct,           # STEP 4
-            "positive_ratings": int(positive_ratings),  # STEP 5
+            "total_users": int(total_users),
+            "active_users": int(active_users),
+            "chats": int(chats_total),
+            "understood_pct": understood_pct,
+            "positive_ratings": int(positive_ratings),
+        },
+        "series": {
+            "chats":               expand_simple(rows_chats),
+            "new_users":           expand_simple(rows_new_users),
+            "understood_vs_mis":   expand_um(rows_um),
+            "top_queries":         [{"label": r["label"], "value": int(r["c"])} for r in rows_top],
         },
     }
 
+
+
+@app.get("/admin/users/overview")
+def users_overview(_: str = Depends(admin_guard)):
+    """
+    Top tiles on Users page:
+    - total_users: total rows in project_members
+    - active_users: is_active=1
+    - inactive_users: is_active=0
+    """
+    with ENGINE.begin() as cx:
+        total_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members")
+        ).scalar() or 0
+
+        active_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members WHERE is_active=1")
+        ).scalar() or 0
+
+        inactive_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members WHERE is_active=0")
+        ).scalar() or 0
+
+    return {
+        "total_users": int(total_users),
+        "active_users": int(active_users),
+        "inactive_users": int(inactive_users),
+    }
+
+
+from typing import Optional, Literal
+
+UserStatusFilter = Literal["active", "inactive", "all"]
+
+@app.get("/admin/users")
+def users_list(
+    status: UserStatusFilter = "all",           # active | inactive | all
+    limit: int = 20,                            # 1..100 (ignored for export=1)
+    offset: int = 0,                            # 0..    (ignored for export=1)
+    q: Optional[str] = None,                    # search on name/email
+    export: int = 0,                            # 0=json (default), 1=Excel download
+    _: str = Depends(admin_guard),
+):
+    """
+    Users list for the Users page.
+    - JSON: pagination + total_count
+    - Excel (export=1): same filters, ALL matching rows (capped)
+    conversations = DISTINCT sessions per user
+    """
+
+    # ---- filters / params
+    limit  = max(1, min(limit, 100))
+    offset = max(0, offset)
+
+    wheres = []
+    params: dict = {}
+
+    if status == "active":
+        wheres.append("pm.is_active = 1")
+    elif status == "inactive":
+        wheres.append("pm.is_active = 0")
+    # 'all' => no is_active predicate
+
+    if q:
+        wheres.append("(pm.name LIKE :q OR pm.email LIKE :q)")
+        params["q"] = f"%{q.strip()}%"
+
+    where_sql = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+
+    # ---- base SQLs (shared by JSON & Export)
+    sql_items_base = f"""
+        SELECT
+          pm.id,
+          pm.name,
+          pm.email,
+          pm.is_active,
+          COALESCE(sess.cnt, 0) AS conversations
+        FROM project_members pm
+        LEFT JOIN (
+          SELECT s.user_id, COUNT(DISTINCT s.session_id) AS cnt
+          FROM sessions s
+          GROUP BY s.user_id
+        ) AS sess
+          ON sess.user_id = pm.email   -- users.user_id == email in this app
+        {where_sql}
+        ORDER BY pm.name ASC
+    """
+    sql_count = f"SELECT COUNT(*) FROM project_members pm {where_sql}"
+
+    # ---- JSON mode
+    if not export:
+        sql_paginated = sql_items_base + " LIMIT :lim OFFSET :off"
+        with ENGINE.begin() as cx:
+            rows = cx.execute(
+                text(sql_paginated),
+                {**params, "lim": limit, "off": offset},
+            ).mappings().all()
+            total_count = cx.execute(text(sql_count), params).scalar() or 0
+
+        return {
+            "total_count": int(total_count),
+            "limit": limit,
+            "offset": offset,
+            "items": [
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "email": r["email"],
+                    "is_active": int(r["is_active"] or 0),
+                    "conversations": int(r["conversations"] or 0),
+                }
+                for r in rows
+            ],
+        }
+
+    # ---- Export mode (Excel)
+    # cap export size to avoid memory blow-ups
+    MAX_EXPORT = 50000
+    sql_export = sql_items_base + f" LIMIT {MAX_EXPORT}"
+
+    with ENGINE.begin() as cx:
+        rows = cx.execute(text(sql_export), params).mappings().all()
+        total_count = cx.execute(text(sql_count), params).scalar() or 0
+
+    # build XLSX in-memory
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Users")
+
+    # formats
+    fmt_hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
+    fmt_txt = wb.add_format({"border": 1})
+    fmt_num = wb.add_format({"border": 1, "num_format": "0"})
+
+    # header
+    headers = ["ID", "Name", "Email", "Status", "Conversations"]
+    for c, h in enumerate(headers):
+        ws.write(0, c, h, fmt_hdr)
+
+    # rows
+    for r_idx, r in enumerate(rows, start=1):
+        status_str = "Active" if int(r["is_active"] or 0) == 1 else "Inactive"
+        ws.write(r_idx, 0, int(r["id"]), fmt_num)
+        ws.write(r_idx, 1, r["name"] or "", fmt_txt)
+        ws.write(r_idx, 2, r["email"] or "", fmt_txt)
+        ws.write(r_idx, 3, status_str, fmt_txt)
+        ws.write(r_idx, 4, int(r["conversations"] or 0), fmt_num)
+
+    # column widths
+    ws.set_column(0, 0, 8)    # ID
+    ws.set_column(1, 1, 26)   # Name
+    ws.set_column(2, 2, 30)   # Email
+    ws.set_column(3, 3, 12)   # Status
+    ws.set_column(4, 4, 15)   # Conversations
+
+    # meta (top-right note)
+    ws.write(0, len(headers) + 2, "Total (filtered):", fmt_hdr)
+    ws.write(0, len(headers) + 3, int(total_count), fmt_num)
+
+    wb.close()
+    buf.seek(0)
+
+    filename = "users_export.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 import uvicorn
 
