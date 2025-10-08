@@ -1219,10 +1219,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                             : ""
                         }`}
                       >
-                        {isLoadingSubcategories &&
-                          selectedCategory === categoryLabel && (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          )}
                         {categoryLabel}
                       </button>
                     );
@@ -1343,10 +1339,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                                   : ""
                               }`}
                             >
-                              {isLoadingQuestions &&
-                                selectedSubcategory === subcategoryLabel && (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                )}
                               {subcategoryLabel}
                             </button>
                           );
@@ -1461,19 +1453,12 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                 </div>
               ))}
 
-              {/* Loading indicator for user queries */}
-              {isLoadingUserQuery && (
+              {/* Loading indicator for any API call */}
+              {(isLoadingUserQuery || isLoadingSubcategories || isLoadingQuestions || isLoadingAnswer) && (
                 <div className="flex items-center mb-4">
                   <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
-                    <div className="flex items-start space-x-3">
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-2">
-                          <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
-                          <p className="text-gray-600 text-sm">
-                            {t("processingQuestion")}
-                          </p>
-                        </div>
-                      </div>
+                    <div className="flex justify-center">
+                      <div className="w-3 h-3 bg-gray-400 rounded-full animate-pulse"></div>
                     </div>
                   </div>
                 </div>
