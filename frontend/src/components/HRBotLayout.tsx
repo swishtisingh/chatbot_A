@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
@@ -18,6 +19,8 @@ const HRBotLayout = () => {
 
   console.log('HRBotLayout');
 
+  const navigate = useNavigate();
+  const location = useLocation();
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -26,6 +29,18 @@ const HRBotLayout = () => {
   const [activeSessionId, setActiveSessionId] = useState(null);
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
+
+  // Set language based on URL
+  useEffect(() => {
+    if (location.pathname === "/hr-bot-ja") {
+      setSelectedLanguage("Japanese");
+    } else if (location.pathname === "/hr-bot-en") {
+      setSelectedLanguage("English");
+    } else {
+      // Default to English for root path
+      setSelectedLanguage("English");
+    }
+  }, [location.pathname]);
 
   // Check if device is mobile
   useEffect(() => {
@@ -68,11 +83,37 @@ const HRBotLayout = () => {
   };
 
   const handleLanguageChange = (language) => {
-    setSelectedLanguage(language);
+    // Reset the chat to welcome screen
+    if (window.resetWelcomeScreen) {
+      window.resetWelcomeScreen();
+    }
+    setActiveSessionId(null);
+    setCurrentSessionId('');
+    if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+      sidebarRef.current.setSelectedSession(null);
+    }
+
+    // Create a new session
+    const initializeNewSession = async () => {
+      const sessionResponse = await createNewSession();
+      if (sessionResponse.success) {
+        console.log('New session created after language change:', sessionResponse.sessionId);
+      }
+    };
+    initializeNewSession();
+
+    // Update URL based on language
+    if (language === "Japanese") {
+      navigate("/hr-bot-ja");
+    } else {
+      navigate("/hr-bot-en");
+    }
   };
 
   const handleLogin = () => {
     setIsAuthenticated(true);
+    // Route to home page after login (default English)
+    navigate("/hr-bot-en");
   };
 
   const handleLogout = () => {
