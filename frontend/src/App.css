@@ -44,3 +44,9 @@
 ::-webkit-scrollbar {
   width: 3px;
 }
+
+
+.highlightPart {
+  padding: 8px 12px !important;
+  border-radius: 20px !important;
+}

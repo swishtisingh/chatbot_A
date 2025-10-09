@@ -40,10 +40,11 @@ interface ChatInterfaceProps {
   setIsExpanded: (expanded: boolean) => void;
   selectedLanguage: string;
   onHistoryUpdate?: () => void;
+  onSessionCreated?: (sessionId: string) => void;
 }
 
 const ChatInterface = forwardRef<any, ChatInterfaceProps>(
-  ({ isExpanded, setIsExpanded, selectedLanguage, onHistoryUpdate }, ref) => {
+  ({ isExpanded, setIsExpanded, selectedLanguage, onHistoryUpdate, onSessionCreated }, ref) => {
     const { t } = useTranslation(selectedLanguage);
     const { toast } = useToast();
     const [message, setMessage] = useState("");
@@ -913,8 +914,12 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         // Create a new session when user clicks the input box
         try {
           const sessionResponse = await createNewSession();
-          if (sessionResponse.success) {
+          if (sessionResponse.success && sessionResponse.sessionId) {
             console.log('New session created on input click:', sessionResponse.sessionId);
+            // Notify parent component about the new session
+            if (onSessionCreated) {
+              onSessionCreated(sessionResponse.sessionId);
+            }
           } else {
             console.error('Failed to create session:', sessionResponse.message);
           }

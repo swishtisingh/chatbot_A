@@ -168,6 +168,15 @@ const HRBotLayout = () => {
     }
   };
 
+  const handleSessionCreated = (sessionId: string) => {
+    // Update the active session ID
+    setActiveSessionId(sessionId);
+    // Update sidebar with the new session
+    if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+      sidebarRef.current.setSelectedSession(sessionId);
+    }
+  };
+
   // Show login page if not authenticated
   if (!isAuthenticated) {
     return <LoginPage onLogin={handleLogin} selectedLanguage={selectedLanguage} onLanguageChange={handleLanguageChange} />;
@@ -221,7 +230,7 @@ const HRBotLayout = () => {
         />
 
         <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
-          <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} onHistoryUpdate={handleHistoryUpdate} />
+          <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} onHistoryUpdate={handleHistoryUpdate} onSessionCreated={handleSessionCreated} />
         </main>
       </div>
     </div>

@@ -8,13 +8,14 @@ import { useTranslation } from "@/utils/translations";
 interface WelcomeScreenProps {
   selectedLanguage: string;
   onHistoryUpdate?: () => void;
+  onSessionCreated?: (sessionId: string) => void;
 }
 
 interface WelcomeScreenRef {
   loadSessionMessages: (sessionData: any) => void;
 }
 
-const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ selectedLanguage, onHistoryUpdate }, ref) => {
+const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ selectedLanguage, onHistoryUpdate, onSessionCreated }, ref) => {
 
   console.log('WelcomeScreen');
 
@@ -112,6 +113,7 @@ const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ select
           setIsExpanded={setIsExpanded}
           selectedLanguage={selectedLanguage}
           onHistoryUpdate={onHistoryUpdate}
+          onSessionCreated={onSessionCreated}
         />
       </div>
     </div>
