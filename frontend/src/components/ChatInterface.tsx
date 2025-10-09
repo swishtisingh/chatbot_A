@@ -73,6 +73,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
     const [isLoadingAnswer, setIsLoadingAnswer] = useState(false);
     const [isLoadingUserQuery, setIsLoadingUserQuery] = useState(false); // New loading state for user queries
+    const [isLoadingSession, setIsLoadingSession] = useState(false); // Loading state for session messages
 
     // Button disable state
     const [isCategoryDisabled, setIsCategoryDisabled] = useState(false);
@@ -448,6 +449,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         setIsLoadingQuestions(false);
         setIsLoadingAnswer(false);
         setIsLoadingUserQuery(false);
+        setIsLoadingSession(false);
         setIsCategoryDisabled(false);
         setIsSubcategoryDisabled(false);
         setClickedQuestions([]);
@@ -464,6 +466,26 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         }
       },
       loadSessionMessages: (sessionData) => {
+        // Check if this is a loading state
+        if (sessionData.isLoading) {
+          setIsLoadingSession(true);
+          // Reset the chat first
+          setChatMessages([]);
+          setMessage("");
+          setSelectedCategory(null);
+          setSelectedSubcategory(null);
+          setSelectedQuestion(null);
+          setCategories([]);
+          setSubcategories([]);
+          setQuestions([]);
+          setWelcomeMessage("");
+          setFeedbackState({});
+          return;
+        }
+
+        // Loading complete
+        setIsLoadingSession(false);
+
         // Reset the chat first
         setChatMessages([]);
         setMessage("");
@@ -1194,7 +1216,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               }}
             >
               {/* Initial Assistant Welcome Message - Shows API response */}
-              {(welcomeMessage || (isExpanded && chatMessages.length === 0)) && (
+              {(welcomeMessage || (isExpanded && chatMessages.length === 0 && !isLoadingSession)) && (
                 <div className="flex items-center mb-4">
                   <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
                     <div className="flex items-start space-x-3">
@@ -1513,7 +1535,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               ))}
 
               {/* Loading indicator for any API call */}
-              {(isLoadingUserQuery || isLoadingSubcategories || isLoadingQuestions || isLoadingAnswer) && (
+              {(isLoadingUserQuery || isLoadingSubcategories || isLoadingQuestions || isLoadingAnswer || isLoadingSession) && (
                 <div className="flex items-center mb-4">
                   <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
                     <div className="flex justify-center">
