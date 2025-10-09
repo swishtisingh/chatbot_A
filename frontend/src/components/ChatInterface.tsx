@@ -168,18 +168,64 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       } else {
         // Convert newlines to paragraphs for all plain text content
         if (processed.includes('\n')) {
-          processed = processed
-            .split('\n')
-            .map(line => line.trim())
-            .filter(line => line.length > 0)
-            .map(line => {
+          const lines = processed.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+          let html = '';
+          let inList = false;
+
+          for (let i = 0; i < lines.length; i++) {
+            let line = lines[i];
+
+            // Check if line is a numbered list item (e.g., "1. ", "2. ", etc.)
+            const numberedListMatch = line.match(/^(\d+)\.\s+(.+)/);
+
+            if (numberedListMatch) {
+              const listContent = numberedListMatch[2];
+
+              // Start list if not already in one
+              if (!inList) {
+                html += '<ol class="list-decimal pl-6 space-y-2">';
+                inList = true;
+              }
+
+              // Convert markdown bold to HTML in list item
+              let processedContent = listContent.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+              // Convert markdown links in list item
+              if (hasMarkdownLinks(processedContent)) {
+                processedContent = convertMarkdownLinksToHtml(processedContent);
+              }
+
+              html += `<li>${processedContent}</li>`;
+            } else {
+              // Close list if we were in one
+              if (inList) {
+                html += '</ol>';
+                inList = false;
+              }
+
+              // Convert markdown bold to HTML
+              line = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+              // Convert markdown links
+              if (hasMarkdownLinks(line)) {
+                line = convertMarkdownLinksToHtml(line);
+              }
+
               // Check if line starts with Q) and make it bold
               if (line.match(/^Q\)/i)) {
-                return `<p><strong>${line}</strong></p>`;
+                html += `<p class="mb-2"><strong>${line}</strong></p>`;
+              } else {
+                html += `<p class="mb-2">${line}</p>`;
               }
-              return `<p>${line}</p>`;
-            })
-            .join('');
+            }
+          }
+
+          // Close list if still open
+          if (inList) {
+            html += '</ol>';
+          }
+
+          processed = html;
           isHtml = true;
         }
       }
@@ -1189,11 +1235,18 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           /* Style lists if they exist in the HTML */
           .message-html-content ul,
           .message-html-content ol {
-            margin: 0.5em 0;
+            margin: 0.75em 0;
             padding-left: 1.5em;
           }
           .message-html-content li {
-            margin: 0.25em 0;
+            margin: 0.5em 0;
+            line-height: 1.6;
+          }
+          .message-html-content ol {
+            list-style-type: decimal;
+          }
+          .message-html-content li strong {
+            font-weight: 600;
           }
         `}</style>
         <div
