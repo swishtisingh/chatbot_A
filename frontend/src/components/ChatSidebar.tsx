@@ -320,7 +320,6 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
                                     }`}
-                                    title={chat.fullTitle}
                                     onClick={() => handleChatClick(chat)}
                                   >
                                     <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
@@ -380,7 +379,6 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
                                     }`}
-                                    title={chat.fullTitle}
                                     onClick={() => handleChatClick(chat)}
                                   >
                                     <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
@@ -440,7 +438,6 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
                                     }`}
-                                    title={chat.fullTitle}
                                     onClick={() => handleChatClick(chat)}
                                   >
                                     <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
@@ -500,7 +497,6 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
                                     }`}
-                                    title={chat.fullTitle}
                                     onClick={() => handleChatClick(chat)}
                                   >
                                     <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
@@ -560,7 +556,6 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
                                     }`}
-                                    title={chat.fullTitle}
                                     onClick={() => handleChatClick(chat)}
                                   >
                                     <MessageSquare className={`w-4 h-4 flex-shrink-0 ${
