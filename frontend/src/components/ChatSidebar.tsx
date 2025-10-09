@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react";
 import { Menu, MessageSquare, MoreVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import NewChat from "@/assets/NewChat.svg";
 // import HRLogo from "@/assets/HR Logo.svg";
 import HRLogo from "@/assets/hr_logo.svg";
@@ -275,8 +276,13 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
               </h3>
               <div className="space-y-1">
                 {isLoading ? (
-                  <div className="text-center py-8 text-gray-400 text-sm">
-                    <p>{t("loading")} </p>
+                  <div className="space-y-3">
+                    {[...Array(5)].map((_, i) => (
+                      <div key={i} className="flex items-center gap-2 p-3">
+                        <Skeleton className="h-4 w-4 rounded" />
+                        <Skeleton className="h-4 flex-1" />
+                      </div>
+                    ))}
                   </div>
                 ) : recentChats.length === 0 ? (
                   <div className="text-center py-8 text-gray-400 text-sm">
