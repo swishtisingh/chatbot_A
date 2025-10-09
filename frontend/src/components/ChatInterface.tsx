@@ -559,6 +559,22 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               // Convert markdown links to HTML
               processedAnswer = convertMarkdownLinksToHtml(cleanAnswer);
               isHtmlContent = true;
+            } else {
+              // Convert plain text with newlines to HTML
+              // Replace newlines with <br> tags and wrap in paragraphs
+              processedAnswer = cleanAnswer
+                .split('\n')
+                .map(line => line.trim())
+                .filter(line => line.length > 0)
+                .map(line => {
+                  // Check if line starts with Q) and make it bold
+                  if (line.match(/^Q\)/i)) {
+                    return `<p><strong>${line}</strong></p>`;
+                  }
+                  return `<p>${line}</p>`;
+                })
+                .join('');
+              isHtmlContent = true;
             }
 
             // Create assistant response with the processed answer
