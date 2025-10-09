@@ -477,10 +477,11 @@ export const apiService = {
     try {
       const finalUserId = userId || currentUserId;
 
-      const response = await fetch(`${API_BASE_URL}/history?user_id=${finalUserId}&limit=${limit}&offset=${offset}`, {
+      const response = await fetch(`${API_BASE_URL}/history?limit=${limit}&offset=${offset}`, {
         method: 'GET',
         headers: {
-          'accept': 'application/json'
+          'accept': 'application/json',
+          'x-user-id': finalUserId
         }
       });
 
@@ -490,14 +491,24 @@ export const apiService = {
 
       const data = await response.json();
 
-      // Handle the API response structure
+      // Handle the API response structure - backend returns items directly with limit/offset
       if (data && Array.isArray(data.items)) {
+        // Map backend response to frontend expected format
+        const mappedItems = data.items.map(item => ({
+          session_id: item.session_id,
+          title: item.title,
+          lang: item.lang || null,
+          updated_at: item.updated_utc || item.updated_at || '',
+          message_count: 0, // Backend doesn't provide this yet
+          last_message_preview: item.title || '' // Use title as preview for now
+        }));
+
         return {
           success: true,
           message: 'Successfully retrieved chat history',
           data: {
-            items: data.items,
-            total: data.total || data.items.length
+            items: mappedItems,
+            total: mappedItems.length
           }
         };
       } else {
