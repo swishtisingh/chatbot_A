@@ -6,11 +6,16 @@ export default function DataTable({
   initialSort = { key: null, dir: "asc" },
   pageSizeOptions = [5, 10, 20],
   defaultPageSize = 6,
-  onExport,  // optional override
+  onExport,
+  page: controlledPage,
+  setPage: setControlledPage,
+  totalPages: controlledTotalPages,
 }) {
   const [sort, setSort] = useState(initialSort);
   const [pageSize, setPageSize] = useState(defaultPageSize);
-  const [page, setPage] = useState(1);
+  const [internalPage, setInternalPage] = useState(1);
+  const page = typeof controlledPage === 'number' ? controlledPage : internalPage;
+  const setPage = setControlledPage || setInternalPage;
 
   const sortedRows = useMemo(() => {
     if (!sort.key) return rows;
@@ -26,9 +31,11 @@ export default function DataTable({
     return next;
   }, [rows, columns, sort]);
 
-  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
-  const start = (page - 1) * pageSize;
-  const pageRows = sortedRows.slice(start, start + pageSize);
+  const totalPages = typeof controlledTotalPages === 'number' ? controlledTotalPages : Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  // If using controlled pagination (server-side), do not slice rows
+  const pageRows = (typeof controlledPage === 'number' && typeof controlledTotalPages === 'number')
+    ? sortedRows // show all rows for this page
+    : sortedRows.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
 
   const requestSort = (key) => {
     setPage(1);

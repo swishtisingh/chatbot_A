@@ -1,24 +1,14 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { FaUsers, FaUserCheck, FaUserTimes, FaUserPlus } from "react-icons/fa";
-import KpiGrid, { KpiItem } from "./components/KpiGrid"; // ← adjust if your path differs
-import DataTable from "./components/DataTable"; // reusable table
+import KpiGrid, { KpiItem } from "./components/KpiGrid";
+import DataTable from "./components/DataTable";
+import Loader from "./components/Loader";
+import { getUsers, GetUsersResponse, UserApi } from "../../services/adminDashboardService";
 
-// ----- inline demo data (replace with API later) -----
-const userKpis = [
-  { title: "Total Users", value: "15K", icon: <FaUsers color="#1B8EA6" /> },
-  { title: "Active Users", value: "12K", icon: <FaUserCheck color="#1B8EA6" /> },
-  { title: "Inactive Users", value: "2K", icon: <FaUserTimes color="#1B8EA6" /> },
-  { title: "New Users", value: "1K", icon: <FaUserPlus color="#1B8EA6" />}
-];
-
-const usersRows = [
-  { id: "12345", name: "Jake Thompson", conversations: 30, status: "Active", avatar: "https://i.pravatar.cc/48?img=1" },
-  { id: "12346", name: "Gina Patel", conversations: 20, status: "Inactive", avatar: "https://i.pravatar.cc/48?img=2" },
-  { id: "12347", name: "Alice Johnson", conversations: 15, status: "New", avatar: "https://i.pravatar.cc/48?img=3" },
-  { id: "12348", name: "David Kim", conversations: 10, status: "New", avatar: "https://i.pravatar.cc/48?img=4" },
-  { id: "12349", name: "Noah Wilson", conversations: 14, status: "Active", avatar: "https://i.pravatar.cc/48?img=5" },
-  { id: "12350", name: "Quinn Brown", conversations: 17, status: "Active", avatar: "https://i.pravatar.cc/48?img=6" },
-];
+// Helper to map is_active to status string
+function getStatus(is_active: number) {
+  return is_active === 1 ? "Active" : "Inactive";
+}
 
 // small shared badge (kept here per your ask)
 function StatusBadge({ status }) {
@@ -48,7 +38,7 @@ const usersColumns = [
     width: "min-w-[240px]",
     render: (row) => (
       <div className="flex items-center gap-3">
-        <img src={row.avatar} alt={row.name} className="h-9 w-9 rounded-full object-cover" />
+        {/* <img src={row.avatar} alt={row.name} className="h-9 w-9 rounded-full object-cover" /> */}
         <span className="text-[15px] font-medium text-gray-800">{row.name}</span>
       </div>
     ),
@@ -86,49 +76,101 @@ const ICONS = {
   new: <FaUserPlus className="text-[#1B8EA6]" />,
 };
 
-export default function Users() {
-  return (
-    <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
-      {/* Title */}
-      <h2 className="text-2xl font-semibold">Users</h2>
-
-      {/* KPI row */}
-    <div>
-      <KpiGrid items={userKpis} />
-    </div>
-
-      {/* Users list card with toolbar like the design */}
-      <div className="border border-gray-200 bg-white">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
-          <h3 className="text-xl font-semibold">Users List</h3>
-          <div className="flex items-center gap-3">
-            <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
-              <span className="text-base leading-none">↧</span> Export
-            </button>
-            <div className="relative">
-              <select className="appearance-none pr-9 pl-4 py-2 rounded-full border border-gray-300 text-sm text-slate-700">
-                <option>Sort By</option>
-                <option value="name">Name</option>
-                <option value="id">User ID</option>
-                <option value="conversations">Conversations</option>
-                <option value="status">Status</option>
-              </select>
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">˅</span>
+  function Users() {
+    const [users, setUsers] = useState<UserApi[]>([]);
+    const [totalCount, setTotalCount] = useState(0);
+    const [loading, setLoading] = useState(false);
+    const [page, setPage] = useState(1);
+    const pageSize = 20;
+    // KPIs
+    const [kpis, setKpis] = useState<KpiItem[]>([]);
+  
+    useEffect(() => {
+      let ignore = false;
+      async function fetchUsers() {
+        setLoading(true);
+        try {
+          const res = await getUsers({ status: 'active', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'you@company.com' });
+          if (ignore) return;
+          setUsers(res.items);
+          setTotalCount(res.total_count);
+          // KPIs: total users, active users, inactive users, new users (dummy for now)
+          setKpis([
+            { title: "Total Users", value: String(res.total_count), icon: <FaUsers color="#1B8EA6" /> },
+            { title: "Active Users", value: String(res.items.filter(u => u.is_active === 1).length), icon: <FaUserCheck color="#1B8EA6" /> },
+            { title: "Inactive Users", value: String(res.items.filter(u => u.is_active !== 1).length), icon: <FaUserTimes color="#1B8EA6" /> },
+            { title: "New Users", value: "-", icon: <FaUserPlus color="#1B8EA6" /> },
+          ]);
+        } catch (e) {
+          setUsers([]);
+          setTotalCount(0);
+        } finally {
+          setLoading(false);
+        }
+      }
+      fetchUsers();
+      return () => { ignore = true; };
+    }, [page]);
+  
+    // Pagination logic
+    const totalPages = Math.ceil(totalCount / pageSize);
+  
+    // Map API users to table rows
+    const rows = users.map(u => ({
+      ...u,
+      status: getStatus(u.is_active),
+      avatar: `https://i.pravatar.cc/48?u=${u.email}`,
+    }));
+  
+    return (
+      <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
+        <h2 className="text-2xl font-semibold">Users</h2>
+        <div>
+          <KpiGrid items={kpis} />
+        </div>
+        <div className="border border-gray-200 bg-white relative">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
+            <h3 className="text-xl font-semibold">Users List</h3>
+            <div className="flex items-center gap-3">
+              <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
+                <span className="text-base leading-none">↧</span> Export
+              </button>
+              {/* Sort dropdown can be implemented here if needed */}
+              <div className="relative">
+                <select className="appearance-none pr-9 pl-4 py-2 rounded-full border border-gray-300 text-sm text-slate-700">
+                  <option>Sort By</option>
+                  <option value="id">Chat ID</option>
+                  <option value="title">Title</option>
+                  <option value="rating">Rating</option>
+                  <option value="date">Date</option>
+                  <option value="status">Status</option>
+                </select>
+                {/* <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">˅</span> */}
+              </div>
             </div>
           </div>
-        </div>
-
-        {/* Reusable table */}
-        <div className="">
-          <DataTable
-            columns={usersColumns}
-            rows={usersRows}
-            initialSort={{ key: "name", dir: "asc" }}
-            defaultPageSize={6}
-            onExport={() => {}}
-          />
+          <div>
+            <DataTable
+              columns={usersColumns}
+              rows={rows}
+              initialSort={{ key: "name", dir: "asc" }}
+              defaultPageSize={pageSize}
+              onExport={() => {}}
+              pageSizeOptions={[20]}
+              // Custom pagination
+              page={page}
+              setPage={setPage}
+              totalPages={totalPages}
+            />
+          </div>
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-60 z-50">
+              <Loader message="Loading users..." />
+            </div>
+          )}
         </div>
       </div>
-    </div>
-  );
-}
+    );
+  }
+  
+  export default Users;

@@ -11,7 +11,7 @@ function KpiCard({ title, value, icon }: { title: string; value: string; icon?: 
   return (
     <div className="relative rounded-xl bg-[#ECF8FB] border border-[#DDEFF4] shadow-sm p-4 overflow-hidden">
       <span className="absolute left-0 top-0 h-full w-2 bg-[#1B8EA6] rounded-l-xl" />
-      <div className="text-sm text-gray-600">{title}</div>
+      <div className="text-sm font-medium text-gray-600">{title}</div>
       <div className="mt-2 flex items-center justify-between">
         <div className="text-[28px] leading-none font-bold text-[#0B2E33]">{value}</div>
         <div className="h-9 w-9 rounded-full grid place-items-center bg-white/70">{icon}</div>

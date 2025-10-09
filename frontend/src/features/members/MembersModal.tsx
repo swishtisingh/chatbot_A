@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import CustomDropdown from "../../pages/admin/components/CustomDropdown";
 import {
   AlertDialog,
   AlertDialogTrigger,
@@ -142,16 +143,16 @@ export default function MembersModal({ trigger, onAdd }: Props) {
             >
               {role === "" ? "Select a role" : role === "member" ? "Member" : role === "admin" ? "Admin" : role === "super_admin" ? "Super Admin" : role}
             </button>
-  {roleDropdownOpen && (
-    <div
-      className="absolute left-0 top-full mt-1 bg-white border border-gray-300 rounded-lg w-full max-h-40 overflow-y-auto z-10 shadow-md dropdownStylePnc"
-      tabIndex={-1}
-    >
-      <div className="px-4 py-2 hover:bg-[#FFE0E0] cursor-pointer" onMouseDown={() => { setRole("member"); setRoleError(""); setRoleDropdownOpen(false); }}>Member</div>
-      <div className="px-4 py-2 hover:bg-[#FFE0E0] cursor-pointer" onMouseDown={() => { setRole("admin"); setRoleError(""); setRoleDropdownOpen(false); }}>Admin</div>
-      <div className="px-4 py-2 hover:bg-[#FFE0E0] cursor-pointer" onMouseDown={() => { setRole("super_admin"); setRoleError(""); setRoleDropdownOpen(false); }}>Super Admin Control</div>
-    </div>
-  )}
+  <CustomDropdown
+    open={roleDropdownOpen}
+    options={[
+      { value: "member", label: "Member" },
+      { value: "admin", label: "Admin" },
+      { value: "super_admin", label: "Super Admin Control" },
+    ]}
+    onSelect={val => { setRole(val); setRoleError(""); }}
+    onClose={() => setRoleDropdownOpen(false)}
+  />
             {roleError && <span className="text-red-600 text-xs mt-1">{roleError}</span>}
           </label>
         </div>

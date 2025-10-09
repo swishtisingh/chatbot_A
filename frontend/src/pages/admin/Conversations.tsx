@@ -193,7 +193,7 @@ export default function Conversations() {
                 <option value="date">Date</option>
                 <option value="status">Status</option>
               </select>
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">˅</span>
+              {/* <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">˅</span> */}
             </div>
           </div>
         </div>
@@ -205,6 +205,11 @@ export default function Conversations() {
             initialSort={{ key: "date", dir: "desc" }}
             defaultPageSize={6}
             onExport={() => {}}
+            pageSizeOptions={[20]}
+              // Custom pagination
+            page={{}}
+            setPage={{}}
+            totalPages={{}}
           />
         </div>
       </div>
