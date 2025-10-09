@@ -163,6 +163,23 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         // Convert markdown links to HTML
         processed = convertMarkdownLinksToHtml(processed);
         isHtml = true;
+      } else {
+        // Convert newlines to paragraphs for all plain text content
+        if (processed.includes('\n')) {
+          processed = processed
+            .split('\n')
+            .map(line => line.trim())
+            .filter(line => line.length > 0)
+            .map(line => {
+              // Check if line starts with Q) and make it bold
+              if (line.match(/^Q\)/i)) {
+                return `<p><strong>${line}</strong></p>`;
+              }
+              return `<p>${line}</p>`;
+            })
+            .join('');
+          isHtml = true;
+        }
       }
 
       return { content: processed, isHtml };
@@ -589,11 +606,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               messageId: message_id, // Store message ID from API response
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
-
-            // Trigger history update callback after successful answer
-            if (onHistoryUpdate) {
-              onHistoryUpdate();
-            }
           } else {
             // Handle API failure - show fallback response
             const fallbackResponse = {
