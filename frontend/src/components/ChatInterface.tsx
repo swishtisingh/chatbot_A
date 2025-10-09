@@ -65,6 +65,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     const [subcategories, setSubcategories] = useState([]);
     const [questions, setQuestions] = useState([]);
     const [welcomeMessage, setWelcomeMessage] = useState("");
+    const [welcomeMessageId, setWelcomeMessageId] = useState(null);
 
     // Loading state
     const [isLoadingSubcategories, setIsLoadingSubcategories] = useState(false);
@@ -652,6 +653,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             const {
               subcategories: apiSubcategories,
               sub_category_description,
+              message_id,
             } = subcategoriesResponse.data;
 
             // Set subcategories from API
@@ -670,6 +672,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               content: assistantResponse,
               timestamp: Date.now(),
               showSubcategories: true, // Flag to show subcategories for this message
+              messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, response]);
           } else {
@@ -713,7 +716,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           );
 
           if (questionsResponse.success && questionsResponse.data) {
-            const { description, questions: apiQuestions } =
+            const { description, questions: apiQuestions, message_id } =
               questionsResponse.data;
 
             // Set questions from API
@@ -725,6 +728,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               content: "",
               timestamp: Date.now(),
               showQuestions: true, // Flag to show questions for this message
+              messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, response]);
           } else {
@@ -763,7 +767,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
           if (answerResponse.success && answerResponse.data) {
             // Updated to use the correct field names from the API response
-            const { answer_html, matched_question } = answerResponse.data;
+            const { answer_html, matched_question, message_id } = answerResponse.data;
 
             // Process the HTML to replace template variables if needed
             let processedHtml = answer_html || "";
@@ -792,6 +796,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               timestamp: Date.now(),
               isHtml: true, // Always true for answer responses since they may contain HTML or converted links
               matchedQuestion: matched_question || buttonText, // Store the matched question for reference
+              messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
 
@@ -896,11 +901,12 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           const apiResponse = await apiService.getCategories(languageCode);
 
           if (apiResponse.success && apiResponse.data) {
-            const { global_description, categories: apiCategories } =
+            const { global_description, categories: apiCategories, message_id } =
               apiResponse.data;
 
             // Set the welcome message from API - this will show in the initial welcome section
             setWelcomeMessage(global_description);
+            setWelcomeMessageId(message_id);
 
             // Set categories from API
             setCategories(apiCategories || []);
@@ -932,7 +938,8 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
     const handleThumbsUp = (messageIndex) => {
       console.log("Thumbs up for message:", messageIndex);
-      const message = chatMessages[messageIndex];
+      // Handle welcome message specially
+      const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
 
       // Check if already rated up
       const isAlreadyUp = feedbackState[messageIndex] === "up";
@@ -957,7 +964,8 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
     const handleThumbsDown = (messageIndex) => {
       console.log("Thumbs down for message:", messageIndex);
-      const message = chatMessages[messageIndex];
+      // Handle welcome message specially
+      const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
 
       // Check if already rated down
       const isAlreadyDown = feedbackState[messageIndex] === "down";
@@ -982,7 +990,8 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
     const handleFeedbackSubmit = async () => {
       const { messageIndex, rating, comments } = feedbackModalData;
-      const message = chatMessages[messageIndex];
+      // Handle welcome message specially
+      const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
 
       // Validate comments - require for both positive and negative feedback
       if (!comments.trim()) {

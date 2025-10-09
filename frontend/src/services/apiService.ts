@@ -76,6 +76,7 @@ interface ApiResponse {
   data?: {
     global_description: string;
     categories: Category[];
+    message_id?: number;
   } | null;
 }
 
@@ -91,6 +92,7 @@ interface SubcategoriesResponse {
   data?: {
     subcategories: Subcategory[];
     sub_category_description?: string;
+    message_id?: number;
   } | null;
 }
 
@@ -106,6 +108,7 @@ interface QuestionsResponse {
   data?: {
     description: string;
     questions: Question[];
+    message_id?: number;
   } | null;
 }
 
@@ -115,6 +118,7 @@ interface AnswerResponse {
   data?: {
     answer_html: string;
     matched_question: string;
+    message_id?: number;
   } | null;
 }
 
@@ -196,7 +200,8 @@ export const apiService = {
           message: `Successfully loaded ${data.categories.length} categories`,
           data: {
             global_description: data.global_description,
-            categories: data.categories
+            categories: data.categories,
+            message_id: data.message_id
           }
         };
       } else {
@@ -245,7 +250,8 @@ export const apiService = {
           message: `Successfully loaded subcategories for ${category}`,
           data: {
             subcategories: data.subcategories || [],
-            sub_category_description: data.sub_category_description || ''
+            sub_category_description: data.sub_category_description || '',
+            message_id: data.message_id
           }
         };
       } else {
@@ -292,7 +298,8 @@ export const apiService = {
           message: `Successfully loaded ${data.questions.length} questions for ${subcategory}`,
           data: {
             description: data.description,
-            questions: data.questions
+            questions: data.questions,
+            message_id: data.message_id
           }
         };
       } else {
@@ -339,7 +346,8 @@ export const apiService = {
           message: 'Successfully retrieved answer',
           data: {
             answer_html: data.answer_html,
-            matched_question: data.matched_question || ''
+            matched_question: data.matched_question || '',
+            message_id: data.message_id
           }
         };
       } else {
@@ -469,10 +477,11 @@ export const apiService = {
     try {
       const finalUserId = userId || currentUserId;
 
-      const response = await fetch(`${API_BASE_URL}/history?user_id=${finalUserId}&limit=${limit}&offset=${offset}`, {
+      const response = await fetch(`${API_BASE_URL}/history?limit=${limit}&offset=${offset}`, {
         method: 'GET',
         headers: {
-          'accept': 'application/json'
+          'accept': 'application/json',
+          'x-user-id': finalUserId
         }
       });
 
@@ -482,14 +491,24 @@ export const apiService = {
 
       const data = await response.json();
 
-      // Handle the API response structure
+      // Handle the API response structure - backend returns items directly with limit/offset
       if (data && Array.isArray(data.items)) {
+        // Map backend response to frontend expected format
+        const mappedItems = data.items.map(item => ({
+          session_id: item.session_id,
+          title: item.title,
+          lang: item.lang || null,
+          updated_at: item.updated_utc || item.updated_at || '',
+          message_count: 0, // Backend doesn't provide this yet
+          last_message_preview: item.title || '' // Use title as preview for now
+        }));
+
         return {
           success: true,
           message: 'Successfully retrieved chat history',
           data: {
-            items: data.items,
-            total: data.total || data.items.length
+            items: mappedItems,
+            total: mappedItems.length
           }
         };
       } else {
