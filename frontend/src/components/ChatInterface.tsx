@@ -675,6 +675,11 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, response]);
+
+            // Trigger history update callback after successful subcategories fetch
+            if (onHistoryUpdate) {
+              onHistoryUpdate();
+            }
           } else {
             // Handle API failure - show fallback response and no subcategories
             const fallbackResponse = {
@@ -799,11 +804,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
-
-            // Trigger history update callback after successful answer
-            if (onHistoryUpdate) {
-              onHistoryUpdate();
-            }
           } else {
             // Handle API failure - show fallback response
             const fallbackResponse = {
