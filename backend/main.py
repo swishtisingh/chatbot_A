@@ -254,6 +254,29 @@ class MemberStatusIn(BaseModel):
     
 
 # ===== Helpers =====
+
+def _render_question_placeholders(text: str, question: str) -> str:
+    """Replace unresolved {{input.text}} / ${input.text} (and 'Q) {{input.text}}') with the real question."""
+    if not text:
+        return text
+    q = (question or "").strip()
+ 
+    # Common tokens used by some prompt templates
+    for pat in (r"\{\{\s*input\.text\s*\}\}", r"\$\{\s*input\.text\s*\}"):
+        text = re.sub(pat, q, text, flags=re.IGNORECASE)
+ 
+    # Handle 'Q) {{input.text}}' at start-of-string or start-of-line
+    text = re.sub(
+        r"(^|\n)\s*Q\)\s*\{\s*\{?\s*input\.text\s*\}?\s*\}\s*",
+        (r"\1Q) " + q),
+        text,
+        flags=re.IGNORECASE,
+    )
+ 
+    # Small cleanup
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    return text
+ 
 def _norm_lang(v: Optional[str]) -> str:
     l = (v or DEFAULT_LANG).lower()
     if l in ("ja", "jp", "jpn", "ja-jp"):  # normalize variants
@@ -694,30 +717,31 @@ def ask(
 ):
     print("question API got hit")
     import base64
-
+ 
     # ensure user & session rows
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
-
+ 
     # 1) log user message
     insert_message(session_id, user_id, role="user", text_msg=req.question)
-
+ 
     # hooks: non-blocking
     try:
         ensure_title_from_first_user_msg(session_id)
         update_session_activity(session_id)
     except Exception:
         pass
-
+ 
     # --- METRICS TIMER START ---
     t0 = time.perf_counter()
-
+ 
     ans_result = None
     conf = 0.0
     src = "unknown"
-
+    ans_text: Optional[str] = None   # <-- ensure we end up with a string
+ 
     try:
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, top: {req.top}")
-
+ 
         # Call RAG / QnA
         ans_result = get_answer_rag(
             query=req.question,
@@ -727,31 +751,45 @@ def ask(
             top_k_rag=5
         )
         print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
-
-        # --- Decode HTML64 answers if present ---
+ 
+        # --- Normalize to a STRING answer in ans_text ---
         if isinstance(ans_result, dict) and "answer" in ans_result:
-            raw_answer = ans_result["answer"]
-            if raw_answer.startswith("HTML64:"):
+            raw_answer = ans_result["answer"] or ""
+            # HTML64 handling
+            if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"):
                 encoded_part = raw_answer[len("HTML64:"):]
                 decoded_bytes = base64.b64decode(encoded_part)
                 ans_text = decoded_bytes.decode("utf-8")
             else:
-                ans_text = raw_answer
-            conf = ans_result.get("confidenceScore", 1.0)
+                ans_text = str(raw_answer)
+ 
+            # confidence/source keys (stay backward compatible)
+            conf = float(ans_result.get("confidenceScore", ans_result.get("confidence", 1.0)) or 0.0)
             src = ans_result.get("source", "qna")
+ 
         elif isinstance(ans_result, str):
-            conf = 1.0 if ans_result != "I do not have enough information." else 0.0
+            ans_text = ans_result
+            conf = 1.0 if ans_result.strip() and ans_result != "I do not have enough information." else 0.0
             src = "rag"
-
+ 
+        # If for any reason it's still not a string, coerce
+        if ans_text is None and ans_result is not None:
+            ans_text = str(ans_result)
+ 
+        # --- Fix unresolved placeholders like {{input.text}} ---
+        if ans_text:
+            ans_text = _render_question_placeholders(ans_text, req.question)
+ 
     except Exception as e:
         print(f"[ERROR] get_answer_rag failed: {e}", flush=True)
         ans_result = None
+        ans_text = None
         conf = 0.0
         src = "error"
-
+ 
     # --- Handle fallback for low confidence or missing answer ---
     elapsed_ms = int((time.perf_counter() - t0) * 1000)
-    if conf < CONFIDENCE_THRESHOLD or not ans_result:
+    if conf < CONFIDENCE_THRESHOLD or not ans_text:
         fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         bot_mid = insert_message(
             session_id, user_id, role="bot",
@@ -768,46 +806,23 @@ def ask(
             answer=fb_msg,
             message_id=bot_mid
         )
-
-    # --- Success path: insert bot answer ---
+ 
+    # --- Success path: insert bot answer (always a STRING) ---
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=ans_result, answer_source=src, confidence=conf
+        text_msg=ans_text, answer_source=src, confidence=conf
     )
     _update_msg_metrics(bot_mid, elapsed_ms, 0)
     try:
         update_session_activity(session_id)
     except Exception:
         pass
-
+ 
     return AskResponse(
         mode="answer",
-        answer=ans_result,
+        answer=ans_text,
         message_id=bot_mid
     )
-
-    # ----- SUCCESS -----
-    ans_final_html = prepare_html_answer(req.question, ans_text)
-
-    bot_mid = insert_message(
-        session_id, user_id, role="bot",
-        text_msg=ans_final_html, answer_source=src, confidence=conf, is_failed=False
-    )
-    _update_msg_metrics(bot_mid, elapsed_ms, 1)
-
-    try:
-        update_session_activity(session_id)
-    except Exception:
-        pass
-
-    return AskResponse(
-        mode="answer",
-        answer=ans_final_html,
-        confidence=conf,
-        source=src,
-        message_id=bot_mid
-    )
-
 
 # =================== Suggest ===================
 @app.get("/suggest")
@@ -1346,6 +1361,7 @@ def insights_summary(
     active_window_seconds: int = 15,
     _: str = Depends(admin_guard),
 ):
+    
     # ---- window + common fragments ----
     start_utc, end_utc = _window_for(view, year, month, week)
     s_str = start_utc.strftime("%Y-%m-%d %H:%M:%S")
