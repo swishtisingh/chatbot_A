@@ -86,8 +86,10 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
   };
 
   // Fetch chat history function
-  const fetchHistory = async () => {
-    setIsLoading(true);
+  const fetchHistory = async (showLoading = true) => {
+    if (showLoading) {
+      setIsLoading(true);
+    }
     try {
       const response = await apiService.getHistory();
       if (response.success && response.data) {
@@ -107,13 +109,15 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
     } catch (error) {
       console.error('Error fetching chat history:', error);
     } finally {
-      setIsLoading(false);
+      if (showLoading) {
+        setIsLoading(false);
+      }
     }
   };
 
   // Expose refreshHistory and setSelectedSession methods to parent
   useImperativeHandle(ref, () => ({
-    refreshHistory: fetchHistory,
+    refreshHistory: () => fetchHistory(false), // Don't show loading shimmer on refresh
     setSelectedSession: setSelectedSessionId
   }));
 
