@@ -404,7 +404,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                   ref={(el) => (dropdownRefs.current[index] = el)}
                                 >
                                   <div
-                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer highlightPart ${
                                       selectedSessionId === chat.sessionId
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
@@ -463,7 +463,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                   ref={(el) => (dropdownRefs.current[index] = el)}
                                 >
                                   <div
-                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer highlightPart ${
                                       selectedSessionId === chat.sessionId
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
@@ -522,7 +522,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                   ref={(el) => (dropdownRefs.current[index] = el)}
                                 >
                                   <div
-                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer highlightPart ${
                                       selectedSessionId === chat.sessionId
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'
@@ -581,7 +581,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                                   ref={(el) => (dropdownRefs.current[index] = el)}
                                 >
                                   <div
-                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer ${
+                                    className={`w-full text-left p-3 rounded-lg text-sm transition-colors duration-150 flex items-center gap-2 group cursor-pointer highlightPart ${
                                       selectedSessionId === chat.sessionId
                                         ? 'bg-[#ECECEC] text-black'
                                         : 'text-gray-700 hover:bg-gray-200'

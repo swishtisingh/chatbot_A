@@ -9,7 +9,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
   // Set page title
   useEffect(() => {
-    document.title = 'Login - Jinji-san HR Chatbot';
+    document.title = 'Jinji-san HR Chatbot';
   }, []);
 
   const handleMicrosoftLogin = () => {
