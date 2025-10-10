@@ -39,7 +39,7 @@ logger = logging.getLogger("RAGPipeline")
 # ------------------------------------------------------------------
 # ✅ Configuration
 # ------------------------------------------------------------------
-CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.75))
+CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.85))
 PROJECT_ENGLISH = os.getenv("QNA_PROJECT_ENGLISH", "english-knowledgebase")
 PROJECT_JAPANESE = os.getenv("QNA_PROJECT_JAPANESE", "japanese-knowledgebase")
 
@@ -99,14 +99,34 @@ def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
 # ------------------------------------------------------------------
 def rag_answer(question: str, vector_store: AzureSearch, top_k: int = 5) -> str:
     """Generate an answer using RAG (Azure Search + Azure OpenAI)."""
+    logger.info(f"[RAG] Starting retrieval for query: {question}")
+
+    # 🔍 Step 1: Retrieve relevant documents
     docs = get_relevant_docs(vector_store, question, top_k)
+    logger.info(f"[RAG] Retrieved {len(docs)} documents from vector store.")
+
+    # 🧾 Step 2: Log document details for debugging
+    print("\n================ RAG SEARCH RESULTS ================\n")
+    if not docs:
+        print("⚠️ No relevant documents found.\n")
+    else:
+        for i, doc in enumerate(docs, start=1):
+            print(f"--- Document {i} ---")
+            print(f"Source: {doc.metadata.get('source', 'N/A')}")
+            print(f"Score: {doc.metadata.get('@search.score', 'N/A')}")
+            print(f"Content preview:\n{doc.page_content[:700]}\n")  # show first 700 chars
+            print("----------------------------------------------------\n")
+
+    # 🧩 Step 3: Prepare context and prompt
     context = "\n".join([d.page_content for d in docs]) if docs else "No relevant documents found."
     prompt = prompt_template.format(question=question, context=context)
 
+    # 🧠 Step 4: Invoke LLM
     try:
         result = llm.invoke(prompt)
         content = result.content if hasattr(result, "content") else str(result)
         logger.info("✅ RAG answer generated successfully.")
+        logger.debug(f"[RAG] LLM raw output: {content}")
         return content
     except Exception as e:
         logger.exception("❌ LLM failed to generate response.")
@@ -127,11 +147,11 @@ from azure_qna import query_kb, QnAError
 from langdetect import detect
 
 # Threshold for QnA confidence
-CONFIDENCE_THRESHOLD = 0.5  # adjust if needed
+CONFIDENCE_THRESHOLD = 0.85  # adjust if needed
 
 def clean_qna_answer(raw_answer: str) -> str:
     """
-    Decode HTML64 or HTML answers from Azure QnA and return plain text.
+    Decode HTML64 or HTML answers from Azure QnA and return HTML (preserve <a>, <b>, <p>).
     """
     try:
         if not raw_answer:
@@ -144,11 +164,11 @@ def clean_qna_answer(raw_answer: str) -> str:
             b64_content = raw_answer[len("HTML64:"):].strip()
             html_bytes = base64.b64decode(b64_content)
             html_str = html_bytes.decode("utf-8", errors="ignore")
-            return BeautifulSoup(html_str, "html.parser").get_text(separator="\n").strip()
+            return html_str  # Return full HTML, not just text
 
         # Plain HTML
         if "<" in raw_answer and ">" in raw_answer:
-            return BeautifulSoup(raw_answer, "html.parser").get_text(separator="\n").strip()
+            return raw_answer  # Return full HTML
 
         return raw_answer.strip()
 
