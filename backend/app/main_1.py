@@ -88,7 +88,7 @@ def ask_query(query: str = Query(..., description="Your question for the chatbot
     confidence = answer_data.get("score", 0)
     answer_text = answer_data.get("answer", "")
 
-    if confidence < 0.6 or answer_text.lower() in ["no good match found", "none"]:
+    if confidence < 0.85 or answer_text.lower() in ["no good match found", "none"]:
         rag_result = qa_chain.run(query)
         return {"query": query, "answer": rag_result, "source_documents": []}
     else:
