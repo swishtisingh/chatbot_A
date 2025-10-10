@@ -255,6 +255,81 @@ class MemberStatusIn(BaseModel):
 
 # ===== Helpers =====
 
+UserStatusFilter = Literal["all", "active", "inactive"]
+UserSort = Literal["active", "inactive", "name", "conversations"]  # we use only active|inactive now
+
+def _weekly_window_in_month(year: int, month: int, week_in_month: int):
+    """Return (start_utc, end_utc) for the Nth 7-day block inside a given month.
+    W1=[1..7], W2=[8..14], W3=[15..21], W4=[22..28], W5=[29..end], W6 (rare overflow).
+    """
+    first = date(year, month, 1)
+    # first day of next month
+    if month == 12:
+        first_next = date(year + 1, 1, 1)
+    else:
+        first_next = date(year, month + 1, 1)
+
+    start = first + timedelta(days=(week_in_month - 1) * 7)
+    end = min(start + timedelta(days=7), first_next)
+
+    # convert to UTC-naive datetimes (same style you use elsewhere)
+    start_utc = datetime(start.year, start.month, start.day)
+    end_utc = datetime(end.year, end.month, end.day)
+    return start_utc, end_utc
+
+def _users_where_and_params(status: UserStatusFilter, q: Optional[str]) -> tuple[str, dict]:
+    wheres, params = [], {}
+    if status == "active":
+        wheres.append("pm.is_active = 1")
+    elif status == "inactive":
+        wheres.append("pm.is_active = 0")
+
+    if q:
+        wheres.append("(pm.name LIKE :q OR pm.email LIKE :q)")
+        params["q"] = f"%{q.strip()}%"
+
+    where_sql = f"WHERE {' AND '.join(wheres)}" if wheres else ""
+    return where_sql, params
+
+
+def _users_order_sql(sort: Optional[UserSort], status: UserStatusFilter) -> str:
+    """
+    If status=all:
+      - sort=active   -> active first (is_active DESC)
+      - sort=inactive -> inactive first (is_active ASC)
+    Otherwise stable alphabetical by name.
+    """
+    if status == "all":
+        if sort == "active":
+            return "ORDER BY pm.is_active DESC, pm.name ASC"
+        if sort == "inactive":
+            return "ORDER BY pm.is_active ASC, pm.name ASC"
+    return "ORDER BY pm.name ASC"
+
+
+def _users_base_sql(where_sql: str, order_sql: str) -> str:
+    """
+    Reusable SELECT used for both JSON and Export.
+    conversations = DISTINCT sessions per user (session_id).
+    """
+    return f"""
+        SELECT
+          pm.id,
+          pm.name,
+          pm.email,
+          pm.is_active,
+          COALESCE(sess.cnt, 0) AS conversations
+        FROM project_members pm
+        LEFT JOIN (
+          SELECT s.user_id, COUNT(DISTINCT s.session_id) AS cnt
+          FROM sessions s
+          GROUP BY s.user_id
+        ) AS sess
+          ON sess.user_id = pm.email
+        {where_sql}
+        {order_sql}
+    """
+
 def _render_question_placeholders(text: str, question: str) -> str:
     """Replace unresolved {{input.text}} / ${input.text} (and 'Q) {{input.text}}') with the real question."""
     if not text:
@@ -542,27 +617,55 @@ def _utc_now() -> datetime:
     return datetime.utcnow()
 
 def _window_for(
-    view: Granularity = "weekly",
+    view: Literal["weekly","monthly","yearly"] = "weekly",
     year: Optional[int] = None,
     month: Optional[int] = None,
     week: Optional[int] = None,
 ) -> tuple[datetime, datetime]:
+    """
+    - yearly: [Jan 1 .. next Jan 1)
+    - monthly: [1st .. next month 1st)
+    - weekly:
+        * agar (year AND month AND week in 1..6) diya hai => 'week-in-month' buckets
+        * warna agar (year AND week) diya hai => ISO week-of-year (Mon..Mon)
+        * warna => current ISO week
+    """
     today = _utc_now().date()
+ 
     if view == "yearly":
         y = year or today.year
-        start_d = date(y, 1, 1); end_d = date(y + 1, 1, 1)
+        start_d = date(y, 1, 1)
+        end_d   = date(y + 1, 1, 1)
+ 
     elif view == "monthly":
-        y = year or today.year; m = month or today.month
+        y = year or today.year
+        m = month or today.month
         start_d = date(y, m, 1)
-        end_d = date(y, m, calendar.monthrange(y, m)[1]) + timedelta(days=1)
-    else:
-        start_d = date.fromisocalendar(year, week, 1) if (year and week) else (today - timedelta(days=today.weekday()))
-        end_d = start_d + timedelta(days=7)
+        # next month day 1
+        if m == 12:
+            end_d = date(y + 1, 1, 1)
+        else:
+            end_d = date(y, m + 1, 1)
+ 
+    else:  # weekly
+        # 1) Month-based week buckets (W1..W6) when year+month+week supplied
+        if year and month and week and 1 <= int(week) <= 6:
+            return _weekly_window_in_month(int(year), int(month), int(week))
+ 
+        # 2) ISO week-of-year when year+week supplied (month ignored)
+        if year and week:
+            # Monday of the ISO week
+            start_d = date.fromisocalendar(int(year), int(week), 1)
+            end_d   = start_d + timedelta(days=7)
+        else:
+            # 3) Current ISO week
+            start_d = today - timedelta(days=today.weekday())  # Monday
+            end_d   = start_d + timedelta(days=7)
+ 
     return (
         datetime.combine(start_d, datetime.min.time()),
         datetime.combine(end_d,   datetime.min.time()),
     )
-
 def _series_labels(view: Granularity) -> list[str]:
     if view == "weekly":  return [f"D{i}" for i in range(1, 8)]           # Mon..Sun
     if view == "yearly":  return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
@@ -1063,12 +1166,14 @@ def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int =
 
 # =================== Feedback ===================
 
+# =================== Feedback ===================
 @app.post("/feedback")
 def give_feedback(body: FeedbackIn, x_user_id: Optional[str] = Header(default=None)):
     """
-    Save thumbs feedback (-1/0/1) for a message without creating any session.
+    Save thumbs feedback (-1/0/1) for a message without creating any new session.
     - Avoids _resolve_ids(..., None) which could create a new session.
     - Validates message ownership.
+    - Now also returns the session_id of the rated message.
     """
     uid = (x_user_id or "").strip()
     if not uid:
@@ -1087,10 +1192,10 @@ def give_feedback(body: FeedbackIn, x_user_id: Optional[str] = Header(default=No
     # optional comment
     comments = getattr(body, "comments", None)
 
-    # (Safety) Validate the message exists and belongs to this user
+    # (Safety) Validate the message exists and belongs to this user, and fetch session_id
     with ENGINE.begin() as cx:
         mrow = cx.execute(
-            text("SELECT user_id FROM messages WHERE id=:mid"),
+            text("SELECT user_id, session_id FROM messages WHERE id=:mid"),
             {"mid": body.message_id},
         ).mappings().first()
 
@@ -1102,7 +1207,7 @@ def give_feedback(body: FeedbackIn, x_user_id: Optional[str] = Header(default=No
         # prevent rating someone else's message
         raise HTTPException(status_code=403, detail="not_allowed_for_this_message")
 
-    # finally insert feedback (this helper already writes to DB)
+    # finally insert feedback
     insert_feedback(
         message_id=body.message_id,
         user_id=uid,
@@ -1110,8 +1215,13 @@ def give_feedback(body: FeedbackIn, x_user_id: Optional[str] = Header(default=No
         comments=comments,
     )
 
-    return {"ok": True, "rating_saved": rating}
-
+    # include session_id in the response
+    return {
+        "ok": True,
+        "rating_saved": rating,
+        "message_id": body.message_id,
+        "session_id": mrow["session_id"],
+    }
 
 
 
@@ -1156,7 +1266,7 @@ def admin_members_list(
     only_active: int = Query(0, ge=0, le=1),
     role: Optional[str] = Query(default=None),
     q: Optional[str] = Query(default=None, max_length=80),
-    status: Optional[int] = Query(default=None, ge=0, le=1),  # int, not Literal[0,1]
+    status: Optional[int] = Query(default=None, ge=0, le=1),  # 0 or 1
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     sort: Literal["added_utc","name"] = "added_utc",
@@ -1165,129 +1275,105 @@ def admin_members_list(
     role = (role or "").strip().lower() or None
     if role and role not in ("super_admin","admin","member"):
         raise HTTPException(status_code=400, detail="invalid_role")
-
-    # Back-compat: only_active=1 ⇒ status=1 (agar user ne status pass nahin kiya)
+ 
+    # Back-compat: only_active=1 ⇒ status=1 if not explicitly set
     if only_active and status is None:
         status = 1
-
+ 
     order_by = "name" if sort == "name" else "added_utc"
     order_dir = "ASC" if order == "asc" else "DESC"
-
+ 
     where = []
     params = {"limit": limit, "offset": offset}
-
+ 
     if role is not None:
         where.append("role = :role")
         params["role"] = role
-
-    # 👇 yahi main fix hai
-    if status is not None:                       # NOT: if status:
+ 
+    # NOTE: honor status=0 as well (do not use "if status:")
+    if status is not None:
         where.append("is_active = :status")
         params["status"] = int(status)
-
+ 
     if q:
         where.append("(name LIKE CONCAT('%',:q,'%') OR email LIKE CONCAT('%',:q,'%'))")
         params["q"] = q
-
+ 
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
-    sql = f"""
+ 
+    sql_items = f"""
       SELECT id, name, email, role, is_active, added_by, added_utc
       FROM project_members
       {where_sql}
       ORDER BY {order_by} {order_dir}
       LIMIT :limit OFFSET :offset
     """
+    sql_count = f"SELECT COUNT(*) FROM project_members {where_sql}"
+ 
     with ENGINE.begin() as cx:
-        rows = cx.execute(text(sql), params).mappings().all()
-    return {"items": [dict(r) for r in rows], "count": len(rows)}
-
-@app.post("/admin/members")
-def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
-    """
-    Add/update a project member (allowlist) and return minimal fields.
-    Always (re)activate the member: is_active = 1
-    """
-    # sanitize
-    name  = (getattr(body, "name", "") or "").strip()
-    email = (getattr(body, "email", "") or "").strip().lower()
-    role  = (getattr(body, "role", None) or "member").strip().lower()
-    if role not in ("super_admin", "admin", "member"):
-        raise HTTPException(status_code=400, detail="invalid_role")
-    if not name or not email:
-        raise HTTPException(status_code=400, detail="name and email are required")
-
-    # NOTE: ignore body.is_active; we always set 1 on add/update
-    # (remove any old line that re-derives is_active from body)
-
-    # ensure actor exists in users table
-    try:
-        ensure_user(actor)
-        added_by_userid = actor
-    except Exception as e:
-        print("[/admin/members] ensure_user failed:", repr(e))
-        added_by_userid = None
-
-    with ENGINE.begin() as cx:
-        # check existing
-        existed_id = cx.execute(
-            text("SELECT id FROM project_members WHERE email=:e LIMIT 1"),
-            {"e": email}
-        ).scalar()
-
-        # upsert -> INSERT is_active=1 ; UPDATE is_active=1
-        try:
-            cx.execute(
-                text("""
-                    INSERT INTO project_members (name, email, role, is_active, added_by)
-                    VALUES (:n, :e, :r, 1, :ab) AS pm
-                    ON DUPLICATE KEY UPDATE
-                      name      = pm.name,
-                      role      = pm.role,
-                      is_active = 1,
-                      added_by  = COALESCE(project_members.added_by, pm.added_by)
-                """),
-                {"n": name, "e": email, "r": role, "ab": added_by_userid}
-            )
-        except Exception as e:
-            print("[/admin/members] alias upsert failed; fallback VALUES():", repr(e))
-            cx.execute(
-                text("""
-                    INSERT INTO project_members (name, email, role, is_active, added_by)
-                    VALUES (:n, :e, :r, 1, :ab)
-                    ON DUPLICATE KEY UPDATE
-                      name      = VALUES(name),
-                      role      = VALUES(role),
-                      is_active = 1,
-                      added_by  = COALESCE(project_members.added_by, VALUES(added_by))
-                """),
-                {"n": name, "e": email, "r": role, "ab": added_by_userid}
-            )
-
-        # fetch minimal fields INCLUDING is_active
-        row = cx.execute(
-            text("""
-                SELECT id, name, email, role, is_active
-                FROM project_members
-                WHERE email=:e
-                LIMIT 1
-            """),
-            {"e": email}
-        ).mappings().first()
-
-    if not row:
-        raise HTTPException(status_code=500, detail="upsert_failed")
-
+        items = cx.execute(text(sql_items), params).mappings().all()
+        total_count = cx.execute(text(sql_count), params).scalar() or 0
+ 
     return {
-        "ok": True,
-        "created": (existed_id is None),
-        "item": {
-            "id": row["id"],
-            "name": row["name"],
-            "email": row["email"],
-            "role": row["role"],
-            "is_active": int(row["is_active"]),  # <- now 1
-        },
+        "total_count": int(total_count),  # ← FE ko pagination ke liye
+        "limit": limit,
+        "offset": offset,
+        "items": [dict(r) for r in items],
     }
+@app.post("/admin/members")
+def admin_members_add(
+    body: MemberIn,
+    admin_email: str = Depends(admin_guard),   # admin/super_admin required
+):
+    """
+    Add a new member.
+    - Email must be unique (case-insensitive). If exists -> 409.
+    - Does NOT 'update' existing rows for same email.
+    """
+    name = (body.name or "").strip()
+    em_lower = (body.email or "").strip().lower()
+    role = (body.role or Role.member).value if isinstance(body.role, Role) else (body.role or "member")
+    is_active = 1 if body.is_active else 0
+ 
+    if not name:
+        raise HTTPException(status_code=400, detail="name_required")
+ 
+    with ENGINE.begin() as cx:
+        # Check duplicate (case-insensitive)
+        exists_id = cx.execute(
+            text("SELECT id FROM project_members WHERE LOWER(email)=:em LIMIT 1"),
+            {"em": em_lower},
+        ).scalar()
+        if exists_id:
+            # Ab update nahi hoga; block with 409
+            raise HTTPException(status_code=409, detail="email_already_exists")
+ 
+        res = cx.execute(text("""
+            INSERT INTO project_members
+                (name, email, role, is_active, added_by, added_utc)
+            VALUES
+                (:n, :em, :r, :ia, :by, UTC_TIMESTAMP())
+        """), {
+            "n": name,
+            "em": em_lower,
+            "r": role,
+            "ia": is_active,
+            "by": admin_email,
+        })
+ 
+        new_id = getattr(res, "lastrowid", None)
+        if not new_id:
+            new_id = cx.execute(text("SELECT LAST_INSERT_ID()")).scalar()
+ 
+    return {
+        "id": int(new_id or 0),
+        "name": name,
+        "email": em_lower,
+        "role": role,
+        "is_active": is_active,
+        "created_by": admin_email,
+    }
+
 
 # ========= Combined activate/deactivate endpoint =========
 @app.put("/admin/members/{member_id}/status")
@@ -1547,121 +1633,90 @@ def insights_summary(
 
 
 
-@app.get("/admin/users/overview")
-def users_overview(_: str = Depends(admin_guard)):
-    """
-    Top tiles on Users page:
-    - total_users: total rows in project_members
-    - active_users: is_active=1
-    - inactive_users: is_active=0
-    """
-    with ENGINE.begin() as cx:
-        total_users = cx.execute(
-            text("SELECT COUNT(*) FROM project_members")
-        ).scalar() or 0
-
-        active_users = cx.execute(
-            text("SELECT COUNT(*) FROM project_members WHERE is_active=1")
-        ).scalar() or 0
-
-        inactive_users = cx.execute(
-            text("SELECT COUNT(*) FROM project_members WHERE is_active=0")
-        ).scalar() or 0
-
-    return {
-        "total_users": int(total_users),
-        "active_users": int(active_users),
-        "inactive_users": int(inactive_users),
-    }
-
-
-from typing import Optional, Literal
-
-UserStatusFilter = Literal["active", "inactive", "all"]
-
 @app.get("/admin/users")
 def users_list(
-    status: Literal["active", "inactive", "all"] = "all",    # filter
-    q: Optional[str] = None,                                  # search name/email
-    limit: int = 20,                                          # pagination (ignored when export=1)
+    status: UserStatusFilter = "all",           # active | inactive | all
+    sort: str = "name_asc",                     # name_asc | name_desc | active | inactive
+    limit: int = 20,
     offset: int = 0,
-    # --- new: Sort By options ---
-    # name / conversations are sortable asc|desc,
-    # active_first/inactive_first are fixed sort presets.
-    sort: Literal["name", "conversations", "active_first", "inactive_first"] = "name",
-    order: Literal["asc", "desc"] = "asc",
-    export: int = 0,                                          # 0=json, 1=excel
+    q: Optional[str] = None,
+    export: int = 0,
     _: str = Depends(admin_guard),
 ):
     """
-    Users list for the Users page.
-    - JSON: pagination + total_count
-    - Excel (export=1): same filters & sort, ALL matching rows (capped)
-    conversations = DISTINCT sessions per user (sessions.user_id == member email)
+    Users list (allowlist) + conversations.
+    - Rows come from project_members (your allow-listed “members”).
+    - conversations = total messages for the mapped chat user (pm.chat_user_id)
+      counting BOTH user and bot messages across all time.
+    - If chat_user_id is NULL or unmapped, conversations will be 0.
+    - Supports status filter, search, sort, pagination, and Excel export (export=1).
     """
-
-    # ---------- filters ----------
+ 
     limit  = max(1, min(limit, 100))
     offset = max(0, offset)
-
+ 
     wheres = []
     params: dict = {}
-
+ 
     if status == "active":
         wheres.append("pm.is_active = 1")
     elif status == "inactive":
         wheres.append("pm.is_active = 0")
-
+ 
     if q:
         wheres.append("(pm.name LIKE :q OR pm.email LIKE :q)")
         params["q"] = f"%{q.strip()}%"
-
+ 
     where_sql = ("WHERE " + " AND ".join(wheres)) if wheres else ""
-
-    # ---------- whitelist sort ----------
-    # build ORDER BY safely (no string injection)
-    if sort == "name":
-        order_sql = f"ORDER BY pm.name {'DESC' if order == 'desc' else 'ASC'}"
-    elif sort == "conversations":
-        # conversations is a selected alias; MySQL allows ORDER BY alias here
-        order_sql = f"ORDER BY conversations {'DESC' if order == 'desc' else 'ASC'}"
-    elif sort == "active_first":
-        order_sql = "ORDER BY pm.is_active DESC, pm.name ASC"
-    elif sort == "inactive_first":
-        order_sql = "ORDER BY pm.is_active ASC, pm.name ASC"
-    else:
-        order_sql = "ORDER BY pm.name ASC"
-
-    # ---------- base select (shared) ----------
+ 
+    # sorting
+    order_sql = "pm.name ASC"
+    if sort == "name_desc":
+        order_sql = "pm.name DESC"
+    elif sort == "active":
+        order_sql = "pm.is_active DESC, pm.name ASC"
+    elif sort == "inactive":
+        order_sql = "pm.is_active ASC, pm.name ASC"
+ 
+    # conversations by mapped chat user_id (pm.chat_user_id)
+    # we aggregate messages via sessions.user_id
+    conversations_cte = """
+        SELECT
+          s.user_id           AS chat_user_id,
+          COUNT(*)            AS msg_cnt
+        FROM sessions s
+        JOIN messages m
+          ON m.session_id = s.session_id
+        GROUP BY s.user_id
+    """
+ 
+    # base query – keep your member fields + join to conversations
     sql_items_base = f"""
+        WITH conv AS (
+          {conversations_cte}
+        )
         SELECT
           pm.id,
           pm.name,
           pm.email,
           pm.is_active,
-          COALESCE(sess.cnt, 0) AS conversations
+          COALESCE(conv.msg_cnt, 0) AS conversations
         FROM project_members pm
-        LEFT JOIN (
-          SELECT s.user_id, COUNT(DISTINCT s.session_id) AS cnt
-          FROM sessions s
-          GROUP BY s.user_id
-        ) AS sess
-          ON sess.user_id = pm.email
+        LEFT JOIN conv
+          ON conv.chat_user_id = pm.chat_user_id
         {where_sql}
-        {order_sql}
+        ORDER BY {order_sql}
     """
+ 
     sql_count = f"SELECT COUNT(*) FROM project_members pm {where_sql}"
-
-    # ---------- JSON ----------
+ 
     if not export:
+        # JSON mode with pagination
         sql_paginated = sql_items_base + " LIMIT :lim OFFSET :off"
         with ENGINE.begin() as cx:
-            rows = cx.execute(
-                text(sql_paginated),
-                {**params, "lim": limit, "off": offset},
-            ).mappings().all()
+            rows = cx.execute(text(sql_paginated), {**params, "lim": limit, "off": offset}).mappings().all()
             total_count = cx.execute(text(sql_count), params).scalar() or 0
-
+ 
         return {
             "total_count": int(total_count),
             "limit": limit,
@@ -1673,62 +1728,55 @@ def users_list(
                     "email": r["email"],
                     "is_active": int(r["is_active"] or 0),
                     "conversations": int(r["conversations"] or 0),
-                }
-                for r in rows
+                } for r in rows
             ],
         }
-
-    # ---------- Excel export ----------
-    MAX_EXPORT = 50000  # just in case
+ 
+    # Export mode (Excel)
+    import io, xlsxwriter
+    MAX_EXPORT = 50000
     sql_export = sql_items_base + f" LIMIT {MAX_EXPORT}"
-
+ 
     with ENGINE.begin() as cx:
         rows = cx.execute(text(sql_export), params).mappings().all()
         total_count = cx.execute(text(sql_count), params).scalar() or 0
-
+ 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
     ws = wb.add_worksheet("Users")
-
-    # formats
+ 
     fmt_hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
     fmt_txt = wb.add_format({"border": 1})
     fmt_num = wb.add_format({"border": 1, "num_format": "0"})
-
-    # header
+ 
     headers = ["ID", "Name", "Email", "Status", "Conversations"]
     for c, h in enumerate(headers):
         ws.write(0, c, h, fmt_hdr)
-
-    # rows
+ 
     for r_idx, r in enumerate(rows, start=1):
-        status_str = "Active" if int(r["is_active"] or 0) == 1 else "Inactive"
         ws.write(r_idx, 0, int(r["id"]), fmt_num)
         ws.write(r_idx, 1, r["name"] or "", fmt_txt)
         ws.write(r_idx, 2, r["email"] or "", fmt_txt)
-        ws.write(r_idx, 3, status_str, fmt_txt)
+        ws.write(r_idx, 3, "Active" if int(r["is_active"] or 0) == 1 else "Inactive", fmt_txt)
         ws.write(r_idx, 4, int(r["conversations"] or 0), fmt_num)
-
-    # widths + meta
+ 
     ws.set_column(0, 0, 8)
     ws.set_column(1, 1, 26)
     ws.set_column(2, 2, 30)
     ws.set_column(3, 3, 12)
-    ws.set_column(4, 4, 15)
-
+    ws.set_column(4, 4, 16)
+ 
     ws.write(0, len(headers) + 2, "Total (filtered):", fmt_hdr)
     ws.write(0, len(headers) + 3, int(total_count), fmt_num)
-
+ 
     wb.close()
     buf.seek(0)
-
-    filename = "users_export.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": 'attachment; filename="users_export.xlsx"'},
     )
-
+ 
 import uvicorn
 
 if __name__ == "__main__":
