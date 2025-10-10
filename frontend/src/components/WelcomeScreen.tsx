@@ -5,12 +5,25 @@ import ChatInterface from "./ChatInterface";
 import { useState, useRef, useEffect, forwardRef, useImperativeHandle } from "react";
 import { useTranslation } from "@/utils/translations";
 
-const WelcomeScreen = forwardRef(({ selectedLanguage, onHistoryUpdate }, ref) => {
+interface WelcomeScreenProps {
+  selectedLanguage: string;
+  onHistoryUpdate?: () => void;
+  onSessionCreated?: (sessionId: string) => void;
+}
+
+interface WelcomeScreenRef {
+  loadSessionMessages: (sessionData: any) => void;
+}
+
+const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ selectedLanguage, onHistoryUpdate, onSessionCreated }, ref) => {
+
+  console.log('WelcomeScreen');
+
   const { t } = useTranslation(selectedLanguage);
   console.log('WelcomeScreen selectedLanguage:', selectedLanguage);
   console.log('WelcomeScreen welcomeTitle translation:', t('welcomeTitle'));
   const [isExpanded, setIsExpanded] = useState(false);
-  const chatInterfaceRef = useRef();
+  const chatInterfaceRef = useRef<any>();
 
   // Force re-render when language changes
   useEffect(() => {
@@ -49,7 +62,10 @@ const WelcomeScreen = forwardRef(({ selectedLanguage, onHistoryUpdate }, ref) =>
       }}
     >
       {/* Conditional overlay - changes when chat starts */}
-      <div className={`absolute inset-0 transition-all duration-300 ${
+      <div 
+       style={{
+        backgroundImage: `url(${Background})`}}
+       className={`absolute inset-0 transition-all duration-300 ${
         isExpanded 
           ? 'bg-white/90 backdrop-blur-[2px]' 
           : 'bg-white/10 backdrop-blur-[1px]'
@@ -72,11 +88,11 @@ const WelcomeScreen = forwardRef(({ selectedLanguage, onHistoryUpdate }, ref) =>
           </div>
 
           {/* Welcome Content */}
-          <div className="space-y-6 mb-6">
+          <div className="space-y-2 mb-6">
             <h1 className="text-4xl lg:text-[40px] xl:text-[40px] font-bold text-gray-900 leading-tight">
               {t('welcomeTitle')}
               {/* Enhanced Decorative Underline */}
-              <div className="flex justify-center">
+              <div className="flex justify-end" style={{'margin-right':'72px'}}>
                    <img src={Vector} alt="Vector"></img>
               </div>
             </h1>
@@ -97,6 +113,7 @@ const WelcomeScreen = forwardRef(({ selectedLanguage, onHistoryUpdate }, ref) =>
           setIsExpanded={setIsExpanded}
           selectedLanguage={selectedLanguage}
           onHistoryUpdate={onHistoryUpdate}
+          onSessionCreated={onSessionCreated}
         />
       </div>
     </div>

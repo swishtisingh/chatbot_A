@@ -9,12 +9,19 @@ from pathlib import Path
 from html import escape
 import time
 import base64
-
+import io
+import csv
+from datetime import datetime, date, timedelta
+import calendar
+import xlsxwriter
 
 from fastapi import FastAPI, Query, HTTPException, Header, Depends
+from fastapi import Response
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
+import io, csv
 
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
@@ -25,15 +32,65 @@ from app.schemas import (
     AnswerResponse,
     FlowRequest,
 )
-from app.db_utils import insert_message, _resolve_ids
+# from app.db_utils import insert_message, _resolve_ids
 from fastapi import FastAPI, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Literal
 from enum import Enum
 
+import logging
+
+# Configure logger (place this once near the top)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
+
 # Azure + Suggest
-from azure_qna import query_kb, QnAError
-from suggest import index
+from azure_qna import QnAError  # keep QnAError if you still want to catch it
+from app.utils.azure_search_utils import load_vectorstore
+from app.utils.rag_pipeline import get_answer_rag  # import your hybrid QnA + RAG function
+from suggest import index as suggest_index
+
+# ------------------------------------------------------------------
+# ✅ Azure OpenAI Embeddings + Azure Search (Vector Store) Setup
+# ------------------------------------------------------------------
+from langchain_openai import AzureOpenAIEmbeddings
+from langchain_community.vectorstores import AzureSearch
+
+try:
+    # Load environment variables
+    AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
+    AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
+    AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")
+    AZURE_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
+    AZURE_EMBEDDING_MODEL = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
+
+    AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
+    AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
+    AZURE_INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME")
+
+
+    embeddings = AzureOpenAIEmbeddings(
+        azure_endpoint=AZURE_OPENAI_ENDPOINT,       # e.g. https://<your-resource>.openai.azure.com/
+        api_key=AZURE_OPENAI_API_KEY,
+        api_version=AZURE_OPENAI_API_VERSION,       # e.g. 2024-08-01-preview
+        deployment=AZURE_EMBEDDING_DEPLOYMENT,      # the underlying *model name*
+        chunk_size=1,
+    )
+    # Initialize Azure Search vector store
+    vector_store = AzureSearch(
+        index_name=AZURE_INDEX_NAME,
+        embedding_function=embeddings,
+        azure_search_endpoint=AZURE_SEARCH_ENDPOINT,
+        azure_search_key=AZURE_SEARCH_KEY
+    )
+    logger.info("✅ Azure Search vector store initialized successfully.")
+
+except Exception as e:
+    logger.exception("❌ Failed to initialize Azure Search or embeddings.")
+    raise e
 
 # DB utils
 from sqlalchemy import text
@@ -44,7 +101,7 @@ app = FastAPI()
 # Initialize both language handlers
 handlers = {
     "en": ENFlowHandler(),
-    "jp": JPFlowHandler()
+    "ja": JPFlowHandler()
 }
 
 def get_handler(lang: str):
@@ -58,7 +115,7 @@ def get_handler(lang: str):
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH)
 
-# ===== Env =====
+# ===== Env =====#00AA44
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
 
 AZURE_QNA_ENDPOINT   = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
@@ -99,9 +156,9 @@ app.add_middleware(
 def _load_suggest():
     try:
         if SUGGEST_TSV_EN:
-            index.load_tsv(SUGGEST_TSV_EN, "en")
+            suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
         if SUGGEST_TSV_JP:
-            index.load_tsv(SUGGEST_TSV_JP, "ja")
+            suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
     except Exception as e:
         print("[startup] suggest load error:", e)
 
@@ -129,7 +186,27 @@ class AskResponse(BaseModel):
     answer: Optional[str] = None         # markdown preserved
     confidence: Optional[float] = None
     source: Optional[str] = None
+    message_id: int
 
+class CategoriesResponse(BaseModel):
+    global_description: str
+    categories: List[dict]
+    message_id: int   # <-- add this line
+
+class SubcategoriesResponse(BaseModel):
+    sub_category_description: str
+    subcategories: List[dict]
+    message_id: str  # <-- added this
+
+class QuestionsResponse(BaseModel):
+    description: str
+    questions: List[dict]
+    message_id: str  # <-- added this
+
+class AnswerResponse(BaseModel):
+    answer_html: str
+    matched_question: str
+    message_id: str  # <-- added this
 
 # --- Sessions/Feedback models ---
 class NewSessionOut(BaseModel):
@@ -143,10 +220,11 @@ class MessageItem(BaseModel):
     confidence: Optional[float] = None
     is_failed: int
     created_utc: str
+    rating: Optional[int] = None 
 
 class FeedbackIn(BaseModel):
     message_id: int                 # Messages.id (typically bot response row)
-    rating: int = Field(..., ge=0)  # clamp 0..5
+    rating: int = Field(..., ge=-1, le=1)  # -1 (down), 0 (neutral), 1 (up)
     comments: str | None = None
 
 # --- Flow POST model ---
@@ -169,7 +247,36 @@ class MemberIn(BaseModel):                   # <-- yeh "MemberIn" error fix kare
     role: Optional[Role] = Role.member
     is_active: bool = True    
 
+# ========= Combined activate/deactivate endpoint =========
+
+class MemberStatusIn(BaseModel):
+    is_active: Literal[0, 1]
+    
+
 # ===== Helpers =====
+
+def _render_question_placeholders(text: str, question: str) -> str:
+    """Replace unresolved {{input.text}} / ${input.text} (and 'Q) {{input.text}}') with the real question."""
+    if not text:
+        return text
+    q = (question or "").strip()
+ 
+    # Common tokens used by some prompt templates
+    for pat in (r"\{\{\s*input\.text\s*\}\}", r"\$\{\s*input\.text\s*\}"):
+        text = re.sub(pat, q, text, flags=re.IGNORECASE)
+ 
+    # Handle 'Q) {{input.text}}' at start-of-string or start-of-line
+    text = re.sub(
+        r"(^|\n)\s*Q\)\s*\{\s*\{?\s*input\.text\s*\}?\s*\}\s*",
+        (r"\1Q) " + q),
+        text,
+        flags=re.IGNORECASE,
+    )
+ 
+    # Small cleanup
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    return text
+ 
 def _norm_lang(v: Optional[str]) -> str:
     l = (v or DEFAULT_LANG).lower()
     if l in ("ja", "jp", "jpn", "ja-jp"):  # normalize variants
@@ -230,17 +337,33 @@ def _list_sessions(user_id: str, limit: int = 50, offset: int = 0):
 def _get_messages(session_id: str, user_id: str, limit: int = 500):
     with ENGINE.begin() as cx:
         rows = cx.execute(text("""
-            SELECT id, role, message_text, answer_source, confidence, is_failed, created_utc
-            FROM messages
-            WHERE session_id = :sid AND user_id = :uid
-            ORDER BY id ASC
+            SELECT
+                m.id,
+                m.role,
+                m.message_text,
+                m.answer_source,
+                m.confidence,
+                m.is_failed,
+                m.created_utc,
+                (
+                  SELECT f.rating
+                  FROM feedback f
+                  WHERE f.message_id = m.id
+                    AND f.user_id    = :uid
+                  ORDER BY f.created_utc DESC, f.id DESC
+                  LIMIT 1
+                ) AS rating
+            FROM messages m
+            WHERE m.session_id = :sid AND m.user_id = :uid
+            ORDER BY m.id ASC
             LIMIT :lim
         """), {"sid": session_id, "uid": user_id, "lim": limit}).mappings().all()
-        return [dict(r) for r in rows]
+    return [dict(r) for r in rows]
+
 
 def load_flow_data(lang: str) -> List[dict]:
     try:
-        file_suffix = "en" if lang.lower() == "en" else "jp"
+        file_suffix = "en" if lang.lower() == "en" else "ja"
         file_path = BASE_DIR / "data" / f"flow_{file_suffix}.json"
         with open(file_path, 'r', encoding='utf-8') as f:
             return json.load(f)
@@ -250,7 +373,7 @@ def load_flow_data(lang: str) -> List[dict]:
 
 def load_faq_data(lang: str) -> dict:
     try:
-        file_suffix = "en" if lang.lower() == "en" else "jp"
+        file_suffix = "en" if lang.lower() == "en" else "ja"
         file_path = BASE_DIR / "data" / f"HR_FAQ_{file_suffix}.md"
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
@@ -352,6 +475,13 @@ def require_admin(actor = Depends(get_actor)):
     return actor
 
 
+
+
+def _parse_date(d: Optional[str]) -> Optional[datetime]:
+    if not d:
+        return None
+    return datetime.strptime(d, "%Y-%m-%d")
+
 # ---------- HTML answer preparation (pass-through) ----------
 REPLACE_INPUT_TEXT = os.getenv("REPLACE_INPUT_TEXT", "true").lower() == "true"
 ADD_Q_WRAPPER      = os.getenv("ADD_Q_WRAPPER", "false").lower() == "true"
@@ -404,6 +534,48 @@ def prepare_html_answer(user_q: str, answer_html: str) -> str:
     return final_html
 
 
+# =================== Insights: Summary (STEP 1) ===================
+
+Granularity = Literal["weekly", "monthly", "yearly"]
+
+def _utc_now() -> datetime:
+    return datetime.utcnow()
+
+def _window_for(
+    view: Granularity = "weekly",
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+    week: Optional[int] = None,
+) -> tuple[datetime, datetime]:
+    today = _utc_now().date()
+    if view == "yearly":
+        y = year or today.year
+        start_d = date(y, 1, 1); end_d = date(y + 1, 1, 1)
+    elif view == "monthly":
+        y = year or today.year; m = month or today.month
+        start_d = date(y, m, 1)
+        end_d = date(y, m, calendar.monthrange(y, m)[1]) + timedelta(days=1)
+    else:
+        start_d = date.fromisocalendar(year, week, 1) if (year and week) else (today - timedelta(days=today.weekday()))
+        end_d = start_d + timedelta(days=7)
+    return (
+        datetime.combine(start_d, datetime.min.time()),
+        datetime.combine(end_d,   datetime.min.time()),
+    )
+
+def _series_labels(view: Granularity) -> list[str]:
+    if view == "weekly":  return [f"D{i}" for i in range(1, 8)]           # Mon..Sun
+    if view == "yearly":  return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+    return [f"W{i}" for i in range(1, 5)]                                  # monthly → W1..W4
+
+def _bucket_sql(view: Granularity, dt_expr: str) -> str:
+    # weekly Mon..Sun → 1..7  (MySQL DAYOFWEEK: Sun=1..Sat=7 → shift to Mon=1)
+    if view == "weekly":
+        return f"(((DAYOFWEEK({dt_expr}) + 5) % 7) + 1)"
+    if view == "yearly":
+        return f"MONTH({dt_expr})"  # 1..12
+    # monthly: week-of-month 1..4 (days 29–31 folded into W4)
+    return f"LEAST(FLOOR((DAY({dt_expr}) - 1)/7) + 1, 4)"
 
 
 # ===== Endpoints =====
@@ -444,14 +616,74 @@ def sessions_list(x_user_id: Optional[str] = Header(default=None), limit: int = 
     user_id, _ = _resolve_ids(x_user_id, None)
     return {"items": _list_sessions(user_id, limit, offset)}
 
-@app.get("/sessions/{session_id}/messages", response_model=dict)
-def sessions_messages(session_id: str, x_user_id: Optional[str] = Header(default=None), limit: int = 500):
+@app.get("/sessions/{session_id}/messages")
+def sessions_messages(
+    session_id: str,
+    x_user_id: Optional[str] = Header(default=None),
+    limit: int = Query(default=100, ge=1, le=500),  # up to 500 allowed
+):
     """
-    Load messages for a session.
+    Return messages for a session and hydrate bot texts:
+    replace '{{input.text}}' (and spaced variants) with the last user message.
+    Compatible with SQLAlchemy 2.x (use Engine.begin()).
     """
-    user_id, _ = _resolve_ids(x_user_id, session_id)
-    items = _get_messages(session_id, user_id, limit)
-    return {"items": items}
+    # NOTE: _resolve_ids is your existing helper; since session_id is provided,
+    # it won't create a NEW session.
+    user_id, _sid = _resolve_ids(x_user_id, session_id)
+
+    # defensive clamp
+    MAX_LIMIT = 500
+    lim = max(1, min(limit, MAX_LIMIT))
+
+    # ---- fetch with SQLAlchemy 2.x pattern
+    with ENGINE.begin() as cx:
+        rows = cx.execute(
+            text("""
+                SELECT
+                  m.id,
+                  m.role,
+                  m.message_text,
+                  m.answer_source,
+                  m.confidence,
+                  m.is_failed,
+                  m.created_utc,
+                  (
+                    SELECT f.rating
+                    FROM feedback f
+                    WHERE f.message_id = m.id
+                      AND f.user_id    = :uid
+                    ORDER BY f.created_utc DESC, f.id DESC
+                    LIMIT 1
+                  ) AS rating
+                FROM messages m
+                WHERE m.session_id = :sid
+                  AND m.user_id    = :uid
+                ORDER BY m.id ASC
+                LIMIT :lim
+            """),
+            {"sid": session_id, "uid": user_id, "lim": lim},
+        ).mappings().all()
+
+    # --- Hydrate placeholders in bot messages ---
+    # Replace any of: {{input.text}}, {{ input.text }}, etc.
+    placeholder_re = re.compile(r"\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
+
+    hydrated = []
+    last_user_text = ""
+    for r in rows:
+        d = dict(r)
+        if d.get("role") == "user":
+            last_user_text = (d.get("message_text") or "").strip()
+        elif d.get("role") == "bot":
+            bot_text = d.get("message_text") or ""
+            if last_user_text:
+                bot_text = placeholder_re.sub(last_user_text, bot_text)
+            d["message_text"] = bot_text
+        hydrated.append(d)
+
+    return {"items": hydrated}
+
+
 
 @app.post("/sessions/{session_id}/end")
 def sessions_end(session_id: str, x_user_id: Optional[str] = Header(default=None)):
@@ -483,107 +715,131 @@ def ask(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None),
 ):
+    print("question API got hit")
+    import base64
+ 
     # ensure user & session rows
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
-
+ 
     # 1) log user message
     insert_message(session_id, user_id, role="user", text_msg=req.question)
-
+ 
     # hooks: non-blocking
     try:
         ensure_title_from_first_user_msg(session_id)
         update_session_activity(session_id)
     except Exception:
         pass
-
-    proj = pick_project(req.lang)
-
+ 
     # --- METRICS TIMER START ---
     t0 = time.perf_counter()
-
+ 
+    ans_result = None
+    conf = 0.0
+    src = "unknown"
+    ans_text: Optional[str] = None   # <-- ensure we end up with a string
+ 
     try:
-        # Azure CQA call
-        raw = query_kb(
-            question=req.question,
-            project_name=proj,
-            # TOP_K is your global; ensure we request at least that many
-            top=max(req.top, TOP_K)
+        print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, top: {req.top}")
+ 
+        # Call RAG / QnA
+        ans_result = get_answer_rag(
+            query=req.question,
+            vector_store=vector_store,
+            language=req.lang,
+            top_k_qna=max(req.top, TOP_K),
+            top_k_rag=5
         )
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-    except QnAError:
-        # upstream error → single fallback
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        bot_mid = insert_message(
-            session_id, user_id, role="bot",
-            text_msg="Service temporarily unavailable. Please try again.",
-            is_failed=True
-        )
-        _update_msg_metrics(bot_mid, elapsed_ms, 0)
-        try:
-            update_session_activity(session_id)
-        except Exception:
-            pass
-        return AskResponse(mode="fallback", answer="Service temporarily unavailable. Please try again.")
-
-    # --- Single decision path: answer vs fallback ---
-    answers = (raw or {}).get("answers") or []
-    results_cnt = len(answers)
-
-    best = answers[0] if answers else {}
-    ans_html_raw = (best.get("answer") or "")
-    conf = float(best.get("confidenceScore") or 0.0)
-    src = best.get("source")
-
-    # Low-confidence → fallback
-    if conf < CONFIDENCE_THRESHOLD:
+        print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
+ 
+        # --- Normalize to a STRING answer in ans_text ---
+        if isinstance(ans_result, dict) and "answer" in ans_result:
+            raw_answer = ans_result["answer"] or ""
+            # HTML64 handling
+            if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"):
+                encoded_part = raw_answer[len("HTML64:"):]
+                decoded_bytes = base64.b64decode(encoded_part)
+                ans_text = decoded_bytes.decode("utf-8")
+            else:
+                ans_text = str(raw_answer)
+ 
+            # confidence/source keys (stay backward compatible)
+            conf = float(ans_result.get("confidenceScore", ans_result.get("confidence", 1.0)) or 0.0)
+            src = ans_result.get("source", "qna")
+ 
+        elif isinstance(ans_result, str):
+            ans_text = ans_result
+            conf = 1.0 if ans_result.strip() and ans_result != "I do not have enough information." else 0.0
+            src = "rag"
+ 
+        # If for any reason it's still not a string, coerce
+        if ans_text is None and ans_result is not None:
+            ans_text = str(ans_result)
+ 
+        # --- Fix unresolved placeholders like {{input.text}} ---
+        if ans_text:
+            ans_text = _render_question_placeholders(ans_text, req.question)
+ 
+    except Exception as e:
+        print(f"[ERROR] get_answer_rag failed: {e}", flush=True)
+        ans_result = None
+        ans_text = None
+        conf = 0.0
+        src = "error"
+ 
+    # --- Handle fallback for low confidence or missing answer ---
+    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+    if conf < CONFIDENCE_THRESHOLD or not ans_text:
         fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         bot_mid = insert_message(
             session_id, user_id, role="bot",
             text_msg=fb_msg,
             is_failed=True, answer_source=src, confidence=conf
         )
-        _update_msg_metrics(bot_mid, elapsed_ms, results_cnt)
+        _update_msg_metrics(bot_mid, elapsed_ms, 1)
         try:
             update_session_activity(session_id)
         except Exception:
             pass
-        return AskResponse(mode="fallback", answer=fb_msg)
-
-    # ----- SUCCESS -----
-    # Decode HTML64 (+ placeholder replace, optional wrapper) → EXACT HTML out
-    ans_final_html = prepare_html_answer(req.question, ans_html_raw)
-
+        return AskResponse(
+            mode="fallback",
+            answer=fb_msg,
+            message_id=bot_mid
+        )
+ 
+    # --- Success path: insert bot answer (always a STRING) ---
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=ans_final_html, answer_source=src, confidence=conf, is_failed=False
+        text_msg=ans_text, answer_source=src, confidence=conf
     )
-    _update_msg_metrics(bot_mid, elapsed_ms, results_cnt)
-
+    _update_msg_metrics(bot_mid, elapsed_ms, 0)
     try:
         update_session_activity(session_id)
     except Exception:
         pass
-
-    return AskResponse(mode="answer", answer=ans_final_html, confidence=conf, source=src)
-
-
+ 
+    return AskResponse(
+        mode="answer",
+        answer=ans_text,
+        message_id=bot_mid
+    )
 
 # =================== Suggest ===================
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
     lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
-    return {"items": index.suggest(q, lang, k)}
+    return {"items": suggest_index.suggest(q, lang, k)}
 
 @app.post("/suggest/reload")
 def suggest_reload():
     if SUGGEST_TSV_EN:
-        index.load_tsv(SUGGEST_TSV_EN, "en")
+        suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
     if SUGGEST_TSV_JP:
-        index.load_tsv(SUGGEST_TSV_JP, "ja")
+        suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
     return {
         "ok": True,
-        "en_count": len(index.q_by_lang.get("en", [])),
-        "jp_count": len(index.q_by_lang.get("ja", [])),
+        "en_count": len(suggest_index.q_by_lang.get("en", [])),
+        "jp_count": len(suggest_index.q_by_lang.get("ja", [])),
     }
 
 
@@ -595,9 +851,14 @@ def get_categories(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    print("Categories endpoint hit!")
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg="show categories")
 
+    # Fetch categories
     handler = get_handler(lang)
     data = handler.get_categories()
 
@@ -607,13 +868,18 @@ def get_categories(
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    insert_message(session_id, user_id, role="bot", text_msg=f"Available categories: {[b['label'] for b in buttons]}")
-
-    return CategoriesResponse(
-        global_description=data.get("global_description", ""),
-        categories=buttons
+    # Log bot response and capture message id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=f"Available categories: {[b['label'] for b in buttons]}"
     )
 
+    # Return categories response including message id
+    return CategoriesResponse(
+        global_description=data.get("global_description", ""),
+        categories=buttons,
+        message_id=bot_mid  # <-- added message_id here
+    )
 
 @app.get("/subcategories", response_model=SubcategoriesResponse)
 def get_subcategories(
@@ -623,27 +889,38 @@ def get_subcategories(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"{category}")
 
+    # Fetch subcategories
     handler = get_handler(lang)
     data = handler.get_subcategories(category)
+
     if not data["buttons"]:
         raise HTTPException(status_code=404, detail=f"No subcategories found for category '{category}'")
 
+    # Prepare buttons
     buttons = []
     for btn in data["buttons"]:
         btn_copy = btn.copy()
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    insert_message(session_id, user_id, role="bot", text_msg=f"Available subcategories: {[b['label'] for b in buttons]}")
-
-    return SubcategoriesResponse(
-        sub_category_description=data.get("sub_category_description", ""),
-        subcategories=buttons
+    # Log bot response and capture message id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=f"Available subcategories: {[b['label'] for b in buttons]}"
     )
 
+    # Return response including message id
+    return SubcategoriesResponse(
+        sub_category_description=data.get("sub_category_description", ""),
+        subcategories=buttons,
+        message_id=str(bot_mid)  # <-- convert int to string
+    )
 
 @app.get("/questions", response_model=QuestionsResponse)
 def get_questions(
@@ -654,25 +931,40 @@ def get_questions(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}")
 
+    # Fetch questions
     handler = get_handler(lang)
     data = handler.get_questions(category, subcategory)
-    if not data["buttons"]:
-        raise HTTPException(status_code=404, detail=f"No questions found for category '{category}' and subcategory '{subcategory}'")
 
+    if not data["buttons"]:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No questions found for category '{category}' and subcategory '{subcategory}'"
+        )
+
+    # Prepare buttons
     buttons = []
     for btn in data["buttons"]:
         btn_copy = btn.copy()
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    insert_message(session_id, user_id, role="bot", text_msg=f"Available questions: {[b['label'] for b in buttons]}")
+    # Log bot response and capture message_id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=f"Available questions: {[b['label'] for b in buttons]}"
+    )
 
+    # Return questions response including message_id
     return QuestionsResponse(
         description=data.get("description", ""),
-        questions=buttons
+        questions=buttons,
+        message_id=str(bot_mid)  # <-- ensure message_id is a string
     )
 
 
@@ -683,20 +975,32 @@ def get_answer(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
+    # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
 
+    # Fetch answer
     handler = get_handler(lang)
     data = handler.get_answer(question)
+
     if data["answer"] == "Not found":
         raise HTTPException(status_code=404, detail="No answer found for the question")
 
-    insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
+    # Log bot response and capture message_id
+    bot_mid = insert_message(
+        session_id, user_id, role="bot",
+        text_msg=data["answer"]
+    )
 
+    # Return response including message_id
     return AnswerResponse(
         answer_html=data["answer"],
-        matched_question=data["question"]
+        matched_question=data["question"],
+        message_id=str(bot_mid)  # <-- added message_id, converted to string for consistency
     )
+
 
 
 # =================== Flow (POST wrappers) ===================
@@ -728,89 +1032,219 @@ def post_answer(req: FlowRequest):
 # =================== Diagnostics ===================
 @app.get("/diag/ping")
 def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
-    proj = pick_project(lang)
     try:
-        raw = query_kb(question=q, project_name=proj, top=top)
-        return {"ok": True, "project_used": proj, "upstream": raw}
+        ans_result = get_answer_rag(
+            query=q,
+            vector_store=suggest_index,   # your RAG vector store
+            language=lang,
+            top_k_qna=top,
+            top_k_rag=5           # adjust if you have a different default for RAG
+        )
+
+        # If get_answer returns a dict, extract text for display
+        if isinstance(ans_result, dict):
+            answer_text = ans_result.get("text", "")
+            source = ans_result.get("source", "rag")
+        else:
+            answer_text = ans_result
+            source = "rag"
+
+        return {
+            "ok": True,
+            "project_used": "Hybrid QnA + RAG",
+            "answer": answer_text,
+            "source": source
+        }
+
     except QnAError as e:
-        return {"ok": False, "project_used": proj, "error": str(e)}
+        return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
+    except Exception as e:
+        return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
 
 # =================== Feedback ===================
+
 @app.post("/feedback")
-def give_feedback(body: FeedbackIn, x_user_id: str | None = Header(default=None)):
-    user_id, _ = _resolve_ids(x_user_id, None)
-    r = max(0, min(5, body.rating))
-    insert_feedback(message_id=body.message_id, user_id=user_id, rating=r, comments=body.comments)
-    return {"ok": True}
+def give_feedback(body: FeedbackIn, x_user_id: Optional[str] = Header(default=None)):
+    """
+    Save thumbs feedback (-1/0/1) for a message without creating any session.
+    - Avoids _resolve_ids(..., None) which could create a new session.
+    - Validates message ownership.
+    """
+    uid = (x_user_id or "").strip()
+    if not uid:
+        raise HTTPException(status_code=400, detail="missing x-user-id")
 
+    # ensure the user row exists, but DO NOT create a session
+    ensure_user(uid)
 
-@app.get("/history", response_model=HistoryResponse)
-def get_history(user_id: Optional[str] = None, limit: int = 30, offset: int = 0):
+    # normalize rating to -1 / 0 / 1
     try:
-        uid = user_id or "anonymous"
-        items = list_recent_sessions(uid, limit=limit, offset=offset)
-        return {"items": items, "total": len(items)}
-    except Exception as e:
-        print("[/history] error:", repr(e))
-        raise HTTPException(status_code=500, detail="history_fetch_failed")
+        raw = int(getattr(body, "rating", 0))
+    except Exception:
+        raw = 0
+    rating = -1 if raw < 0 else (1 if raw > 0 else 0)
+
+    # optional comment
+    comments = getattr(body, "comments", None)
+
+    # (Safety) Validate the message exists and belongs to this user
+    with ENGINE.begin() as cx:
+        mrow = cx.execute(
+            text("SELECT user_id FROM messages WHERE id=:mid"),
+            {"mid": body.message_id},
+        ).mappings().first()
+
+    if not mrow:
+        raise HTTPException(status_code=404, detail="message_not_found")
+
+    msg_user = (mrow["user_id"] or "").strip()
+    if msg_user != uid:
+        # prevent rating someone else's message
+        raise HTTPException(status_code=403, detail="not_allowed_for_this_message")
+
+    # finally insert feedback (this helper already writes to DB)
+    insert_feedback(
+        message_id=body.message_id,
+        user_id=uid,
+        rating=rating,
+        comments=comments,
+    )
+
+    return {"ok": True, "rating_saved": rating}
+
+
+
+
+
+@app.get("/history")
+def get_history(
+    x_user_id: str | None = Header(default=None),
+    limit: int = Query(default=100, ge=1, le=100),   # ⬅️ was 30 → now up to 100
+    offset: int = Query(default=0, ge=0),
+):
+    """
+    Returns recent sessions for the caller.
+    Only change vs before: limit is now allowed up to 100.
+    """
+    uid = (x_user_id or "").strip()
+    if not uid:
+        raise HTTPException(status_code=400, detail="missing x-user-id")
+
+    # keep your existing user/session model intact
+    ensure_user(uid)
+
+    # use your existing helper (no functional change here)
+    items = list_recent_sessions(uid, limit=limit, offset=offset)
+
+    # return shape unchanged (just echoing paging params is harmless)
+    return {
+        "items": items,
+        "limit": limit,
+        "offset": offset,
+    }
     
 
 
 # ===== Admin guard & members list =====
     
+from typing import Optional, Literal
+from fastapi import Query
+
 @app.get("/admin/members")
-def admin_members_list(_: str = Depends(admin_guard), only_active: int = 0):
-    sql = """
+def admin_members_list(
+    _: str = Depends(admin_guard),
+    only_active: int = Query(0, ge=0, le=1),
+    role: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None, max_length=80),
+    status: Optional[int] = Query(default=None, ge=0, le=1),  # int, not Literal[0,1]
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    sort: Literal["added_utc","name"] = "added_utc",
+    order: Literal["asc","desc"] = "desc",
+):
+    role = (role or "").strip().lower() or None
+    if role and role not in ("super_admin","admin","member"):
+        raise HTTPException(status_code=400, detail="invalid_role")
+
+    # Back-compat: only_active=1 ⇒ status=1 (agar user ne status pass nahin kiya)
+    if only_active and status is None:
+        status = 1
+
+    order_by = "name" if sort == "name" else "added_utc"
+    order_dir = "ASC" if order == "asc" else "DESC"
+
+    where = []
+    params = {"limit": limit, "offset": offset}
+
+    if role is not None:
+        where.append("role = :role")
+        params["role"] = role
+
+    # 👇 yahi main fix hai
+    if status is not None:                       # NOT: if status:
+        where.append("is_active = :status")
+        params["status"] = int(status)
+
+    if q:
+        where.append("(name LIKE CONCAT('%',:q,'%') OR email LIKE CONCAT('%',:q,'%'))")
+        params["q"] = q
+
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    sql = f"""
       SELECT id, name, email, role, is_active, added_by, added_utc
       FROM project_members
+      {where_sql}
+      ORDER BY {order_by} {order_dir}
+      LIMIT :limit OFFSET :offset
     """
-    if only_active:
-        sql += " WHERE is_active=1"
-    sql += " ORDER BY name"
-
     with ENGINE.begin() as cx:
-        rows = cx.execute(text(sql)).mappings().all()
-    return {"items": [dict(r) for r in rows]}
-
-    
-
+        rows = cx.execute(text(sql), params).mappings().all()
+    return {"items": [dict(r) for r in rows], "count": len(rows)}
 
 @app.post("/admin/members")
 def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
     """
-    Add/update a project member (allowlist).
-    - Header: X-Admin-Email (must be super_admin)
-    - Upsert by email (unique)
-    - 'added_by' must reference users.user_id (FK)
-      => ensure_user(actor) so that actor is a valid users.user_id
+    Add/update a project member (allowlist) and return minimal fields.
+    Always (re)activate the member: is_active = 1
     """
-    name = (body.name or "").strip()
-    email = (body.email or "").strip().lower()
-    role  = (getattr(body, "role", None) or "admin").strip().lower()
+    # sanitize
+    name  = (getattr(body, "name", "") or "").strip()
+    email = (getattr(body, "email", "") or "").strip().lower()
+    role  = (getattr(body, "role", None) or "member").strip().lower()
     if role not in ("super_admin", "admin", "member"):
         raise HTTPException(status_code=400, detail="invalid_role")
     if not name or not email:
         raise HTTPException(status_code=400, detail="name and email are required")
 
-    # 1) Make sure the actor exists in users table as user_id=actor (email)
+    # NOTE: ignore body.is_active; we always set 1 on add/update
+    # (remove any old line that re-derives is_active from body)
+
+    # ensure actor exists in users table
     try:
-        ensure_user(actor)  # creates users row if missing
-        added_by_userid = actor  # use actor email as users.user_id
+        ensure_user(actor)
+        added_by_userid = actor
     except Exception as e:
         print("[/admin/members] ensure_user failed:", repr(e))
-        added_by_userid = None  # worst case: let it be NULL (but usually it won't)
+        added_by_userid = None
 
     with ENGINE.begin() as cx:
-        # Preferred MySQL 8+ alias upsert; fallback provided if needed
+        # check existing
+        existed_id = cx.execute(
+            text("SELECT id FROM project_members WHERE email=:e LIMIT 1"),
+            {"e": email}
+        ).scalar()
+
+        # upsert -> INSERT is_active=1 ; UPDATE is_active=1
         try:
             cx.execute(
                 text("""
-                    INSERT INTO project_members (name, email, role, added_by)
-                    VALUES (:n, :e, :r, :ab) AS pm
+                    INSERT INTO project_members (name, email, role, is_active, added_by)
+                    VALUES (:n, :e, :r, 1, :ab) AS pm
                     ON DUPLICATE KEY UPDATE
-                      name     = pm.name,
-                      role     = pm.role,
-                      added_by = COALESCE(project_members.added_by, pm.added_by)
+                      name      = pm.name,
+                      role      = pm.role,
+                      is_active = 1,
+                      added_by  = COALESCE(project_members.added_by, pm.added_by)
                 """),
                 {"n": name, "e": email, "r": role, "ab": added_by_userid}
             )
@@ -818,59 +1252,482 @@ def admin_members_add(body: MemberIn, actor: str = Depends(super_guard)):
             print("[/admin/members] alias upsert failed; fallback VALUES():", repr(e))
             cx.execute(
                 text("""
-                    INSERT INTO project_members (name, email, role, added_by)
-                    VALUES (:n, :e, :r, :ab)
+                    INSERT INTO project_members (name, email, role, is_active, added_by)
+                    VALUES (:n, :e, :r, 1, :ab)
                     ON DUPLICATE KEY UPDATE
-                      name     = VALUES(name),
-                      role     = VALUES(role),
-                      added_by = COALESCE(project_members.added_by, VALUES(added_by))
+                      name      = VALUES(name),
+                      role      = VALUES(role),
+                      is_active = 1,
+                      added_by  = COALESCE(project_members.added_by, VALUES(added_by))
                 """),
                 {"n": name, "e": email, "r": role, "ab": added_by_userid}
             )
 
-    return {"ok": True}
-
-
-@app.delete("/admin/members/{member_id}")
-def admin_members_delete(member_id: int, _: str = Depends(super_guard)):
-    with ENGINE.begin() as cx:
-        res = cx.execute(
-            text("UPDATE project_members SET is_active=0 WHERE id=:i AND is_active=1"),
-            {"i": member_id}
-        )
-        if getattr(res, "rowcount", 0) == 1:
-            return {"ok": True, "deactivated": True}
-
-        # idempotency / better errors:
+        # fetch minimal fields INCLUDING is_active
         row = cx.execute(
-            text("SELECT is_active FROM project_members WHERE id=:i"),
-            {"i": member_id}
-        ).fetchone()
+            text("""
+                SELECT id, name, email, role, is_active
+                FROM project_members
+                WHERE email=:e
+                LIMIT 1
+            """),
+            {"e": email}
+        ).mappings().first()
 
     if not row:
-        raise HTTPException(status_code=404, detail="not_found")
-    # already inactive
-    return {"ok": True, "deactivated": False, "already_inactive": True}
+        raise HTTPException(status_code=500, detail="upsert_failed")
 
+    return {
+        "ok": True,
+        "created": (existed_id is None),
+        "item": {
+            "id": row["id"],
+            "name": row["name"],
+            "email": row["email"],
+            "role": row["role"],
+            "is_active": int(row["is_active"]),  # <- now 1
+        },
+    }
 
-@app.post("/admin/members/{member_id}/activate")
-def admin_members_activate(member_id: int, _: str = Depends(super_guard)):
+# ========= Combined activate/deactivate endpoint =========
+@app.put("/admin/members/{member_id}/status")
+def admin_members_set_status(
+    member_id: int,
+    body: MemberStatusIn,
+    _: str = Depends(super_guard),
+):
+    """
+    Activate/Deactivate a project member.
+    - Body: {"is_active": 0|1}
+    - Guard: super_guard
+    - Safety: cannot deactivate the last remaining super_admin
+    - Idempotent: returns changed=false if state already same
+    """
+    target = int(body.is_active)
+
     with ENGINE.begin() as cx:
-        res = cx.execute(
-            text("UPDATE project_members SET is_active=1 WHERE id=:i AND is_active=0"),
-            {"i": member_id}
-        )
-        if getattr(res, "rowcount", 0) == 1:
-            return {"ok": True, "activated": True}
-
         row = cx.execute(
-            text("SELECT is_active FROM project_members WHERE id=:i"),
+            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
             {"i": member_id}
-        ).fetchone()
+        ).mappings().first()
 
-    if not row:
-        raise HTTPException(status_code=404, detail="not_found")
-    return {"ok": True, "activated": False, "already_active": True}
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+
+        current = int(row["is_active"] or 0)
+        role = (row["role"] or "").lower()
+
+        # No-op (idempotent)
+        if current == target:
+            return {
+                "ok": True,
+                "is_active": current,
+                "changed": False,
+                "already_active": True if current == 1 else None,
+                "already_inactive": True if current == 0 else None,
+            }
+
+        # Safety: don't deactivate the last remaining super_admin
+        if target == 0 and role == "super_admin":
+            count_others = cx.execute(
+                text("""
+                    SELECT COUNT(*) FROM project_members
+                    WHERE role='super_admin' AND is_active=1 AND id<>:i
+                """),
+                {"i": member_id}
+            ).scalar()
+            if int(count_others or 0) == 0:
+                raise HTTPException(status_code=400, detail="cannot_deactivate_last_super_admin")
+
+        # Update
+        res = cx.execute(
+            text("UPDATE project_members SET is_active=:ia WHERE id=:i AND is_active<>:ia"),
+            {"ia": target, "i": member_id}
+        )
+        changed = (getattr(res, "rowcount", 0) == 1)
+
+    return {"ok": True, "is_active": target, "changed": changed}
+
+# ===== # =================== /Failed conversations export =================== =====
+
+
+@app.get("/insights/summary")
+def insights_summary(
+    view: Granularity = "weekly",
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+    week: Optional[int] = None,
+    lang: Optional[str] = Query(None, description="language filter: en | ja"),
+    active_window_seconds: int = 15,
+    _: str = Depends(admin_guard),
+):
+    
+    # ---- window + common fragments ----
+    start_utc, end_utc = _window_for(view, year, month, week)
+    s_str = start_utc.strftime("%Y-%m-%d %H:%M:%S")
+    e_str = end_utc.strftime("%Y-%m-%d %H:%M:%S")
+
+    labels   = _series_labels(view)
+    dt_expr  = "COALESCE(m.created_utc, m.ts)"
+    bucket   = _bucket_sql(view, dt_expr)
+
+    # language filter (sessions.lang)
+    lang_norm  = _norm_lang(lang) if lang else None
+    cond_lang  = (" AND s.lang = :lang") if lang_norm else ""
+    bind_lang  = ({"lang": lang_norm}   ) if lang_norm else {}
+
+    # active users snapshot clamp (5s..1h)
+    aw = max(5, min(active_window_seconds, 3600))
+
+    def expand_simple(rows: list[dict]) -> list[dict]:
+        # rows like [{"b": 1, "c": 10}, ...] → [{"label":"W1","value":10}, ...]
+        by = {int(r["b"]): int(r["c"]) for r in rows}
+        out = []
+        for i, lab in enumerate(labels, start=1):
+            out.append({"label": lab, "value": by.get(i, 0)})
+        return out
+
+    def expand_um(rows: list[dict]) -> list[dict]:
+        # rows like [{"b":1,"ok":5,"mis":2}, ...] → [{"label":"W1","understood":5,"misunderstood":2}, ...]
+        by = {int(r["b"]): (int(r["ok"]), int(r["mis"])) for r in rows}
+        out = []
+        for i, lab in enumerate(labels, start=1):
+            ok, mis = by.get(i, (0, 0))
+            out.append({"label": lab, "understood": ok, "misunderstood": mis})
+        return out
+
+    with ENGINE.begin() as cx:
+        # ===== Tiles =====
+        # 1) total users = active members
+        total_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members WHERE is_active=1")
+        ).scalar() or 0
+
+        # 2) active users (snapshot) = distinct human users in last N seconds
+        active_users = cx.execute(
+            text(f"""
+                SELECT COUNT(DISTINCT m.user_id)
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='user'
+                  AND m.ts >= (NOW() - INTERVAL :aw SECOND)
+                  {cond_lang}
+            """),
+            {"aw": aw, **bind_lang},
+        ).scalar() or 0
+
+        # 3) chats in the window
+        chats_total = cx.execute(
+            text(f"""
+                SELECT COUNT(*)
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).scalar() or 0
+
+        # 4) understood % on bot turns in the window
+        row = cx.execute(
+            text(f"""
+                SELECT
+                  SUM(CASE WHEN m.is_failed = 0 THEN 1 ELSE 0 END) AS ok_cnt,
+                  COUNT(*) AS bot_cnt
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='bot'
+                  AND {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().first() or {}
+        ok_cnt  = int(row.get("ok_cnt") or 0)
+        bot_cnt = int(row.get("bot_cnt") or 0)
+        understood_pct = round((ok_cnt * 100.0 / bot_cnt), 2) if bot_cnt else 0.0
+
+        # 5) positive ratings
+        positive_ratings = cx.execute(
+            text("""
+                SELECT COUNT(*) FROM feedback
+                WHERE rating > 0 AND created_utc >= :s AND created_utc < :e
+            """),
+            {"s": s_str, "e": e_str},
+        ).scalar() or 0
+
+        # ===== Series for charts =====
+        # Chats series
+        rows_chats = cx.execute(
+            text(f"""
+                SELECT {bucket} AS b, COUNT(*) AS c
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+                GROUP BY b
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
+        # New users series: first-ever message time per user (respecting lang filter)
+        first_bucket = _bucket_sql(view, "t.first_dt")
+        rows_new_users = cx.execute(
+            text(f"""
+                SELECT {first_bucket} AS b, COUNT(*) AS c
+                FROM (
+                  SELECT m.user_id, MIN({dt_expr}) AS first_dt
+                  FROM messages m
+                  LEFT JOIN sessions s ON s.session_id = m.session_id
+                  WHERE 1=1 {cond_lang}
+                  GROUP BY m.user_id
+                ) t
+                WHERE t.first_dt >= :s AND t.first_dt < :e
+                GROUP BY b
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
+        # Understood vs Misunderstood series (bot turns)
+        rows_um = cx.execute(
+            text(f"""
+                SELECT {bucket} AS b,
+                       SUM(CASE WHEN m.is_failed = 0 THEN 1 ELSE 0 END) AS ok,
+                       SUM(CASE WHEN m.is_failed <> 0 THEN 1 ELSE 0 END) AS mis
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='bot'
+                  AND {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+                GROUP BY b
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
+        # Top queries (user turns) — prefer intent, else trimmed message_text
+        rows_top = cx.execute(
+            text(f"""
+                SELECT
+                  COALESCE(NULLIF(m.intent,''), LEFT(TRIM(m.message_text), 80)) AS label,
+                  COUNT(*) AS c
+                FROM messages m
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role='user'
+                  AND {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+                GROUP BY label
+                ORDER BY c DESC
+                LIMIT 6
+            """),
+            {"s": s_str, "e": e_str, **bind_lang},
+        ).mappings().all()
+
+    return {
+        "window": {
+            "view": view,
+            "year": year, "month": month, "week": week,
+            "start_utc": start_utc.isoformat() + "Z",
+            "end_utc":   end_utc.isoformat() + "Z",
+            "lang": lang_norm,
+            "active_window_seconds": aw,
+        },
+        "tiles": {
+            "total_users": int(total_users),
+            "active_users": int(active_users),
+            "chats": int(chats_total),
+            "understood_pct": understood_pct,
+            "positive_ratings": int(positive_ratings),
+        },
+        "series": {
+            "chats":               expand_simple(rows_chats),
+            "new_users":           expand_simple(rows_new_users),
+            "understood_vs_mis":   expand_um(rows_um),
+            "top_queries":         [{"label": r["label"], "value": int(r["c"])} for r in rows_top],
+        },
+    }
+
+
+
+@app.get("/admin/users/overview")
+def users_overview(_: str = Depends(admin_guard)):
+    """
+    Top tiles on Users page:
+    - total_users: total rows in project_members
+    - active_users: is_active=1
+    - inactive_users: is_active=0
+    """
+    with ENGINE.begin() as cx:
+        total_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members")
+        ).scalar() or 0
+
+        active_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members WHERE is_active=1")
+        ).scalar() or 0
+
+        inactive_users = cx.execute(
+            text("SELECT COUNT(*) FROM project_members WHERE is_active=0")
+        ).scalar() or 0
+
+    return {
+        "total_users": int(total_users),
+        "active_users": int(active_users),
+        "inactive_users": int(inactive_users),
+    }
+
+
+from typing import Optional, Literal
+
+UserStatusFilter = Literal["active", "inactive", "all"]
+
+@app.get("/admin/users")
+def users_list(
+    status: Literal["active", "inactive", "all"] = "all",    # filter
+    q: Optional[str] = None,                                  # search name/email
+    limit: int = 20,                                          # pagination (ignored when export=1)
+    offset: int = 0,
+    # --- new: Sort By options ---
+    # name / conversations are sortable asc|desc,
+    # active_first/inactive_first are fixed sort presets.
+    sort: Literal["name", "conversations", "active_first", "inactive_first"] = "name",
+    order: Literal["asc", "desc"] = "asc",
+    export: int = 0,                                          # 0=json, 1=excel
+    _: str = Depends(admin_guard),
+):
+    """
+    Users list for the Users page.
+    - JSON: pagination + total_count
+    - Excel (export=1): same filters & sort, ALL matching rows (capped)
+    conversations = DISTINCT sessions per user (sessions.user_id == member email)
+    """
+
+    # ---------- filters ----------
+    limit  = max(1, min(limit, 100))
+    offset = max(0, offset)
+
+    wheres = []
+    params: dict = {}
+
+    if status == "active":
+        wheres.append("pm.is_active = 1")
+    elif status == "inactive":
+        wheres.append("pm.is_active = 0")
+
+    if q:
+        wheres.append("(pm.name LIKE :q OR pm.email LIKE :q)")
+        params["q"] = f"%{q.strip()}%"
+
+    where_sql = ("WHERE " + " AND ".join(wheres)) if wheres else ""
+
+    # ---------- whitelist sort ----------
+    # build ORDER BY safely (no string injection)
+    if sort == "name":
+        order_sql = f"ORDER BY pm.name {'DESC' if order == 'desc' else 'ASC'}"
+    elif sort == "conversations":
+        # conversations is a selected alias; MySQL allows ORDER BY alias here
+        order_sql = f"ORDER BY conversations {'DESC' if order == 'desc' else 'ASC'}"
+    elif sort == "active_first":
+        order_sql = "ORDER BY pm.is_active DESC, pm.name ASC"
+    elif sort == "inactive_first":
+        order_sql = "ORDER BY pm.is_active ASC, pm.name ASC"
+    else:
+        order_sql = "ORDER BY pm.name ASC"
+
+    # ---------- base select (shared) ----------
+    sql_items_base = f"""
+        SELECT
+          pm.id,
+          pm.name,
+          pm.email,
+          pm.is_active,
+          COALESCE(sess.cnt, 0) AS conversations
+        FROM project_members pm
+        LEFT JOIN (
+          SELECT s.user_id, COUNT(DISTINCT s.session_id) AS cnt
+          FROM sessions s
+          GROUP BY s.user_id
+        ) AS sess
+          ON sess.user_id = pm.email
+        {where_sql}
+        {order_sql}
+    """
+    sql_count = f"SELECT COUNT(*) FROM project_members pm {where_sql}"
+
+    # ---------- JSON ----------
+    if not export:
+        sql_paginated = sql_items_base + " LIMIT :lim OFFSET :off"
+        with ENGINE.begin() as cx:
+            rows = cx.execute(
+                text(sql_paginated),
+                {**params, "lim": limit, "off": offset},
+            ).mappings().all()
+            total_count = cx.execute(text(sql_count), params).scalar() or 0
+
+        return {
+            "total_count": int(total_count),
+            "limit": limit,
+            "offset": offset,
+            "items": [
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "email": r["email"],
+                    "is_active": int(r["is_active"] or 0),
+                    "conversations": int(r["conversations"] or 0),
+                }
+                for r in rows
+            ],
+        }
+
+    # ---------- Excel export ----------
+    MAX_EXPORT = 50000  # just in case
+    sql_export = sql_items_base + f" LIMIT {MAX_EXPORT}"
+
+    with ENGINE.begin() as cx:
+        rows = cx.execute(text(sql_export), params).mappings().all()
+        total_count = cx.execute(text(sql_count), params).scalar() or 0
+
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Users")
+
+    # formats
+    fmt_hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
+    fmt_txt = wb.add_format({"border": 1})
+    fmt_num = wb.add_format({"border": 1, "num_format": "0"})
+
+    # header
+    headers = ["ID", "Name", "Email", "Status", "Conversations"]
+    for c, h in enumerate(headers):
+        ws.write(0, c, h, fmt_hdr)
+
+    # rows
+    for r_idx, r in enumerate(rows, start=1):
+        status_str = "Active" if int(r["is_active"] or 0) == 1 else "Inactive"
+        ws.write(r_idx, 0, int(r["id"]), fmt_num)
+        ws.write(r_idx, 1, r["name"] or "", fmt_txt)
+        ws.write(r_idx, 2, r["email"] or "", fmt_txt)
+        ws.write(r_idx, 3, status_str, fmt_txt)
+        ws.write(r_idx, 4, int(r["conversations"] or 0), fmt_num)
+
+    # widths + meta
+    ws.set_column(0, 0, 8)
+    ws.set_column(1, 1, 26)
+    ws.set_column(2, 2, 30)
+    ws.set_column(3, 3, 12)
+    ws.set_column(4, 4, 15)
+
+    ws.write(0, len(headers) + 2, "Total (filtered):", fmt_hdr)
+    ws.write(0, len(headers) + 3, int(total_count), fmt_num)
+
+    wb.close()
+    buf.seek(0)
+
+    filename = "users_export.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 import uvicorn
 

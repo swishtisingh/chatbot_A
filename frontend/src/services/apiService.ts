@@ -3,8 +3,8 @@ const API_BASE_URL = process.env.NODE_ENV === "development"
   : "/api";
 
 // Session management
-let currentUserId = '12345';
-let currentSessionId = 'abcde';
+let currentUserId = '9876';
+let currentSessionId = '';
 
 export const setUserSession = (userId: string, sessionId: string) => {
   currentUserId = userId;
@@ -15,6 +15,53 @@ export const getUserSession = () => ({
   userId: currentUserId,
   sessionId: currentSessionId
 });
+
+// Set the current session ID (used when loading a chat from history)
+export const setCurrentSessionId = (sessionId: string) => {
+  currentSessionId = sessionId;
+  console.log('Session ID updated in apiService:', sessionId);
+};
+
+// Create new session
+export const createNewSession = async (userId?: string): Promise<{success: boolean, sessionId?: string, message?: string}> => {
+  try {
+    const finalUserId = userId || currentUserId;
+
+    const response = await fetch(`${API_BASE_URL}/sessions/new`, {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'x-user-id': finalUserId
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    if (data && data.session_id) {
+      // Update the current session ID
+      currentSessionId = data.session_id;
+      return {
+        success: true,
+        sessionId: data.session_id
+      };
+    } else {
+      return {
+        success: false,
+        message: 'Invalid response structure from session API'
+      };
+    }
+  } catch (error) {
+    console.error('Error creating new session:', error);
+    return {
+      success: false,
+      message: 'Failed to create new session. Please try again.'
+    };
+  }
+};
 
 // Type definition for better TypeScript support (optional)
 interface Category {
@@ -29,6 +76,7 @@ interface ApiResponse {
   data?: {
     global_description: string;
     categories: Category[];
+    message_id?: number;
   } | null;
 }
 
@@ -44,6 +92,7 @@ interface SubcategoriesResponse {
   data?: {
     subcategories: Subcategory[];
     sub_category_description?: string;
+    message_id?: number;
   } | null;
 }
 
@@ -59,6 +108,7 @@ interface QuestionsResponse {
   data?: {
     description: string;
     questions: Question[];
+    message_id?: number;
   } | null;
 }
 
@@ -68,6 +118,7 @@ interface AnswerResponse {
   data?: {
     answer_html: string;
     matched_question: string;
+    message_id?: number;
   } | null;
 }
 
@@ -80,6 +131,7 @@ interface AskResponse {
     answer: string;
     confidence: number;
     source: string;
+    message_id?: number;
   } | null;
 }
 
@@ -109,6 +161,7 @@ interface SessionMessage {
   confidence: number | null;
   is_failed: number;
   created_utc: string;
+  rating?: number | null;
 }
 
 interface SessionMessagesResponse {
@@ -147,7 +200,8 @@ export const apiService = {
           message: `Successfully loaded ${data.categories.length} categories`,
           data: {
             global_description: data.global_description,
-            categories: data.categories
+            categories: data.categories,
+            message_id: data.message_id
           }
         };
       } else {
@@ -196,7 +250,8 @@ export const apiService = {
           message: `Successfully loaded subcategories for ${category}`,
           data: {
             subcategories: data.subcategories || [],
-            sub_category_description: data.sub_category_description || ''
+            sub_category_description: data.sub_category_description || '',
+            message_id: data.message_id
           }
         };
       } else {
@@ -243,7 +298,8 @@ export const apiService = {
           message: `Successfully loaded ${data.questions.length} questions for ${subcategory}`,
           data: {
             description: data.description,
-            questions: data.questions
+            questions: data.questions,
+            message_id: data.message_id
           }
         };
       } else {
@@ -290,7 +346,8 @@ export const apiService = {
           message: 'Successfully retrieved answer',
           data: {
             answer_html: data.answer_html,
-            matched_question: data.matched_question || ''
+            matched_question: data.matched_question || '',
+            message_id: data.message_id
           }
         };
       } else {
@@ -336,7 +393,7 @@ export const apiService = {
       }
 
       const data = await response.json();
-      
+
       // Handle the API response structure
       if (data && data.answer) {
         return {
@@ -346,7 +403,8 @@ export const apiService = {
             mode: data.mode || 'answer',
             answer: data.answer,
             confidence: data.confidence || 0,
-            source: data.source || ''
+            source: data.source || '',
+            message_id: data.message_id
           }
         };
       } else {
@@ -367,12 +425,12 @@ export const apiService = {
   },
 
   // New method for getting suggestions
-  async getSuggestions(query: string, k = 5): Promise<{success: boolean, suggestions: string[]}> {
+  async getSuggestions(query: string, lang = 'en', k = 5): Promise<{success: boolean, suggestions: string[]}> {
     try {
       // URL encode the query parameter
       const encodedQuery = encodeURIComponent(query);
 
-      const response = await fetch(`${API_BASE_URL}/suggest?q=${encodedQuery}&k=${k}`, {
+      const response = await fetch(`${API_BASE_URL}/suggest?q=${encodedQuery}&lang=${lang}&k=${k}`, {
         method: 'GET',
         headers: {
           'Accept': 'application/json, text/plain, */*',
@@ -415,14 +473,15 @@ export const apiService = {
   },
 
   // New method for getting chat history
-  async getHistory(userId?: string, limit = 30, offset = 0): Promise<HistoryResponse> {
+  async getHistory(userId?: string, limit = 100, offset = 0): Promise<HistoryResponse> {
     try {
       const finalUserId = userId || currentUserId;
 
-      const response = await fetch(`${API_BASE_URL}/history?user_id=${finalUserId}&limit=${limit}&offset=${offset}`, {
+      const response = await fetch(`${API_BASE_URL}/history?limit=${limit}&offset=${offset}`, {
         method: 'GET',
         headers: {
-          'accept': 'application/json'
+          'accept': 'application/json',
+          'x-user-id': finalUserId
         }
       });
 
@@ -432,14 +491,24 @@ export const apiService = {
 
       const data = await response.json();
 
-      // Handle the API response structure
+      // Handle the API response structure - backend returns items directly with limit/offset
       if (data && Array.isArray(data.items)) {
+        // Map backend response to frontend expected format
+        const mappedItems = data.items.map(item => ({
+          session_id: item.session_id,
+          title: item.title,
+          lang: item.lang || null,
+          updated_at: item.updated_utc || item.updated_at || '',
+          message_count: 0, // Backend doesn't provide this yet
+          last_message_preview: item.title || '' // Use title as preview for now
+        }));
+
         return {
           success: true,
           message: 'Successfully retrieved chat history',
           data: {
-            items: data.items,
-            total: data.total || data.items.length
+            items: mappedItems,
+            total: mappedItems.length
           }
         };
       } else {
@@ -529,6 +598,42 @@ export const apiService = {
       return {
         success: false,
         message: 'Failed to delete session. Please try again.'
+      };
+    }
+  },
+
+  // New method for submitting feedback
+  async submitFeedback(messageId: number, rating: number, comments: string = '', userId?: string): Promise<{success: boolean, message?: string}> {
+    try {
+      const finalUserId = userId || currentUserId;
+
+      const response = await fetch(`${API_BASE_URL}/feedback`, {
+        method: 'POST',
+        headers: {
+          'accept': 'application/json',
+          'x-user-id': finalUserId,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          message_id: messageId,
+          rating: rating,
+          comments: comments
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      return {
+        success: true,
+        message: 'Feedback submitted successfully'
+      };
+    } catch (error) {
+      console.error('Error submitting feedback:', error);
+      return {
+        success: false,
+        message: 'Failed to submit feedback. Please try again.'
       };
     }
   }

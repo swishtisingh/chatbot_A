@@ -9,9 +9,19 @@ import {
   ThumbsUp,
   ThumbsDown,
   Loader2,
+  Mic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   useState,
   useEffect,
@@ -20,12 +30,23 @@ import {
   useRef,
 } from "react";
 import SendButton from "@/assets/Send Button.svg";
-import { apiService } from "@/services/apiService";
+import Sparkle from "@/assets/Sparkle.svg";
+import { apiService, createNewSession } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
+import { useToast } from "@/hooks/use-toast";
 
-const ChatInterface = forwardRef(
-  ({ isExpanded, setIsExpanded, selectedLanguage, onHistoryUpdate }, ref) => {
+interface ChatInterfaceProps {
+  isExpanded: boolean;
+  setIsExpanded: (expanded: boolean) => void;
+  selectedLanguage: string;
+  onHistoryUpdate?: () => void;
+  onSessionCreated?: (sessionId: string) => void;
+}
+
+const ChatInterface = forwardRef<any, ChatInterfaceProps>(
+  ({ isExpanded, setIsExpanded, selectedLanguage, onHistoryUpdate, onSessionCreated }, ref) => {
     const { t } = useTranslation(selectedLanguage);
+    const { toast } = useToast();
     const [message, setMessage] = useState("");
     const [chatMessages, setChatMessages] = useState([]);
 
@@ -45,12 +66,14 @@ const ChatInterface = forwardRef(
     const [subcategories, setSubcategories] = useState([]);
     const [questions, setQuestions] = useState([]);
     const [welcomeMessage, setWelcomeMessage] = useState("");
+    const [welcomeMessageId, setWelcomeMessageId] = useState(null);
 
     // Loading state
     const [isLoadingSubcategories, setIsLoadingSubcategories] = useState(false);
     const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
     const [isLoadingAnswer, setIsLoadingAnswer] = useState(false);
     const [isLoadingUserQuery, setIsLoadingUserQuery] = useState(false); // New loading state for user queries
+    const [isLoadingSession, setIsLoadingSession] = useState(false); // Loading state for session messages
 
     // Button disable state
     const [isCategoryDisabled, setIsCategoryDisabled] = useState(false);
@@ -59,6 +82,17 @@ const ChatInterface = forwardRef(
 
     // Feedback state
     const [feedbackState, setFeedbackState] = useState({});
+    const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+    const [feedbackModalData, setFeedbackModalData] = useState({
+      messageIndex: null,
+      rating: null,
+      comments: "",
+    });
+    const [feedbackError, setFeedbackError] = useState("");
+
+    // Speech recognition state
+    const [isListening, setIsListening] = useState(false);
+    const [recognition, setRecognition] = useState(null);
 
     const chatContainerRef = useRef(null);
     const inputRef = useRef(null);
@@ -131,6 +165,69 @@ const ChatInterface = forwardRef(
         // Convert markdown links to HTML
         processed = convertMarkdownLinksToHtml(processed);
         isHtml = true;
+      } else {
+        // Convert newlines to paragraphs for all plain text content
+        if (processed.includes('\n')) {
+          const lines = processed.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+          let html = '';
+          let inList = false;
+
+          for (let i = 0; i < lines.length; i++) {
+            let line = lines[i];
+
+            // Check if line is a numbered list item (e.g., "1. ", "2. ", etc.)
+            const numberedListMatch = line.match(/^(\d+)\.\s+(.+)/);
+
+            if (numberedListMatch) {
+              const listContent = numberedListMatch[2];
+
+              // Start list if not already in one
+              if (!inList) {
+                html += '<ol class="list-decimal pl-6 space-y-2">';
+                inList = true;
+              }
+
+              // Convert markdown bold to HTML in list item
+              let processedContent = listContent.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+              // Convert markdown links in list item
+              if (hasMarkdownLinks(processedContent)) {
+                processedContent = convertMarkdownLinksToHtml(processedContent);
+              }
+
+              html += `<li>${processedContent}</li>`;
+            } else {
+              // Close list if we were in one
+              if (inList) {
+                html += '</ol>';
+                inList = false;
+              }
+
+              // Convert markdown bold to HTML
+              line = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+              // Convert markdown links
+              if (hasMarkdownLinks(line)) {
+                line = convertMarkdownLinksToHtml(line);
+              }
+
+              // Check if line starts with Q) and make it bold
+              if (line.match(/^Q\)/i)) {
+                html += `<p class="mb-2"><strong>${line}</strong></p>`;
+              } else {
+                html += `<p class="mb-2">${line}</p>`;
+              }
+            }
+          }
+
+          // Close list if still open
+          if (inList) {
+            html += '</ol>';
+          }
+
+          processed = html;
+          isHtml = true;
+        }
       }
 
       return { content: processed, isHtml };
@@ -208,7 +305,9 @@ const ChatInterface = forwardRef(
           // Only search if query has more than 1 character
           setIsLoadingSuggestions(true);
           try {
-            const response = await apiService.getSuggestions(query.trim());
+            // Map the UI language to the API language code
+            const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
+            const response = await apiService.getSuggestions(query.trim(), languageCode);
             if (response.success) {
               setSuggestions(response.suggestions);
               setShowSuggestions(true);
@@ -315,6 +414,71 @@ const ChatInterface = forwardRef(
       };
     }, []);
 
+    // Initialize speech recognition
+    useEffect(() => {
+      if (typeof window !== 'undefined') {
+        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (SpeechRecognition) {
+          const recognitionInstance = new SpeechRecognition();
+          recognitionInstance.continuous = true; // Changed to true for continuous listening
+          recognitionInstance.interimResults = true;
+
+          // Set language based on selected language
+          recognitionInstance.lang = selectedLanguage === "Japanese" ? "ja-JP" : "en-US";
+
+          recognitionInstance.onresult = (event: any) => {
+            const transcript = Array.from(event.results)
+              .map((result: any) => result[0])
+              .map((result) => result.transcript)
+              .join('');
+            setMessage(transcript);
+          };
+
+          recognitionInstance.onerror = (event: any) => {
+            console.error('Speech recognition error:', event.error);
+            // Only stop listening on critical errors, not on no-speech
+            if (event.error !== 'no-speech') {
+              setIsListening(false);
+            }
+          };
+
+          recognitionInstance.onend = () => {
+            // Only set listening to false if it was manually stopped
+            // Otherwise, restart it to keep continuous listening
+            if (isListening && recognitionInstance) {
+              try {
+                recognitionInstance.start();
+              } catch (e) {
+                console.log('Recognition restart prevented:', e);
+              }
+            }
+          };
+
+          setRecognition(recognitionInstance);
+        }
+      }
+    }, [selectedLanguage]);
+
+    // Handle microphone toggle
+    const handleMicToggle = () => {
+      if (!recognition) {
+        toast({
+          title: t("speechNotSupported") || "Speech Recognition Not Supported",
+          description: t("speechNotSupportedDesc") || "Your browser doesn't support speech recognition.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (isListening) {
+        recognition.stop();
+        setIsListening(false);
+      } else {
+        recognition.start();
+        setIsListening(true);
+      }
+    };
+
     // Expose reset function to parent components
     useImperativeHandle(ref, () => ({
       resetChat: () => {
@@ -331,6 +495,7 @@ const ChatInterface = forwardRef(
         setIsLoadingQuestions(false);
         setIsLoadingAnswer(false);
         setIsLoadingUserQuery(false);
+        setIsLoadingSession(false);
         setIsCategoryDisabled(false);
         setIsSubcategoryDisabled(false);
         setClickedQuestions([]);
@@ -347,6 +512,26 @@ const ChatInterface = forwardRef(
         }
       },
       loadSessionMessages: (sessionData) => {
+        // Check if this is a loading state
+        if (sessionData.isLoading) {
+          setIsLoadingSession(true);
+          // Reset the chat first
+          setChatMessages([]);
+          setMessage("");
+          setSelectedCategory(null);
+          setSelectedSubcategory(null);
+          setSelectedQuestion(null);
+          setCategories([]);
+          setSubcategories([]);
+          setQuestions([]);
+          setWelcomeMessage("");
+          setFeedbackState({});
+          return;
+        }
+
+        // Loading complete
+        setIsLoadingSession(false);
+
         // Reset the chat first
         setChatMessages([]);
         setMessage("");
@@ -358,6 +543,19 @@ const ChatInterface = forwardRef(
         setQuestions([]);
         setWelcomeMessage("");
         setFeedbackState({});
+
+        // Initialize feedback state based on ratings from API
+        const newFeedbackState = {};
+        sessionData.messages.forEach((msg, index) => {
+          // Only set feedback state for bot/assistant messages with ratings
+          if ((msg.role === "bot" || msg.role === "assistant") && msg.rating !== null && msg.rating !== undefined) {
+            if (msg.rating === 1) {
+              newFeedbackState[index] = "up";
+            } else if (msg.rating === -1) {
+              newFeedbackState[index] = "down";
+            }
+          }
+        });
 
         // Transform the session messages to chat messages format
         const transformedMessages = sessionData.messages.map((msg) => {
@@ -371,16 +569,24 @@ const ChatInterface = forwardRef(
             content: content,
             timestamp: new Date(msg.created_utc).getTime(),
             isHtml: isHtml,
+            messageId: msg.id, // Include message ID from API
           };
         });
 
         setChatMessages(transformedMessages);
+        setFeedbackState(newFeedbackState);
       },
     }));
 
     // Updated handleSubmit function to use the new /ask API
     const handleSubmit = async () => {
       if (message.trim()) {
+        // Stop speech recognition if it's active
+        if (isListening && recognition) {
+          recognition.stop();
+          setIsListening(false);
+        }
+
         // Close suggestions when submitting
         setShowSuggestions(false);
         setSuggestions([]);
@@ -416,7 +622,7 @@ const ChatInterface = forwardRef(
           );
 
           if (askResponse.success && askResponse.data) {
-            const { answer, confidence, source, mode } = askResponse.data;
+            const { answer, confidence, source, mode, message_id } = askResponse.data;
 
             // Clean up the answer (remove quotes if they exist at the beginning and end)
             let cleanAnswer = answer;
@@ -439,6 +645,22 @@ const ChatInterface = forwardRef(
               // Convert markdown links to HTML
               processedAnswer = convertMarkdownLinksToHtml(cleanAnswer);
               isHtmlContent = true;
+            } else {
+              // Convert plain text with newlines to HTML
+              // Replace newlines with <br> tags and wrap in paragraphs
+              processedAnswer = cleanAnswer
+                .split('\n')
+                .map(line => line.trim())
+                .filter(line => line.length > 0)
+                .map(line => {
+                  // Check if line starts with Q) and make it bold
+                  if (line.match(/^Q\)/i)) {
+                    return `<p><strong>${line}</strong></p>`;
+                  }
+                  return `<p>${line}</p>`;
+                })
+                .join('');
+              isHtmlContent = true;
             }
 
             // Create assistant response with the processed answer
@@ -450,13 +672,9 @@ const ChatInterface = forwardRef(
               source: source,
               mode: mode,
               isHtml: isHtmlContent,
+              messageId: message_id, // Store message ID from API response
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
-
-            // Trigger history update callback after successful answer
-            if (onHistoryUpdate) {
-              onHistoryUpdate();
-            }
           } else {
             // Handle API failure - show fallback response
             const fallbackResponse = {
@@ -532,6 +750,7 @@ const ChatInterface = forwardRef(
             const {
               subcategories: apiSubcategories,
               sub_category_description,
+              message_id,
             } = subcategoriesResponse.data;
 
             // Set subcategories from API
@@ -550,8 +769,14 @@ const ChatInterface = forwardRef(
               content: assistantResponse,
               timestamp: Date.now(),
               showSubcategories: true, // Flag to show subcategories for this message
+              messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, response]);
+
+            // Trigger history update callback after successful subcategories fetch
+            if (onHistoryUpdate) {
+              onHistoryUpdate();
+            }
           } else {
             // Handle API failure - show fallback response and no subcategories
             const fallbackResponse = {
@@ -593,7 +818,7 @@ const ChatInterface = forwardRef(
           );
 
           if (questionsResponse.success && questionsResponse.data) {
-            const { description, questions: apiQuestions } =
+            const { description, questions: apiQuestions, message_id } =
               questionsResponse.data;
 
             // Set questions from API
@@ -605,6 +830,7 @@ const ChatInterface = forwardRef(
               content: "",
               timestamp: Date.now(),
               showQuestions: true, // Flag to show questions for this message
+              messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, response]);
           } else {
@@ -643,7 +869,7 @@ const ChatInterface = forwardRef(
 
           if (answerResponse.success && answerResponse.data) {
             // Updated to use the correct field names from the API response
-            const { answer_html, matched_question } = answerResponse.data;
+            const { answer_html, matched_question, message_id } = answerResponse.data;
 
             // Process the HTML to replace template variables if needed
             let processedHtml = answer_html || "";
@@ -672,13 +898,9 @@ const ChatInterface = forwardRef(
               timestamp: Date.now(),
               isHtml: true, // Always true for answer responses since they may contain HTML or converted links
               matchedQuestion: matched_question || buttonText, // Store the matched question for reference
+              messageId: message_id, // Include message ID from API
             };
             setChatMessages((prev) => [...prev, assistantResponse]);
-
-            // Trigger history update callback after successful answer
-            if (onHistoryUpdate) {
-              onHistoryUpdate();
-            }
           } else {
             // Handle API failure - show fallback response
             const fallbackResponse = {
@@ -757,6 +979,22 @@ const ChatInterface = forwardRef(
       if (!isExpanded) {
         setIsExpanded(true);
 
+        // Create a new session when user clicks the input box
+        try {
+          const sessionResponse = await createNewSession();
+          if (sessionResponse.success && sessionResponse.sessionId) {
+            console.log('New session created on input click:', sessionResponse.sessionId);
+            // Notify parent component about the new session
+            if (onSessionCreated) {
+              onSessionCreated(sessionResponse.sessionId);
+            }
+          } else {
+            console.error('Failed to create session:', sessionResponse.message);
+          }
+        } catch (error) {
+          console.error('Error creating session:', error);
+        }
+
         // Call API to get categories
         try {
           // Map the UI language to the API language code
@@ -764,14 +1002,20 @@ const ChatInterface = forwardRef(
           const apiResponse = await apiService.getCategories(languageCode);
 
           if (apiResponse.success && apiResponse.data) {
-            const { global_description, categories: apiCategories } =
+            const { global_description, categories: apiCategories, message_id } =
               apiResponse.data;
 
             // Set the welcome message from API - this will show in the initial welcome section
             setWelcomeMessage(global_description);
+            setWelcomeMessageId(message_id);
 
             // Set categories from API
             setCategories(apiCategories || []);
+
+            // Trigger history update (refresh) after successful categories fetch
+            if (onHistoryUpdate) {
+              onHistoryUpdate();
+            }
           } else {
             // Set fallback message if API fails
             setWelcomeMessage(t("fallbackWelcome"));
@@ -795,23 +1039,138 @@ const ChatInterface = forwardRef(
 
     const handleThumbsUp = (messageIndex) => {
       console.log("Thumbs up for message:", messageIndex);
-      setFeedbackState((prev) => ({
-        ...prev,
-        [messageIndex]: prev[messageIndex] === "up" ? null : "up",
-      }));
+      // Handle welcome message specially
+      const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
+
+      // Check if already rated up
+      const isAlreadyUp = feedbackState[messageIndex] === "up";
+
+      if (isAlreadyUp) {
+        // Remove the rating
+        setFeedbackState((prev) => ({
+          ...prev,
+          [messageIndex]: null,
+        }));
+      } else {
+        // Open modal for feedback
+        setFeedbackModalData({
+          messageIndex: messageIndex,
+          rating: 1,
+          comments: "",
+        });
+        setFeedbackError("");
+        setFeedbackModalOpen(true);
+      }
     };
 
     const handleThumbsDown = (messageIndex) => {
       console.log("Thumbs down for message:", messageIndex);
-      setFeedbackState((prev) => ({
-        ...prev,
-        [messageIndex]: prev[messageIndex] === "down" ? null : "down",
-      }));
+      // Handle welcome message specially
+      const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
+
+      // Check if already rated down
+      const isAlreadyDown = feedbackState[messageIndex] === "down";
+
+      if (isAlreadyDown) {
+        // Remove the rating
+        setFeedbackState((prev) => ({
+          ...prev,
+          [messageIndex]: null,
+        }));
+      } else {
+        // Open modal for feedback
+        setFeedbackModalData({
+          messageIndex: messageIndex,
+          rating: -1,
+          comments: "",
+        });
+        setFeedbackError("");
+        setFeedbackModalOpen(true);
+      }
+    };
+
+    const handleFeedbackSubmit = async () => {
+      const { messageIndex, rating, comments } = feedbackModalData;
+      // Handle welcome message specially
+      const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
+
+      // Validate comments - require for both positive and negative feedback
+      if (!comments.trim()) {
+        if (rating === -1) {
+          setFeedbackError(t("feedbackCommentRequired") || "Please provide a comment to help us improve.");
+        } else {
+          setFeedbackError(t("feedbackCommentRequired") || "Please provide a comment.");
+        }
+        return;
+      }
+
+      // Clear any previous errors
+      setFeedbackError("");
+
+      // If message has an ID, call the API
+      if (message?.messageId) {
+        try {
+          const response = await apiService.submitFeedback(
+            message.messageId,
+            rating,
+            comments
+          );
+          if (response.success) {
+            console.log("Feedback submitted successfully");
+
+            // Update feedback state only after successful API response
+            setFeedbackState((prev) => ({
+              ...prev,
+              [messageIndex]: rating === 1 ? "up" : "down",
+            }));
+
+            // Show success toast
+            toast({
+              title: t("feedbackSuccessTitle") || "Thank you for your feedback!",
+              description: t("feedbackSuccessDesc") || "Your feedback helps us improve our service.",
+              variant: "success",
+            });
+
+            // Close modal and reset data
+            setFeedbackModalOpen(false);
+            setFeedbackModalData({
+              messageIndex: null,
+              rating: null,
+              comments: "",
+            });
+          } else {
+            // Show error toast but don't close modal
+            toast({
+              title: t("feedbackErrorTitle") || "Error",
+              description: t("feedbackErrorDesc") || "Failed to submit feedback. Please try again.",
+              variant: "destructive",
+            });
+          }
+        } catch (error) {
+          console.error("Error submitting feedback:", error);
+          // Show error toast but don't close modal
+          toast({
+            title: t("feedbackErrorTitle") || "Error",
+            description: t("feedbackErrorDesc") || "Failed to submit feedback. Please try again.",
+            variant: "destructive",
+          });
+        }
+      }
+    };
+
+    const handleFeedbackCancel = () => {
+      setFeedbackModalOpen(false);
+      setFeedbackError("");
+      setFeedbackModalData({
+        messageIndex: null,
+        rating: null,
+        comments: "",
+      });
     };
 
     return (
       <>
-        <style jsx>{`
+        <style>{`
           .chat-scroll-container::-webkit-scrollbar {
             width: 6px;
           }
@@ -876,11 +1235,18 @@ const ChatInterface = forwardRef(
           /* Style lists if they exist in the HTML */
           .message-html-content ul,
           .message-html-content ol {
-            margin: 0.5em 0;
+            margin: 0.75em 0;
             padding-left: 1.5em;
           }
           .message-html-content li {
-            margin: 0.25em 0;
+            margin: 0.5em 0;
+            line-height: 1.6;
+          }
+          .message-html-content ol {
+            list-style-type: decimal;
+          }
+          .message-html-content li strong {
+            font-weight: 600;
           }
         `}</style>
         <div
@@ -903,7 +1269,7 @@ const ChatInterface = forwardRef(
               }}
             >
               {/* Initial Assistant Welcome Message - Shows API response */}
-              {(welcomeMessage || (isExpanded && chatMessages.length === 0)) && (
+              {(welcomeMessage || (isExpanded && chatMessages.length === 0 && !isLoadingSession)) && (
                 <div className="flex items-center mb-4">
                   <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
                     <div className="flex items-start space-x-3">
@@ -987,10 +1353,6 @@ const ChatInterface = forwardRef(
                             : ""
                         }`}
                       >
-                        {isLoadingSubcategories &&
-                          selectedCategory === categoryLabel && (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          )}
                         {categoryLabel}
                       </button>
                     );
@@ -1111,10 +1473,6 @@ const ChatInterface = forwardRef(
                                   : ""
                               }`}
                             >
-                              {isLoadingQuestions &&
-                                selectedSubcategory === subcategoryLabel && (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                )}
                               {subcategoryLabel}
                             </button>
                           );
@@ -1229,19 +1587,12 @@ const ChatInterface = forwardRef(
                 </div>
               ))}
 
-              {/* Loading indicator for user queries */}
-              {isLoadingUserQuery && (
+              {/* Loading indicator for any API call */}
+              {(isLoadingUserQuery || isLoadingSubcategories || isLoadingQuestions || isLoadingAnswer || isLoadingSession) && (
                 <div className="flex items-center mb-4">
                   <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
-                    <div className="flex items-start space-x-3">
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-2">
-                          <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
-                          <p className="text-gray-600 text-sm">
-                            {t("processingQuestion")}
-                          </p>
-                        </div>
-                      </div>
+                    <div className="flex justify-center">
+                      <div className="w-3 h-3 bg-gray-400 rounded-full animate-pulse"></div>
                     </div>
                   </div>
                 </div>
@@ -1283,9 +1634,11 @@ const ChatInterface = forwardRef(
                           onMouseLeave={() => setSelectedSuggestionIndex(-1)}
                         >
                           <div className="flex items-start">
-                            <span className="text-gray-400 mr-2 flex-shrink-0 mt-0.5">
-                              {index + 1}.
-                            </span>
+                            <img
+                              src={Sparkle}
+                              alt="Sparkle"
+                              className="w-4 h-4 mr-2 flex-shrink-0 mt-0.5"
+                            />
                             <span className="leading-relaxed">
                               {suggestion}
                             </span>
@@ -1309,13 +1662,29 @@ const ChatInterface = forwardRef(
                 background: isExpanded ? "white" : "#F6F6F6",
                 boxShadow: isExpanded ? "0px 0px 2px 0px #00000040" : "none",
               }}
-              className={`pr-16 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
+              className={`pr-24 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
                 isExpanded ? "h-16 w-full text-lg" : "h-10 w-full"
               }`}
               disabled={isLoadingUserQuery}
               autoComplete="off"
             />
 
+            {/* Microphone Button - Only show when expanded */}
+            {isExpanded && (
+              <Button
+                onClick={handleMicToggle}
+                size="icon"
+                type="button"
+                style={{ background: "none", color: isListening ? "#ef4444" : "#656565" }}
+                className="absolute right-14 top-3 w-10 h-10 rounded-lg transition-all duration-300"
+                disabled={isLoadingUserQuery}
+                title={isListening ? t("stopListening") || "Stop listening" : t("startListening") || "Start voice input"}
+              >
+                <Mic className={`w-5 h-5 ${isListening ? "animate-pulse" : ""}`} />
+              </Button>
+            )}
+
+            {/* Send Button */}
             <Button
               onClick={handleSubmit}
               size="icon"
@@ -1325,22 +1694,78 @@ const ChatInterface = forwardRef(
               }`}
               disabled={!message.trim() || isLoadingUserQuery}
             >
-              {isLoadingUserQuery ? (
-                <Loader2
-                  className={`animate-spin ${
-                    isExpanded ? "w-5 h-5" : "w-3 h-3"
-                  }`}
-                />
-              ) : (
-                <img
-                  src={SendButton}
-                  alt="Send"
-                  className={`${isExpanded ? "w-5 h-5" : "w-3 h-3"}`}
-                />
-              )}
+              <img
+                src={SendButton}
+                alt="Send"
+                className={`${isExpanded ? "w-5 h-5" : "w-3 h-3"}`}
+              />
             </Button>
           </div>
         </div>
+
+        {/* Feedback Modal */}
+        <Dialog open={feedbackModalOpen} onOpenChange={setFeedbackModalOpen}>
+          <DialogContent className="sm:max-w-[500px]">
+            <DialogHeader>
+              <DialogTitle>
+                {feedbackModalData.rating === 1
+                  ? t("feedbackPositiveTitle") || "Share your feedback"
+                  : t("feedbackNegativeTitle") || "Help us improve"}
+              </DialogTitle>
+              <DialogDescription>
+                {feedbackModalData.rating === 1
+                  ? t("feedbackPositiveDesc") || "We're glad you found this helpful! Would you like to add any comments?"
+                  : t("feedbackNegativeDesc") || "We're sorry this wasn't helpful. Please let us know how we can improve."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <label htmlFor="comments" className="text-sm font-medium">
+                  {t("feedbackCommentsLabel")}
+                  <span className="text-red-500 ml-1">*</span>
+                </label>
+                <Textarea
+                  id="comments"
+                  placeholder={t("feedbackCommentsPlaceholder") || "Share your thoughts..."}
+                  value={feedbackModalData.comments}
+                  onChange={(e) => {
+                    setFeedbackModalData((prev) => ({
+                      ...prev,
+                      comments: e.target.value,
+                    }));
+                    // Clear error when user starts typing
+                    if (feedbackError) {
+                      setFeedbackError("");
+                    }
+                  }}
+                  className={`min-h-[100px] border-gray-300 ${
+                    feedbackError ? "border-red-500 focus:ring-red-500" : ""
+                  }`}
+                />
+                {feedbackError && (
+                  <p className="text-sm text-red-500 mt-1">{feedbackError}</p>
+                )}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                className="border-gray-300"
+                type="button"
+                variant="outline"
+                onClick={handleFeedbackCancel}
+              >
+                {t("cancel") || "Cancel"}
+              </Button>
+              <Button
+                type="button"
+                onClick={handleFeedbackSubmit}
+                style={{ backgroundColor: "#014554", color: "white" }}
+              >
+                {t("submit")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </>
     );
   }

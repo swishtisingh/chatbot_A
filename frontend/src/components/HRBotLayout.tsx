@@ -1,17 +1,72 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
+import { createNewSession, setCurrentSessionId } from "@/services/apiService";
+
+interface WelcomeScreenRef {
+  loadSessionMessages: (sessionData: any) => void;
+}
+
+interface SidebarRef {
+  refreshHistory: () => void;
+  setSelectedSession: (sessionId: string | null) => void;
+}
 
 const HRBotLayout = () => {
+
+  console.log('HRBotLayout');
+
+  const navigate = useNavigate();
+  const location = useLocation();
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("English");
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const welcomeScreenRef = useRef();
-  const sidebarRef = useRef();
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    // Check localStorage for authentication state on component mount
+    return localStorage.getItem('isAuthenticated') === 'true';
+  });
+  const [activeSessionId, setActiveSessionId] = useState(null);
+  const welcomeScreenRef = useRef<WelcomeScreenRef>();
+  const sidebarRef = useRef<SidebarRef>();
+
+  // Persist authentication state to localStorage
+  useEffect(() => {
+    localStorage.setItem('isAuthenticated', isAuthenticated.toString());
+  }, [isAuthenticated]);
+
+  // Set language based on URL and protect against manual URL changes
+  useEffect(() => {
+    // If authenticated and URL changes manually (not to allowed paths), logout
+    if (isAuthenticated) {
+      const allowedPaths = ["/hr-bot-ja", "/hr-bot-en"];
+
+      if (!allowedPaths.includes(location.pathname)) {
+        // User manually changed URL to unauthorized path, logout
+        setIsAuthenticated(false);
+        localStorage.removeItem('isAuthenticated');
+        setActiveSessionId(null);
+        setCurrentSessionId('');
+        navigate("/login");
+        return;
+      }
+
+      // Set language based on valid URL and update page title
+      if (location.pathname === "/hr-bot-ja") {
+        setSelectedLanguage("Japanese");
+        document.title = 'じんじさん - HRチャットボット';
+      } else if (location.pathname === "/hr-bot-en") {
+        setSelectedLanguage("English");
+        document.title = 'Jinji-san - HR Chatbot';
+      }
+    } else if (location.pathname !== "/login" && location.pathname !== "/") {
+      // If not authenticated and trying to access protected routes, redirect to login
+      navigate("/login");
+    }
+  }, [location.pathname, isAuthenticated, navigate]);
 
   // Check if device is mobile
   useEffect(() => {
@@ -28,6 +83,8 @@ const HRBotLayout = () => {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
+  // Removed: Session creation moved to input click handler in ChatInterface
+
   const toggleSidebar = () => {
     if (isMobile) {
       setIsMobileSidebarOpen(!isMobileSidebarOpen);
@@ -37,15 +94,36 @@ const HRBotLayout = () => {
   };
 
   const handleLanguageChange = (language) => {
-    setSelectedLanguage(language);
+    // Reset the chat to welcome screen
+    if (window.resetWelcomeScreen) {
+      window.resetWelcomeScreen();
+    }
+    setActiveSessionId(null);
+    setCurrentSessionId('');
+    if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+      sidebarRef.current.setSelectedSession(null);
+    }
+
+    // Session creation removed - will be created when user clicks input box
+
+    // Update URL based on language
+    if (language === "Japanese") {
+      navigate("/hr-bot-ja");
+    } else {
+      navigate("/hr-bot-en");
+    }
   };
 
   const handleLogin = () => {
     setIsAuthenticated(true);
+    // Route to home page after login (default English)
+    navigate("/hr-bot-en");
   };
 
   const handleLogout = () => {
     setIsAuthenticated(false);
+    localStorage.removeItem('isAuthenticated');
+    navigate("/login");
   };
 
   const handleChatSelect = (sessionData) => {
@@ -53,9 +131,38 @@ const HRBotLayout = () => {
     if (welcomeScreenRef.current && welcomeScreenRef.current.loadSessionMessages) {
       welcomeScreenRef.current.loadSessionMessages(sessionData);
     }
+
+    // Only update these states when loading is complete
+    if (!sessionData.isLoading) {
+      // Track the currently displayed session in state
+      setActiveSessionId(sessionData.sessionId);
+      // Set the session ID in apiService so all subsequent API calls use this session
+      setCurrentSessionId(sessionData.sessionId);
+      // Update sidebar with selected session
+      if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+        sidebarRef.current.setSelectedSession(sessionData.sessionId);
+      }
+    }
+
     // Close mobile sidebar if open
-    if (isMobile) {
+    if (isMobile && !sessionData.isLoading) {
       setIsMobileSidebarOpen(false);
+    }
+  };
+
+  const handleChatDelete = (deletedSessionId) => {
+    // If the deleted chat is currently being displayed, reset to welcome screen
+    if (activeSessionId === deletedSessionId) {
+      if (window.resetWelcomeScreen) {
+        window.resetWelcomeScreen();
+      }
+      setActiveSessionId(null);
+      // Clear the session ID in apiService
+      setCurrentSessionId('');
+      // Clear selected session in sidebar
+      if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+        sidebarRef.current.setSelectedSession(null);
+      }
     }
   };
 
@@ -63,6 +170,15 @@ const HRBotLayout = () => {
     // Trigger history refresh in sidebar
     if (sidebarRef.current && sidebarRef.current.refreshHistory) {
       sidebarRef.current.refreshHistory();
+    }
+  };
+
+  const handleSessionCreated = (sessionId: string) => {
+    // Update the active session ID
+    setActiveSessionId(sessionId);
+    // Update sidebar with the new session
+    if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+      sidebarRef.current.setSelectedSession(sessionId);
     }
   };
 
@@ -83,6 +199,7 @@ const HRBotLayout = () => {
           onLanguageChange={handleLanguageChange}
           isMobile={false}
           onChatSelect={handleChatSelect}
+          onChatDelete={handleChatDelete}
         />
       )}
 
@@ -95,12 +212,14 @@ const HRBotLayout = () => {
           />
           <div className="fixed left-0 top-0 h-full z-50" style={{zIndex:'51'}}>
             <ChatSidebar
+              ref={sidebarRef}
               isExpanded={true}
               onToggle={toggleSidebar}
               selectedLanguage={selectedLanguage}
               onLanguageChange={handleLanguageChange}
               isMobile={true}
               onChatSelect={handleChatSelect}
+              onChatDelete={handleChatDelete}
             />
           </div>
         </>
@@ -116,7 +235,7 @@ const HRBotLayout = () => {
         />
 
         <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
-          <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} onHistoryUpdate={handleHistoryUpdate} />
+          <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} onHistoryUpdate={handleHistoryUpdate} onSessionCreated={handleSessionCreated} />
         </main>
       </div>
     </div>

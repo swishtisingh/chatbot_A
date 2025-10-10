@@ -39,6 +39,25 @@ ENGINE = create_engine(url, pool_pre_ping=True)
 engine = ENGINE
 
 # ---- Helpers ----
+
+def _not_in_clause_for_text(col_sql: str, values: tuple[str, ...], param_prefix: str = "ig"):
+    """
+    Build a safe NOT IN clause with individual placeholders.
+    Example:
+      col_sql = "LOWER(TRIM(m2.message_text))"
+      values  = ("show category","show categories",...)
+    Returns: ("LOWER(TRIM(m2.message_text)) NOT IN (:ig0,:ig1,...)", {"ig0": "...", ...})
+    """
+    names = []
+    params = {}
+    for i, v in enumerate(values):
+        key = f"{param_prefix}{i}"
+        names.append(f":{key}")
+        params[key] = (v or "").strip().lower()
+    clause = f"{col_sql} NOT IN ({', '.join(names)})" if names else "1=1"
+    return clause, params
+
+
 def ensure_user(user_id: str):
     with ENGINE.begin() as cx:
         cx.execute(text("""
@@ -54,9 +73,6 @@ def ensure_session(session_id: str, user_id: str):
             VALUES (:s, :u, UTC_TIMESTAMP())
         """), {"s": session_id, "u": user_id})
 
-from sqlalchemy import text
-
-from sqlalchemy import text  # make sure this import exists at top
 
 def insert_message(
     session_id,
@@ -161,29 +177,62 @@ def set_session_title(session_id: str, title: str | None):
         )
 
 def ensure_title_from_first_user_msg(session_id: str):
-    """If title is NULL/empty, set from the first user message of this session."""
-    with ENGINE.begin() as conn:
-        row = conn.execute(text("""
-            SELECT s.title,
-                   (SELECT m.message_text
-                      FROM messages m
-                     WHERE m.session_id = s.session_id
-                       AND m.user_id    = s.user_id
-                       AND m.role       = 'user'
-                     ORDER BY m.id ASC
-                     LIMIT 1) AS first_user
-            FROM sessions s
-            WHERE s.session_id = :sid
-        """), {"sid": session_id}).fetchone()
-        if not row:
-            return
-        current_title = row[0]
-        first_user = row[1] or ""
-        if current_title and current_title.strip():
-            return
-        title = " ".join(first_user.split())[:80] or "New chat"
-        conn.execute(text("UPDATE sessions SET title=:t, updated_at=UTC_TIMESTAMP() WHERE session_id=:sid"),
-                     {"t": title, "sid": session_id})
+    """
+    If a session has no meaningful title, set it from the first *meaningful* user message.
+    Also replaces boilerplate titles (e.g., 'show category') with a better one.
+    """
+    IGNORE_PHRASES = (
+        "show category",
+        "show categories",
+        "show me categories",
+        "categories",
+        "category",
+    )
+
+    notin_clause, ig_params = _not_in_clause_for_text(
+        "LOWER(TRIM(m.message_text))", IGNORE_PHRASES, "ig"
+    )
+
+    with ENGINE.begin() as cx:
+        cur_title = cx.execute(
+            text("SELECT title FROM sessions WHERE session_id=:sid"),
+            {"sid": session_id},
+        ).scalar()
+
+        cur_title_s = (str(cur_title) if cur_title is not None else "").strip().lower()
+        title_is_bad = (cur_title_s in [p.lower() for p in IGNORE_PHRASES]) or (cur_title_s == "")
+
+        if not title_is_bad:
+            return  # already has a meaningful title
+
+        # find first meaningful user message
+        sql = f"""
+            SELECT m.message_text
+            FROM messages m
+            WHERE m.session_id = :sid
+              AND m.role       = 'user'
+              AND TRIM(m.message_text) <> ''
+              AND {notin_clause}
+            ORDER BY m.id ASC
+            LIMIT 1
+        """
+        first_q = cx.execute(
+            text(sql),
+            {"sid": session_id, **ig_params}
+        ).scalar()
+
+        title = (first_q or "").strip() or "New chat"
+        if len(title) > 120:
+            title = title[:117] + "..."
+
+        cx.execute(
+            text("""
+                UPDATE sessions
+                SET title = :t
+                WHERE session_id = :sid
+            """),
+            {"t": title, "sid": session_id},
+        )
 
 def update_session_lang(session_id: str, lang: str | None):
     if not lang:
@@ -194,61 +243,86 @@ def update_session_lang(session_id: str, lang: str | None):
             {"l": lang, "sid": session_id}
         )
 
-def list_recent_sessions(user_id: str, limit: int = 30, offset: int = 0):
+def list_recent_sessions(user_id: str, limit: int = 100, offset: int = 0) -> list[dict]:
     """
-    Sidebar 'Recents' summary using your actual columns:
-      sessions.session_id/title/lang/created_at/updated_at/last_activity_at
-      messages.id/message_text/role/session_id/user_id
-    """
-    sql = text("""
-      SELECT
-        s.session_id AS session_id,
-        s.title      AS title,
-        s.lang       AS lang,
-        COALESCE(s.last_activity_at, s.updated_at, s.created_at, s.started_utc) AS updated_at,
-        (SELECT COUNT(*) FROM messages m3
-          WHERE m3.session_id = s.session_id AND m3.user_id = s.user_id) AS message_count,
-        (SELECT m4.message_text FROM messages m4
-           WHERE m4.session_id = s.session_id AND m4.user_id = s.user_id
-           ORDER BY m4.id DESC
-           LIMIT 1) AS last_message,
-        (SELECT m2.message_text FROM messages m2
-           WHERE m2.session_id = s.session_id AND m2.user_id = s.user_id AND m2.role = 'user'
-           ORDER BY m2.id ASC
-           LIMIT 1) AS first_user_message
-      FROM sessions s
-      WHERE s.user_id = :uid
-      ORDER BY updated_at DESC
-      LIMIT :lim OFFSET :off
-    """)
-    with ENGINE.connect() as conn:
-        rows = conn.execute(sql, {"uid": user_id, "lim": limit, "off": offset}).mappings().all()
+    Return recent sessions for a user.
 
-    items = []
+    Title precedence (read-time override):
+      1) If explicit sessions.title exists AND is NOT in ignore list => use it
+      2) Else use first *meaningful* user message (skip boilerplate)
+      3) Else "New chat"
+
+    NOTE: DB has created_at / updated_at / last_activity_at (no updated_utc).
+          We expose a compatible alias: updated_utc := COALESCE(last_activity_at, updated_at, created_at)
+    """
+    IGNORE_PHRASES = (
+        "show category",
+        "show categories",
+        "show me categories",
+        "categories",
+        "category",
+    )
+
+    # build a NOT IN clause with dynamic placeholders
+    # requires helper _not_in_clause_for_text(...) added earlier
+    notin_clause, ig_params = _not_in_clause_for_text(
+        "LOWER(TRIM(m2.message_text))", IGNORE_PHRASES, "ig"
+    )
+
+    # choose the best "updated" timestamp the table actually has
+    updated_expr = "COALESCE(s.last_activity_at, s.updated_at, s.created_at)"
+
+    with ENGINE.begin() as cx:
+        sql = f"""
+            SELECT
+              s.session_id,
+              s.title,
+              {updated_expr} AS updated_utc,
+              (
+                SELECT m2.message_text
+                FROM messages m2
+                WHERE m2.session_id = s.session_id
+                  AND m2.user_id    = :uid
+                  AND m2.role       = 'user'
+                  AND TRIM(m2.message_text) <> ''
+                  AND {notin_clause}
+                ORDER BY m2.id ASC
+                LIMIT 1
+              ) AS first_user_message
+            FROM sessions s
+            WHERE s.user_id = :uid
+            ORDER BY updated_utc DESC
+            LIMIT :lim OFFSET :off
+        """
+        rows = cx.execute(
+            text(sql),
+            {"uid": user_id, "lim": limit, "off": offset, **ig_params},
+        ).mappings().all()
+
+    items: list[dict] = []
+    ignore_set = {p.lower() for p in IGNORE_PHRASES}
+
     for r in rows:
-        d = dict(r)
-        # Title fallback from first user message
-        title = (d.get("title") or "").strip()
-        if not title:
-            fu = (d.get("first_user_message") or "").replace("\n", " ")
-            title = (fu[:80] if fu else "New chat")
-        # Preview (clean leading quotes/brackets)
-        last = (d.get("last_message") or "").replace("\n", " ")
-        last = re.sub(r'^[\s\"\’\“\”\[\(]+', '', last)
-        preview = (last[:90] + "…") if len(last) > 90 else last
+        raw_title = (r["title"] or "").strip()
+        first_msg = (r["first_user_message"] or "").strip()
 
-        upd = d.get("updated_at")
-        try:
-            upd = upd.isoformat() if hasattr(upd, "isoformat") else str(upd)
-        except Exception:
-            upd = str(upd)
+        # Ignore boilerplate titles too
+        if raw_title and raw_title.lower() not in ignore_set:
+            title = raw_title
+        elif first_msg:
+            title = first_msg
+        else:
+            title = "New chat"
+
+        if len(title) > 120:
+            title = title[:117] + "..."
+
+        upd = r["updated_utc"]
+        upd_s = upd.isoformat() + "Z" if hasattr(upd, "isoformat") else (str(upd) if upd is not None else None)
 
         items.append({
-            "session_id": d["session_id"],
+            "session_id": r["session_id"],
             "title": title,
-            "lang": d.get("lang"),
-            "updated_at": upd,
-            "message_count": int(d.get("message_count") or 0),
-            "last_message_preview": preview,
+            "updated_utc": upd_s,
         })
     return items
