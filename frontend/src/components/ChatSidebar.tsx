@@ -44,6 +44,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
   const [isLoading, setIsLoading] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [loadingSessionId, setLoadingSessionId] = useState(null);
   const dropdownRefs = useRef({});
 
   // Helper function to categorize chats by date
@@ -194,6 +195,19 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
 
   const handleChatClick = async (chat) => {
     try {
+      setLoadingSessionId(chat.sessionId);
+      setSelectedSessionId(chat.sessionId);
+
+      // Notify parent that loading has started
+      if (onChatSelect) {
+        onChatSelect({
+          sessionId: chat.sessionId,
+          title: chat.fullTitle,
+          messages: [],
+          isLoading: true
+        });
+      }
+
       const response = await apiService.getSessionMessages(chat.sessionId);
       if (response.success && response.data) {
         // Call the parent callback with the session messages
@@ -201,12 +215,24 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
           onChatSelect({
             sessionId: chat.sessionId,
             title: chat.fullTitle,
-            messages: response.data.items
+            messages: response.data.items,
+            isLoading: false
           });
         }
       }
     } catch (error) {
       console.error('Error fetching session messages:', error);
+      // Notify parent that loading failed
+      if (onChatSelect) {
+        onChatSelect({
+          sessionId: chat.sessionId,
+          title: chat.fullTitle,
+          messages: [],
+          isLoading: false
+        });
+      }
+    } finally {
+      setLoadingSessionId(null);
     }
   };
 

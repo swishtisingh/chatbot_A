@@ -131,16 +131,21 @@ const HRBotLayout = () => {
     if (welcomeScreenRef.current && welcomeScreenRef.current.loadSessionMessages) {
       welcomeScreenRef.current.loadSessionMessages(sessionData);
     }
-    // Track the currently displayed session in state
-    setActiveSessionId(sessionData.sessionId);
-    // Set the session ID in apiService so all subsequent API calls use this session
-    setCurrentSessionId(sessionData.sessionId);
-    // Update sidebar with selected session
-    if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
-      sidebarRef.current.setSelectedSession(sessionData.sessionId);
+
+    // Only update these states when loading is complete
+    if (!sessionData.isLoading) {
+      // Track the currently displayed session in state
+      setActiveSessionId(sessionData.sessionId);
+      // Set the session ID in apiService so all subsequent API calls use this session
+      setCurrentSessionId(sessionData.sessionId);
+      // Update sidebar with selected session
+      if (sidebarRef.current && sidebarRef.current.setSelectedSession) {
+        sidebarRef.current.setSelectedSession(sessionData.sessionId);
+      }
     }
+
     // Close mobile sidebar if open
-    if (isMobile) {
+    if (isMobile && !sessionData.isLoading) {
       setIsMobileSidebarOpen(false);
     }
   };

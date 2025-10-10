@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 from azure_qna import QnAError  # keep QnAError if you still want to catch it
 from app.utils.azure_search_utils import load_vectorstore
 from app.utils.rag_pipeline import get_answer_rag  # import your hybrid QnA + RAG function
-from suggest import index
+from suggest import index as suggest_index
 
 # ------------------------------------------------------------------
 # ✅ Azure OpenAI Embeddings + Azure Search (Vector Store) Setup
@@ -80,7 +80,7 @@ try:
         chunk_size=1,
     )
     # Initialize Azure Search vector store
-    index = AzureSearch(
+    vector_store = AzureSearch(
         index_name=AZURE_INDEX_NAME,
         embedding_function=embeddings,
         azure_search_endpoint=AZURE_SEARCH_ENDPOINT,
@@ -156,9 +156,9 @@ app.add_middleware(
 def _load_suggest():
     try:
         if SUGGEST_TSV_EN:
-            index.load_tsv(SUGGEST_TSV_EN, "en")
+            suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
         if SUGGEST_TSV_JP:
-            index.load_tsv(SUGGEST_TSV_JP, "ja")
+            suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
     except Exception as e:
         print("[startup] suggest load error:", e)
 
@@ -745,7 +745,7 @@ def ask(
         # Call RAG / QnA
         ans_result = get_answer_rag(
             query=req.question,
-            vector_store=index,
+            vector_store=vector_store,
             language=req.lang,
             top_k_qna=max(req.top, TOP_K),
             top_k_rag=5
@@ -828,18 +828,18 @@ def ask(
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
     lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
-    return {"items": index.suggest(q, lang, k)}
+    return {"items": suggest_index.suggest(q, lang, k)}
 
 @app.post("/suggest/reload")
 def suggest_reload():
     if SUGGEST_TSV_EN:
-        index.load_tsv(SUGGEST_TSV_EN, "en")
+        suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
     if SUGGEST_TSV_JP:
-        index.load_tsv(SUGGEST_TSV_JP, "ja")
+        suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
     return {
         "ok": True,
-        "en_count": len(index.q_by_lang.get("en", [])),
-        "jp_count": len(index.q_by_lang.get("ja", [])),
+        "en_count": len(suggest_index.q_by_lang.get("en", [])),
+        "jp_count": len(suggest_index.q_by_lang.get("ja", [])),
     }
 
 
@@ -1033,9 +1033,9 @@ def post_answer(req: FlowRequest):
 @app.get("/diag/ping")
 def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int = 1):
     try:
-        ans_result = get_answer(
+        ans_result = get_answer_rag(
             query=q,
-            vector_store=index,   # your RAG vector store
+            vector_store=suggest_index,   # your RAG vector store
             language=lang,
             top_k_qna=top,
             top_k_rag=5           # adjust if you have a different default for RAG

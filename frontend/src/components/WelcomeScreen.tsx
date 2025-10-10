@@ -88,11 +88,11 @@ const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ select
           </div>
 
           {/* Welcome Content */}
-          <div className="space-y-6 mb-6">
+          <div className="space-y-2 mb-6">
             <h1 className="text-4xl lg:text-[40px] xl:text-[40px] font-bold text-gray-900 leading-tight">
               {t('welcomeTitle')}
               {/* Enhanced Decorative Underline */}
-              <div className="flex justify-center">
+              <div className="flex justify-end" style={{'margin-right':'72px'}}>
                    <img src={Vector} alt="Vector"></img>
               </div>
             </h1>
