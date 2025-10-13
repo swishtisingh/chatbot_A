@@ -1776,7 +1776,42 @@ def users_list(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="users_export.xlsx"'},
     )
- 
+
+
+# ----------------------------------CHATS (ADMIN DASHBOARD)----------------------------------
+
+from user_manage import get_paginated_all_chats, export_all_sessions, export_all_messages, get_filtered_chats_, list_all_messages_  
+
+@app.get("/admin/allchats")
+def get_all_chats(page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100), _: str = Depends(admin_guard),):
+    return get_paginated_all_chats(page, page_size)
+
+@app.get("/admin/export_sessions")
+async def export_sessions_to_csv(_: str = Depends(admin_guard),):
+    csv_data =  export_all_sessions()
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=sessions.csv"}
+    )
+
+@app.get("/admin/export_messages")
+async def export_messages_to_csv(session_id: str, _: str = Depends(admin_guard),):
+    csv_data, title =  export_all_messages(session_id)
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=chats_{title}.csv"}
+    )
+
+# @app.get("/admin/get_filtered_chats")
+# def get_filtered_chats(chat_id: str, to_date: datetime, from_date: datetime, _: str = Depends(admin_guard),):
+#     return 
+
+@app.get("/admin/get_all_messages")
+def list_all_messages(chat_id: str, page: int = 1, page_size: int = 10, _: str = Depends(admin_guard),):
+    return  list_all_messages_(str(chat_id),  page = page, page_size= page_size)
+    
 import uvicorn
 
 if __name__ == "__main__":
