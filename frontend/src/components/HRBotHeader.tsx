@@ -61,14 +61,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           if (userData.preferredUsername) {
             const nameBeforeAt = userData.preferredUsername.split('@')[0].toUpperCase();
             setUserName(nameBeforeAt);
-            setUserEmail(userData.email || userData.preferredUsername);
+            setUserEmail(userData.preferredUsername); // Display the actual email
+
+            // Store user_id from 'email' field in 'userEmail' sessionStorage
+            if (userData.email) {
+              sessionStorage.setItem('userEmail', userData.email);
+            }
           }
           return;
         } catch (e) {
           console.error("Error parsing stored user data:", e);
         }
       } else if (storedUserInfo) {
-        // Fallback to old userinfo storage
+        // Display email from 'userinfo' key
         const nameBeforeAt = storedUserInfo.split('@')[0].toUpperCase();
         setUserName(nameBeforeAt);
         setUserEmail(storedUserInfo);
@@ -93,17 +98,18 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           if (response.data) {
             console.log("Fetched user info from API:", response.data);
 
-            // Get email from 'userinfo' field and user_id from 'userEmail' field
-            const email = response.data.userinfo || response.data.email || response.data.preferredUsername;
-            const userId = response.data.userEmail || response.data.user_id;
+            // Get display email from 'preferredUsername' and user_id from 'email' field
+            const displayEmail = response.data.preferredUsername;
+            const userId = response.data.email; // This is actually the user_id (UUID)
 
-            if (email) {
-              const nameBeforeAt = email.split('@')[0].toUpperCase();
+            if (displayEmail) {
+              const nameBeforeAt = displayEmail.split('@')[0].toUpperCase();
               setUserName(nameBeforeAt);
-              setUserEmail(email);
+              setUserEmail(displayEmail);
 
-              // Store email in 'userinfo' and user_id in 'userEmail'
-              sessionStorage.setItem('userinfo', email);
+              // Store display email in 'userinfo' and user_id in 'userEmail'
+              sessionStorage.setItem('userinfo', displayEmail);
+              sessionStorage.setItem('userData', JSON.stringify(response.data));
               if (userId) {
                 sessionStorage.setItem('userEmail', userId);
               }

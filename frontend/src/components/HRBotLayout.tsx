@@ -67,13 +67,13 @@ const HRBotLayout = () => {
           // User is authenticated via OAuth
           console.log("OAuth authenticated:", response.data);
 
-          // Get email from 'userinfo' field and user_id from 'userEmail' field
-          const email = response.data.userinfo || response.data.email || response.data.preferredUsername;
-          const userId = response.data.userEmail || response.data.user_id;
+          // Get display email from 'preferredUsername' and user_id from 'email' field
+          const displayEmail = response.data.preferredUsername;
+          const userId = response.data.email; // This is actually the user_id (UUID)
 
-          // Store email in 'userinfo' and user_id in 'userEmail'
-          if (email) {
-            sessionStorage.setItem('userinfo', email);
+          // Store display email in 'userinfo' and user_id in 'userEmail'
+          if (displayEmail) {
+            sessionStorage.setItem('userinfo', displayEmail);
           }
           if (userId) {
             sessionStorage.setItem('userEmail', userId);
