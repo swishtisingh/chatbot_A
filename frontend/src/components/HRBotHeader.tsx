@@ -1,7 +1,6 @@
 import { Menu, Info, Mail, User, LogOut, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
-import axios from "axios";
 // import UnionIcon from "@/assets/Union.svg";
 // import HRIcon from "@/assets/HR Logo.svg";
 import HRIcon from "@/assets/fuso-logo.svg";
@@ -18,8 +17,6 @@ interface HRBotHeaderProps {
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [userName, setUserName] = useState('ADMIN');
-  const [userEmail, setUserEmail] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const handleEmailClick = () => {
@@ -33,10 +30,6 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleLogout = () => {
     setIsDropdownOpen(false);
-    sessionStorage.clear();
-    localStorage.clear();
-    // Redirect to OAuth2 sign out or login page
-    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
     if (onLogout) {
       onLogout();
     }
@@ -45,42 +38,6 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const toggleDropdown = () => {
     setIsDropdownOpen(!isDropdownOpen);
   };
-
-  // Fetch user info from OAuth2 proxy
-  useEffect(() => {
-    const fetchUserInfo = async () => {
-      try {
-        // Check if running in local development mode
-        const isLocalDev = window.location.hostname === 'localhost' ||
-                          window.location.hostname === '127.0.0.1' ||
-                          import.meta.env.DEV;
-
-        if (isLocalDev) {
-          // For local development, use default values
-          setUserName('LOCAL ADMIN');
-          setUserEmail('admin@localhost');
-          sessionStorage.setItem('userinfo', 'admin@localhost');
-        } else {
-          // For production, fetch from OAuth2 proxy
-          const response = await axios.get('/oauth2/userinfo');
-          if (response.data?.preferredUsername) {
-            const email = response.data.preferredUsername;
-            const nameBeforeAt = email.split('@')[0].toUpperCase();
-            setUserName(nameBeforeAt);
-            setUserEmail(email);
-            sessionStorage.setItem('userinfo', email);
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching user info:', error);
-        // Fallback to default if fetch fails
-        setUserName('ADMIN');
-        setUserEmail('');
-      }
-    };
-
-    fetchUserInfo();
-  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -158,9 +115,9 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             
             {/* Profile Name */}
             <span className="text-[16px] font-medium text-gray-900 hidden sm:block">
-              {userName}
+              ADMIN
             </span>
-
+            
             {/* Dropdown Arrow */}
             <ChevronDown className="w-4 h-4 text-gray-500" />
           </Button>
@@ -169,8 +126,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           {isDropdownOpen && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
               <div className="px-4 py-2 border-b border-gray-100">
-                <p className="text-sm font-medium text-gray-900">{userName}</p>
-                <p className="text-xs text-gray-500">{userEmail || t('adminEmail')}</p>
+                <p className="text-sm font-medium text-gray-900">ADMIN</p>
+                <p className="text-xs text-gray-500">{t('adminEmail')}</p>
               </div>
 
               <button
