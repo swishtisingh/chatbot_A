@@ -32,7 +32,7 @@ from app.schemas import (
     AnswerResponse,
     FlowRequest,
 )
-# from app.db_utils import insert_message, _resolve_ids
+
 from fastapi import FastAPI, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Literal
@@ -40,22 +40,18 @@ from enum import Enum
 
 import logging
 
-# Configure logger (place this once near the top)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-# Azure + Suggest
-from azure_qna import QnAError  # keep QnAError if you still want to catch it
+from azure_qna import QnAError  
 from app.utils.azure_search_utils import load_vectorstore
-from app.utils.rag_pipeline import get_answer_rag  # import your hybrid QnA + RAG function
+from app.utils.rag_pipeline import get_answer_rag  
 from suggest import index as suggest_index
 
-# ------------------------------------------------------------------
-# ✅ Azure OpenAI Embeddings + Azure Search (Vector Store) Setup
-# ------------------------------------------------------------------
 from langchain_openai import AzureOpenAIEmbeddings
 from langchain_community.vectorstores import AzureSearch
 
@@ -73,13 +69,13 @@ try:
 
 
     embeddings = AzureOpenAIEmbeddings(
-        azure_endpoint=AZURE_OPENAI_ENDPOINT,       # e.g. https://<your-resource>.openai.azure.com/
+        azure_endpoint=AZURE_OPENAI_ENDPOINT,       
         api_key=AZURE_OPENAI_API_KEY,
-        api_version=AZURE_OPENAI_API_VERSION,       # e.g. 2024-08-01-preview
-        deployment=AZURE_EMBEDDING_DEPLOYMENT,      # the underlying *model name*
+        api_version=AZURE_OPENAI_API_VERSION,       
+        deployment=AZURE_EMBEDDING_DEPLOYMENT,      
         chunk_size=1,
     )
-    # Initialize Azure Search vector store
+    
     vector_store = AzureSearch(
         index_name=AZURE_INDEX_NAME,
         embedding_function=embeddings,
@@ -110,12 +106,9 @@ def get_handler(lang: str):
         raise HTTPException(status_code=400, detail=f"Unsupported language '{lang}'")
     return handler
 
-
-# --- .env ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH)
 
-# ===== Env =====#00AA44
 DEFAULT_LANG = os.getenv("DEFAULT_LANG", "en")
 
 AZURE_QNA_ENDPOINT   = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
@@ -128,7 +121,7 @@ CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.80"))
 TOP_K                = int(os.getenv("TOP_K", "3"))
 ALLOWED_ORIGINS      = os.getenv("ALLOWED_ORIGINS", "*")
 
-# Resolve TSV paths relative to this file (so 'data/...' works from anywhere)
+# TSV paths 
 BASE_DIR = Path(__file__).resolve().parent
 def _resolve(p: str) -> str:
     if not p:
@@ -139,7 +132,6 @@ def _resolve(p: str) -> str:
 SUGGEST_TSV_EN = _resolve(os.getenv("SUGGEST_TSV_EN", ""))
 SUGGEST_TSV_JP = _resolve(os.getenv("SUGGEST_TSV_JP", ""))
 
-# ===== App =====
 app = FastAPI(title="HR Chatbot Backend (with Sessions)", version="2.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -148,8 +140,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
 
 # Preload suggestions on startup (EN + JA)
 @app.on_event("startup")
@@ -162,13 +152,11 @@ def _load_suggest():
     except Exception as e:
         print("[startup] suggest load error:", e)
 
-# ===== Models =====
+# Models 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1)
-    # FE may send "jp" → accept and normalize to "ja"
-    lang: Optional[Literal["en", "ja", "jp"]] = None
+    lang: Optional[Literal["en", "ja", "jp"]] = None #ja and jp normalization
     top: int = TOP_K
-
 
 class SessionItem(BaseModel):
     session_id: str
@@ -181,6 +169,7 @@ class SessionItem(BaseModel):
 class HistoryResponse(BaseModel):
     items: List[SessionItem]
     total: int
+
 class AskResponse(BaseModel):
     mode: Literal["answer", "fallback"]
     answer: Optional[str] = None         # markdown preserved
@@ -191,24 +180,23 @@ class AskResponse(BaseModel):
 class CategoriesResponse(BaseModel):
     global_description: str
     categories: List[dict]
-    message_id: int   # <-- add this line
+    message_id: int  
 
 class SubcategoriesResponse(BaseModel):
     sub_category_description: str
     subcategories: List[dict]
-    message_id: str  # <-- added this
+    message_id: str  
 
 class QuestionsResponse(BaseModel):
     description: str
     questions: List[dict]
-    message_id: str  # <-- added this
+    message_id: str  
 
 class AnswerResponse(BaseModel):
     answer_html: str
     matched_question: str
-    message_id: str  # <-- added this
+    message_id: str  
 
-# --- Sessions/Feedback models ---
 class NewSessionOut(BaseModel):
     session_id: str
 
@@ -223,37 +211,34 @@ class MessageItem(BaseModel):
     rating: Optional[int] = None 
 
 class FeedbackIn(BaseModel):
-    message_id: int                 # Messages.id (typically bot response row)
+    message_id: int                 
     rating: int = Field(..., ge=-1, le=1)  # -1 (down), 0 (neutral), 1 (up)
     comments: str | None = None
 
-# --- Flow POST model ---
+# Flow POST model
 class FlowRequest(BaseModel):
     lang: Literal["en", "ja"]
     category: Optional[str] = None
     subcategory: Optional[str] = None
     question: Optional[str] = None
 
-# --- ADMIN models ---
+# ADMIN models
 
 class Role(str, Enum):
     super_admin = "super_admin"
     admin = "admin"
     member = "member"
 
-class MemberIn(BaseModel):                   # <-- yeh "MemberIn" error fix karega
+class MemberIn(BaseModel):                   
     name: str
     email: EmailStr
     role: Optional[Role] = Role.member
     is_active: bool = True    
 
-# ========= Combined activate/deactivate endpoint =========
-
 class MemberStatusIn(BaseModel):
-    is_active: Literal[0, 1]
-    
+    is_active: Literal[0, 1]  
 
-# ===== Helpers =====
+# Helpers 
 
 UserStatusFilter = Literal["all", "active", "inactive"]
 UserSort = Literal["active", "inactive", "name", "conversations"]  # we use only active|inactive now
@@ -336,11 +321,9 @@ def _render_question_placeholders(text: str, question: str) -> str:
         return text
     q = (question or "").strip()
  
-    # Common tokens used by some prompt templates
     for pat in (r"\{\{\s*input\.text\s*\}\}", r"\$\{\s*input\.text\s*\}"):
         text = re.sub(pat, q, text, flags=re.IGNORECASE)
  
-    # Handle 'Q) {{input.text}}' at start-of-string or start-of-line
     text = re.sub(
         r"(^|\n)\s*Q\)\s*\{\s*\{?\s*input\.text\s*\}?\s*\}\s*",
         (r"\1Q) " + q),
@@ -493,8 +476,7 @@ def _update_msg_metrics(message_id: int, elapsed_ms: int, results_cnt: int):
     except Exception as _e:
         print("[metrics] update failed:", repr(_e))
 
-
-# ===== Admin guard & members list =====
+# Admin guard & members list
 def admin_guard(x_admin_email: str | None = Header(default=None)) -> str:
     em = (x_admin_email or "").strip().lower()
     if not em:
@@ -526,7 +508,6 @@ def super_guard(x_admin_email: str | None = Header(default=None)) -> str:
     return em
 
 
-
 def _get_member_role(email: str) -> Optional[str]:
     with ENGINE.begin() as cx:
         row = cx.execute(
@@ -550,14 +531,12 @@ def require_admin(actor = Depends(get_actor)):
     return actor
 
 
-
-
 def _parse_date(d: Optional[str]) -> Optional[datetime]:
     if not d:
         return None
     return datetime.strptime(d, "%Y-%m-%d")
 
-# ---------- HTML answer preparation (pass-through) ----------
+# HTML answer preparation (pass-through)
 REPLACE_INPUT_TEXT = os.getenv("REPLACE_INPUT_TEXT", "true").lower() == "true"
 ADD_Q_WRAPPER      = os.getenv("ADD_Q_WRAPPER", "false").lower() == "true"
 
@@ -568,15 +547,14 @@ def _decode_if_html64(s: str) -> str:
         return s or ""
     t = s.strip()
 
-    # agar poori string quotes me hai to unhe hata do
     if (t.startswith('"') and t.endswith('"')) or (t.startswith("'") and t.endswith("'")):
         t = t[1:-1].strip()
 
-    # HTML64 marker kahin bhi ho, nikaal lo
+    # remove HTML64 marker
     idx = t.find("HTML64:")
     if idx != -1:
         payload = t[idx + len("HTML64:"):].strip()
-        # trailing quotes hatado
+        # remove trailing quotes
         if (payload.startswith('"') and payload.endswith('"')) or (payload.startswith("'") and payload.endswith("'")):
             payload = payload[1:-1].strip()
         # base64 padding fix
@@ -586,16 +564,16 @@ def _decode_if_html64(s: str) -> str:
         try:
             return base64.b64decode(payload.encode("utf-8")).decode("utf-8", "ignore")
         except Exception:
-            # decode fail to original text chhod do
+
             return s
     return s
 
 
 def prepare_html_answer(user_q: str, answer_html: str) -> str:
     """
-    - HTML64 ko decode karke EXACT HTML nikaalta hai
-    - {{input.text}} ko safe user q se replace karta hai agar toggle on ho
-    - Optional Q) wrapper agar toggle on ho
+    - Hdecode HTML64 gives the exact HTML
+    - if toggle is on {{input.text}} will be replaced by user question
+    - Optional Q) wrapper if toggle is on
     """
     s = _decode_if_html64(answer_html)
     final_html = (s or "").strip()
@@ -608,8 +586,7 @@ def prepare_html_answer(user_q: str, answer_html: str) -> str:
 
     return final_html
 
-
-# =================== Insights: Summary (STEP 1) ===================
+# Insights: Summary (STEP 1)
 
 Granularity = Literal["weekly", "monthly", "yearly"]
 
@@ -681,7 +658,7 @@ def _bucket_sql(view: Granularity, dt_expr: str) -> str:
     return f"LEAST(FLOOR((DAY({dt_expr}) - 1)/7) + 1, 4)"
 
 
-# ===== Endpoints =====
+# Endpoints
 @app.get("/health")
 def health():
     return {"ok": True, "version": "2.1.0"}
@@ -701,21 +678,15 @@ def show_config():
         "SUGGEST_TSV_JP": SUGGEST_TSV_JP,
     }
 
-# =================== Sessions API ===================
+# Sessions API
 
-@app.post("/sessions/new", response_model=NewSessionOut)
+@app.post("/sessions/new", response_model=NewSessionOut)    #creates new session id 
 def sessions_new(x_user_id: Optional[str] = Header(default=None)):
-    """
-    Create a new session id for the (possibly anonymous) user.
-    """
     user_id, session_id = _resolve_ids(x_user_id, None)
     return {"session_id": session_id}
 
 @app.get("/sessions")
 def sessions_list(x_user_id: Optional[str] = Header(default=None), limit: int = 50, offset: int = 0):
-    """
-    List recent sessions for the user (sidebar).
-    """
     user_id, _ = _resolve_ids(x_user_id, None)
     return {"items": _list_sessions(user_id, limit, offset)}
 
@@ -738,7 +709,7 @@ def sessions_messages(
     MAX_LIMIT = 500
     lim = max(1, min(limit, MAX_LIMIT))
 
-    # ---- fetch with SQLAlchemy 2.x pattern
+    # fetch with SQLAlchemy 2.x pattern
     with ENGINE.begin() as cx:
         rows = cx.execute(
             text("""
@@ -767,7 +738,7 @@ def sessions_messages(
             {"sid": session_id, "uid": user_id, "lim": lim},
         ).mappings().all()
 
-    # --- Hydrate placeholders in bot messages ---
+    # hydrate placeholders in bot messages
     # Replace any of: {{input.text}}, {{ input.text }}, etc.
     placeholder_re = re.compile(r"\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
 
@@ -786,22 +757,14 @@ def sessions_messages(
 
     return {"items": hydrated}
 
-
-
-@app.post("/sessions/{session_id}/end")
+@app.post("/sessions/{session_id}/end")     # Mark session as ended (optional UX
 def sessions_end(session_id: str, x_user_id: Optional[str] = Header(default=None)):
-    """
-    Mark session as ended (optional UX).
-    """
     user_id, _ = _resolve_ids(x_user_id, session_id)
     _end_session(session_id, user_id)
     return {"ok": True}
 
-@app.delete("/sessions/{session_id}")
+@app.delete("/sessions/{session_id}")  #Hard delete a session and its messages.
 def sessions_delete(session_id: str, x_user_id: Optional[str] = Header(default=None)):
-    """
-    Hard delete a session and its messages.
-    """
     user_id, _ = _resolve_ids(x_user_id, session_id)
     with ENGINE.begin() as cx:
         cx.execute(text("DELETE FROM messages WHERE session_id=:sid AND user_id=:uid"),
@@ -811,7 +774,7 @@ def sessions_delete(session_id: str, x_user_id: Optional[str] = Header(default=N
     return {"ok": True}
 
 
-# =================== QnA: ask (session-aware) ===================
+# QnA: ask (session-aware)
 @app.post("/ask", response_model=AskResponse)
 def ask(
     req: AskRequest,
@@ -821,11 +784,9 @@ def ask(
     print("question API got hit")
     import base64
  
-    # ensure user & session rows
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id) # ensure user & session rows
  
-    # 1) log user message
-    insert_message(session_id, user_id, role="user", text_msg=req.question)
+    insert_message(session_id, user_id, role="user", text_msg=req.question) # 1) log user message
  
     # hooks: non-blocking
     try:
@@ -834,13 +795,13 @@ def ask(
     except Exception:
         pass
  
-    # --- METRICS TIMER START ---
+    # metrics timer starts
     t0 = time.perf_counter()
  
     ans_result = None
     conf = 0.0
     src = "unknown"
-    ans_text: Optional[str] = None   # <-- ensure we end up with a string
+    ans_text: Optional[str] = None 
  
     try:
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, top: {req.top}")
@@ -852,15 +813,14 @@ def ask(
             language=req.lang,
             top_k_qna=max(req.top, TOP_K),
             top_k_rag=5,
-            session_id=session_id  # ✅ Pass the session ID
+            session_id=session_id 
         )
         print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
  
-        # --- Normalize to a STRING answer in ans_text ---
-        if isinstance(ans_result, dict) and "answer" in ans_result:
+        if isinstance(ans_result, dict) and "answer" in ans_result: # Normalize to a STRING answer in ans_text
             raw_answer = ans_result["answer"] or ""
-            # HTML64 handling
-            if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"):
+
+            if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"): # HTML64 handling
                 encoded_part = raw_answer[len("HTML64:"):]
                 decoded_bytes = base64.b64decode(encoded_part)
                 ans_text = decoded_bytes.decode("utf-8")
@@ -880,7 +840,7 @@ def ask(
         if ans_text is None and ans_result is not None:
             ans_text = str(ans_result)
  
-        # --- Fix unresolved placeholders like {{input.text}} ---
+        # Fix unresolved placeholders like {{input.text}}
         if ans_text:
             ans_text = _render_question_placeholders(ans_text, req.question)
  
@@ -891,7 +851,7 @@ def ask(
         conf = 0.0
         src = "error"
  
-    # --- Handle fallback for low confidence or missing answer ---
+    # Handle fallback for low confidence or missing answer
     elapsed_ms = int((time.perf_counter() - t0) * 1000)
     if conf < CONFIDENCE_THRESHOLD or not ans_text:
         fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
@@ -911,7 +871,7 @@ def ask(
             message_id=bot_mid
         )
  
-    # --- Success path: insert bot answer (always a STRING) ---
+    # Success path: insert bot answer (always a STRING)
     bot_mid = insert_message(
         session_id, user_id, role="bot",
         text_msg=ans_text, answer_source=src, confidence=conf
@@ -928,7 +888,7 @@ def ask(
         message_id=bot_mid
     )
 
-# =================== Suggest ===================
+# Suggest
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
     lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
@@ -946,8 +906,7 @@ def suggest_reload():
         "jp_count": len(suggest_index.q_by_lang.get("ja", [])),
     }
 
-
-# =================== Flow (GET) ===================
+# Flow (GET)
 @app.get("/categories", response_model=CategoriesResponse)
 def get_categories(
     lang: str = "en",
@@ -956,11 +915,9 @@ def get_categories(
     x_session_id: Optional[str] = Header(default=None)
 ):
     print("Categories endpoint hit!")
-    # Resolve user & session
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
 
-    # Log user action
-    insert_message(session_id, user_id, role="user", text_msg="show categories")
+    insert_message(session_id, user_id, role="user", text_msg="show categories") # Log user action
 
     # Fetch categories
     handler = get_handler(lang)
@@ -982,7 +939,7 @@ def get_categories(
     return CategoriesResponse(
         global_description=data.get("global_description", ""),
         categories=buttons,
-        message_id=bot_mid  # <-- added message_id here
+        message_id=bot_mid  
     )
 
 @app.get("/subcategories", response_model=SubcategoriesResponse)
@@ -993,11 +950,10 @@ def get_subcategories(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
-    # Resolve user & session
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+    
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
 
-    # Log user action
-    insert_message(session_id, user_id, role="user", text_msg=f"{category}")
+    insert_message(session_id, user_id, role="user", text_msg=f"{category}") # Log user action
 
     # Fetch subcategories
     handler = get_handler(lang)
@@ -1023,7 +979,7 @@ def get_subcategories(
     return SubcategoriesResponse(
         sub_category_description=data.get("sub_category_description", ""),
         subcategories=buttons,
-        message_id=str(bot_mid)  # <-- convert int to string
+        message_id=str(bot_mid)  
     )
 
 @app.get("/questions", response_model=QuestionsResponse)
@@ -1035,11 +991,9 @@ def get_questions(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
-    # Resolve user & session
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
 
-    # Log user action
-    insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}")
+    insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}") # Log user action
 
     # Fetch questions
     handler = get_handler(lang)
@@ -1068,7 +1022,7 @@ def get_questions(
     return QuestionsResponse(
         description=data.get("description", ""),
         questions=buttons,
-        message_id=str(bot_mid)  # <-- ensure message_id is a string
+        message_id=str(bot_mid)  
     )
 
 
@@ -1080,7 +1034,7 @@ def get_answer(
     x_session_id: Optional[str] = Header(default=None)
 ):
     # Resolve user & session
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id) 
 
     # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
