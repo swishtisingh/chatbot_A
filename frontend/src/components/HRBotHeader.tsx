@@ -49,11 +49,26 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   // Load user info from sessionStorage or fetch from API
   useEffect(() => {
     const loadUserInfo = async () => {
-      // Get email from 'userinfo' sessionStorage key
+      // First check if user data is already in sessionStorage
+      const storedUserData = sessionStorage.getItem('userData');
       const storedUserInfo = sessionStorage.getItem('userinfo');
 
-      if (storedUserInfo) {
-        // Display email from 'userinfo' key
+      if (storedUserData) {
+        try {
+          const userData = JSON.parse(storedUserData);
+          console.log("Loaded user data from session:", userData);
+
+          if (userData.preferredUsername) {
+            const nameBeforeAt = userData.preferredUsername.split('@')[0].toUpperCase();
+            setUserName(nameBeforeAt);
+            setUserEmail(userData.email || userData.preferredUsername);
+          }
+          return;
+        } catch (e) {
+          console.error("Error parsing stored user data:", e);
+        }
+      } else if (storedUserInfo) {
+        // Fallback to old userinfo storage
         const nameBeforeAt = storedUserInfo.split('@')[0].toUpperCase();
         setUserName(nameBeforeAt);
         setUserEmail(storedUserInfo);
@@ -67,32 +82,21 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       if (isLocalDev) {
         setUserName('LOCAL ADMIN');
         setUserEmail('admin@localhost');
-        sessionStorage.setItem('userinfo', 'admin@localhost');
-        sessionStorage.setItem('userEmail', '9876');
       } else if (localStorage.getItem('isAuthenticated') === 'true') {
         try {
           const response = await axios.get('/oauth2/userinfo', {
             withCredentials: true
           });
 
-          if (response.data) {
+          if (response.data && response.data.preferredUsername) {
             console.log("Fetched user info from API:", response.data);
+            const nameBeforeAt = response.data.preferredUsername.split('@')[0].toUpperCase();
+            setUserName(nameBeforeAt);
+            setUserEmail(response.data.email || response.data.preferredUsername);
 
-            // Get email from 'userinfo' field and user_id from 'userEmail' field
-            const email = response.data.userinfo || response.data.email || response.data.preferredUsername;
-            const userId = response.data.userEmail || response.data.user_id;
-
-            if (email) {
-              const nameBeforeAt = email.split('@')[0].toUpperCase();
-              setUserName(nameBeforeAt);
-              setUserEmail(email);
-
-              // Store email in 'userinfo' and user_id in 'userEmail'
-              sessionStorage.setItem('userinfo', email);
-              if (userId) {
-                sessionStorage.setItem('userEmail', userId);
-              }
-            }
+            // Store for future use
+            sessionStorage.setItem('userinfo', response.data.preferredUsername);
+            sessionStorage.setItem('userData', JSON.stringify(response.data));
           }
         } catch (error) {
           console.error("Failed to fetch user info:", error);
