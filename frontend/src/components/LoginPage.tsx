@@ -16,10 +16,11 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     // Here you would integrate with Microsoft OAuth
     // For now, we'll simulate a successful login
     console.log("Initiating Microsoft login...");
-
+    // window.location.href = "/oauth2/start";
     // Simulate login success
     if (onLogin) {
-      onLogin();
+      window.location.href = "/oauth2/start";
+      // onLogin();
     }
   };
 
