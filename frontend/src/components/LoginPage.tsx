@@ -13,9 +13,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     document.title = 'Jinji-san HR Chatbot';
   }, []);
 
-  // Check if user is already authenticated via OAuth
+  // Check if user was redirected back from OAuth (has valid session cookie)
   useEffect(() => {
-    const checkAuthentication = async () => {
+    const checkAuthenticationAfterCallback = async () => {
       try {
         // Check if running in local development mode
         const isLocalDev = window.location.hostname === 'localhost' ||
@@ -27,7 +27,16 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           return;
         }
 
-        // Try to fetch user info to check if already authenticated
+        // Only check if we're coming from OAuth callback or have auth flag
+        const hasAuthFlag = sessionStorage.getItem('authCompleted') === 'true' ||
+                           localStorage.getItem('isAuthenticated') === 'true';
+
+        if (!hasAuthFlag) {
+          // No auth flag, don't check userinfo (will get 401)
+          return;
+        }
+
+        // Try to fetch user info to verify authentication
         const response = await axios.get('/oauth2/userinfo');
         if (response.data && response.data.preferredUsername) {
           // User is authenticated, store info and redirect
@@ -39,12 +48,14 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           }
         }
       } catch (error) {
-        // User not authenticated, stay on login page
+        // User not authenticated or session expired, clear flags
         console.log("User not authenticated, showing login page");
+        sessionStorage.removeItem('authCompleted');
+        localStorage.removeItem('isAuthenticated');
       }
     };
 
-    checkAuthentication();
+    checkAuthenticationAfterCallback();
   }, [onLogin]);
 
   const handleMicrosoftLogin = () => {
@@ -62,9 +73,52 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     } else {
       // For production, use OAuth2 authentication
       console.log("Initiating Microsoft login...");
+      // Set a flag that we're starting OAuth process
+      sessionStorage.setItem('oauthInProgress', 'true');
       window.location.href = "/oauth2/start";
     }
   };
+
+  // Check if we just returned from OAuth callback
+  useEffect(() => {
+    const handleOAuthCallback = async () => {
+      const isLocalDev = window.location.hostname === 'localhost' ||
+                        window.location.hostname === '127.0.0.1' ||
+                        import.meta.env.DEV;
+
+      if (isLocalDev) return;
+
+      // Check if OAuth was in progress
+      const oauthInProgress = sessionStorage.getItem('oauthInProgress');
+
+      if (oauthInProgress === 'true') {
+        console.log("Returned from OAuth, checking authentication...");
+        sessionStorage.removeItem('oauthInProgress');
+
+        try {
+          // Now try to fetch user info (should work after OAuth redirect)
+          const response = await axios.get('/oauth2/userinfo');
+          if (response.data && response.data.preferredUsername) {
+            console.log("OAuth successful:", response.data.preferredUsername);
+            sessionStorage.setItem('userinfo', response.data.preferredUsername);
+            sessionStorage.setItem('authCompleted', 'true');
+            localStorage.setItem('isAuthenticated', 'true');
+
+            // Redirect to app
+            if (onLogin) {
+              onLogin();
+            }
+          }
+        } catch (error) {
+          console.error("Failed to authenticate after OAuth:", error);
+          sessionStorage.removeItem('authCompleted');
+          localStorage.removeItem('isAuthenticated');
+        }
+      }
+    };
+
+    handleOAuthCallback();
+  }, [onLogin]);
 
   return (
     <div  style={{

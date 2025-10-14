@@ -35,7 +35,7 @@ const HRBotLayout = () => {
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
-  // Check OAuth authentication on mount
+  // Check OAuth authentication on mount only if localStorage says we're authenticated
   useEffect(() => {
     const checkOAuthAuthentication = async () => {
       try {
@@ -50,7 +50,17 @@ const HRBotLayout = () => {
           return;
         }
 
-        // Try to fetch user info to check if OAuth authenticated
+        // Only check userinfo if localStorage indicates we were authenticated
+        const wasAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
+
+        if (!wasAuthenticated) {
+          // Not previously authenticated, don't check (will get 401)
+          setIsAuthenticated(false);
+          setIsCheckingAuth(false);
+          return;
+        }
+
+        // Try to fetch user info to verify authentication still valid
         const response = await axios.get('/oauth2/userinfo');
         if (response.data && response.data.preferredUsername) {
           // User is authenticated via OAuth
@@ -58,12 +68,17 @@ const HRBotLayout = () => {
           sessionStorage.setItem('userinfo', response.data.preferredUsername);
           setIsAuthenticated(true);
           localStorage.setItem('isAuthenticated', 'true');
+        } else {
+          // No user data, clear authentication
+          setIsAuthenticated(false);
+          localStorage.removeItem('isAuthenticated');
         }
       } catch (error) {
-        // User not authenticated via OAuth
-        console.log("Not OAuth authenticated");
+        // User not authenticated via OAuth or session expired
+        console.log("Not OAuth authenticated or session expired");
         setIsAuthenticated(false);
         localStorage.removeItem('isAuthenticated');
+        sessionStorage.removeItem('authCompleted');
       } finally {
         setIsCheckingAuth(false);
       }
