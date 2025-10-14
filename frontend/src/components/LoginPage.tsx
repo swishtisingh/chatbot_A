@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import axios from 'axios';
 import Login from '@/assets/login.svg';
 import { useTranslation } from '@/utils/translations';
 import Background from "@/assets/Background.svg";
@@ -26,14 +27,49 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       sessionStorage.setItem('authCompleted', 'true');
       window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
     }
-    // If already authenticated, redirect to app
+    // If already authenticated, fetch user info and redirect to app
     else if (sessionStorage.getItem('authCompleted')) {
-      console.log("Already authenticated, redirecting to app...");
-      if (onLogin) {
-        onLogin();
-      }
+      console.log("Already authenticated, fetching user info...");
+      fetchUserInfo();
     }
   }, [onLogin]);
+
+  // Fetch user info from oauth2-proxy after successful authentication
+  const fetchUserInfo = async () => {
+    try {
+      const response = await axios.get('/oauth2/userinfo', {
+        withCredentials: true
+      });
+
+      if (response.data) {
+        console.log("User info fetched:", response.data);
+
+        // Store user info in sessionStorage
+        if (response.data.preferredUsername) {
+          sessionStorage.setItem('userinfo', response.data.preferredUsername);
+          sessionStorage.setItem('userEmail', response.data.email || response.data.preferredUsername);
+        }
+
+        // Store full user data
+        sessionStorage.setItem('userData', JSON.stringify(response.data));
+
+        // Mark as authenticated
+        localStorage.setItem('isAuthenticated', 'true');
+
+        // Redirect to app
+        if (onLogin) {
+          onLogin();
+        }
+      }
+    } catch (error) {
+      console.error("Failed to fetch user info:", error);
+      // If userinfo fails, clear auth and try again
+      sessionStorage.removeItem('authCompleted');
+      localStorage.removeItem('isAuthenticated');
+      // Optionally redirect to OAuth start again
+      // window.location.href = "/oauth2/start";
+    }
+  };
 
   // Check if running on localhost
   const isLocalhost = window.location.hostname === 'localhost' ||
