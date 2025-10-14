@@ -39,7 +39,7 @@ logger = logging.getLogger("RAGPipeline")
 # ------------------------------------------------------------------
 # ✅ Configuration
 # ------------------------------------------------------------------
-CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.85))
+CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.80))
 PROJECT_ENGLISH = os.getenv("QNA_PROJECT_ENGLISH", "english-knowledgebase")
 PROJECT_JAPANESE = os.getenv("QNA_PROJECT_JAPANESE", "japanese-knowledgebase")
 
@@ -147,7 +147,7 @@ from azure_qna import query_kb, QnAError
 from langdetect import detect
 
 # Threshold for QnA confidence
-CONFIDENCE_THRESHOLD = 0.85  # adjust if needed
+CONFIDENCE_THRESHOLD = 0.80  # adjust if needed
 
 def clean_qna_answer(raw_answer: str) -> str:
     """

@@ -13,14 +13,21 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   }, []);
 
   const handleMicrosoftLogin = () => {
-    // Here you would integrate with Microsoft OAuth
-    // For now, we'll simulate a successful login
-    console.log("Initiating Microsoft login...");
-    // window.location.href = "/oauth2/start";
-    // Simulate login success
-    if (onLogin) {
+    // Check if running in local development mode
+    const isLocalDev = window.location.hostname === 'localhost' ||
+                       window.location.hostname === '127.0.0.1' ||
+                       import.meta.env.DEV;
+
+    if (isLocalDev) {
+      // For local development, bypass OAuth and go directly to app
+      console.log("Local development mode - bypassing OAuth...");
+      if (onLogin) {
+        onLogin();
+      }
+    } else {
+      // For production, use OAuth2 authentication
+      console.log("Initiating Microsoft login...");
       window.location.href = "/oauth2/start";
-      // onLogin();
     }
   };
 
