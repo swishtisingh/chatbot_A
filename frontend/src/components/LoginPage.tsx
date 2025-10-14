@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import axios from 'axios';
 import Login from '@/assets/login.svg';
 import { useTranslation } from '@/utils/translations';
 import Background from "@/assets/Background.svg";
@@ -11,6 +12,40 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   useEffect(() => {
     document.title = 'Jinji-san HR Chatbot';
   }, []);
+
+  // Check if user is already authenticated via OAuth
+  useEffect(() => {
+    const checkAuthentication = async () => {
+      try {
+        // Check if running in local development mode
+        const isLocalDev = window.location.hostname === 'localhost' ||
+                          window.location.hostname === '127.0.0.1' ||
+                          import.meta.env.DEV;
+
+        if (isLocalDev) {
+          // Skip OAuth check in local dev
+          return;
+        }
+
+        // Try to fetch user info to check if already authenticated
+        const response = await axios.get('/oauth2/userinfo');
+        if (response.data && response.data.preferredUsername) {
+          // User is authenticated, store info and redirect
+          console.log("User already authenticated:", response.data.preferredUsername);
+          sessionStorage.setItem('userinfo', response.data.preferredUsername);
+          sessionStorage.setItem('authCompleted', 'true');
+          if (onLogin) {
+            onLogin();
+          }
+        }
+      } catch (error) {
+        // User not authenticated, stay on login page
+        console.log("User not authenticated, showing login page");
+      }
+    };
+
+    checkAuthentication();
+  }, [onLogin]);
 
   const handleMicrosoftLogin = () => {
     // Check if running in local development mode

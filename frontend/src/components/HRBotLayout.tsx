@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import axios from "axios";
 import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
@@ -29,14 +30,54 @@ const HRBotLayout = () => {
     // Check localStorage for authentication state on component mount
     return localStorage.getItem('isAuthenticated') === 'true';
   });
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [activeSessionId, setActiveSessionId] = useState(null);
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
+  // Check OAuth authentication on mount
+  useEffect(() => {
+    const checkOAuthAuthentication = async () => {
+      try {
+        // Check if running in local development mode
+        const isLocalDev = window.location.hostname === 'localhost' ||
+                          window.location.hostname === '127.0.0.1' ||
+                          import.meta.env.DEV;
+
+        if (isLocalDev) {
+          // In local dev, check localStorage only
+          setIsCheckingAuth(false);
+          return;
+        }
+
+        // Try to fetch user info to check if OAuth authenticated
+        const response = await axios.get('/oauth2/userinfo');
+        if (response.data && response.data.preferredUsername) {
+          // User is authenticated via OAuth
+          console.log("OAuth authenticated:", response.data.preferredUsername);
+          sessionStorage.setItem('userinfo', response.data.preferredUsername);
+          setIsAuthenticated(true);
+          localStorage.setItem('isAuthenticated', 'true');
+        }
+      } catch (error) {
+        // User not authenticated via OAuth
+        console.log("Not OAuth authenticated");
+        setIsAuthenticated(false);
+        localStorage.removeItem('isAuthenticated');
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    };
+
+    checkOAuthAuthentication();
+  }, []);
+
   // Persist authentication state to localStorage
   useEffect(() => {
-    localStorage.setItem('isAuthenticated', isAuthenticated.toString());
-  }, [isAuthenticated]);
+    if (!isCheckingAuth) {
+      localStorage.setItem('isAuthenticated', isAuthenticated.toString());
+    }
+  }, [isAuthenticated, isCheckingAuth]);
 
   // Set language based on URL and protect against manual URL changes
   useEffect(() => {
@@ -181,6 +222,18 @@ const HRBotLayout = () => {
       sidebarRef.current.setSelectedSession(sessionId);
     }
   };
+
+  // Show loading or nothing while checking authentication
+  if (isCheckingAuth) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Checking authentication...</p>
+        </div>
+      </div>
+    );
+  }
 
   // Show login page if not authenticated
   if (!isAuthenticated) {
