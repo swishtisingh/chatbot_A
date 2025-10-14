@@ -1,6 +1,7 @@
 import { Menu, Info, Mail, User, LogOut, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
+import axios from "axios";
 // import UnionIcon from "@/assets/Union.svg";
 // import HRIcon from "@/assets/HR Logo.svg";
 import HRIcon from "@/assets/fuso-logo.svg";
@@ -17,6 +18,8 @@ interface HRBotHeaderProps {
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [userName, setUserName] = useState('ADMIN');
+  const [userEmail, setUserEmail] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const handleEmailClick = () => {
@@ -30,6 +33,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleLogout = () => {
     setIsDropdownOpen(false);
+    sessionStorage.clear();
+    localStorage.clear();
+    // Redirect to OAuth2 sign out or login page
+    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
     if (onLogout) {
       onLogout();
     }
@@ -38,6 +45,67 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const toggleDropdown = () => {
     setIsDropdownOpen(!isDropdownOpen);
   };
+
+  // Load user info from sessionStorage or fetch from API
+  useEffect(() => {
+    const loadUserInfo = async () => {
+      // First check if user data is already in sessionStorage
+      const storedUserData = sessionStorage.getItem('userData');
+      const storedUserInfo = sessionStorage.getItem('userinfo');
+
+      if (storedUserData) {
+        try {
+          const userData = JSON.parse(storedUserData);
+          console.log("Loaded user data from session:", userData);
+
+          if (userData.preferredUsername) {
+            const nameBeforeAt = userData.preferredUsername.split('@')[0].toUpperCase();
+            setUserName(nameBeforeAt);
+            setUserEmail(userData.email || userData.preferredUsername);
+          }
+          return;
+        } catch (e) {
+          console.error("Error parsing stored user data:", e);
+        }
+      } else if (storedUserInfo) {
+        // Fallback to old userinfo storage
+        const nameBeforeAt = storedUserInfo.split('@')[0].toUpperCase();
+        setUserName(nameBeforeAt);
+        setUserEmail(storedUserInfo);
+        return;
+      }
+
+      // If no stored data, try to fetch from API (for page refresh scenarios)
+      const isLocalDev = window.location.hostname === 'localhost' ||
+                        window.location.hostname === '127.0.0.1';
+
+      if (isLocalDev) {
+        setUserName('LOCAL ADMIN');
+        setUserEmail('admin@localhost');
+      } else if (localStorage.getItem('isAuthenticated') === 'true') {
+        try {
+          const response = await axios.get('/oauth2/userinfo', {
+            withCredentials: true
+          });
+
+          if (response.data && response.data.preferredUsername) {
+            console.log("Fetched user info from API:", response.data);
+            const nameBeforeAt = response.data.preferredUsername.split('@')[0].toUpperCase();
+            setUserName(nameBeforeAt);
+            setUserEmail(response.data.email || response.data.preferredUsername);
+
+            // Store for future use
+            sessionStorage.setItem('userinfo', response.data.preferredUsername);
+            sessionStorage.setItem('userData', JSON.stringify(response.data));
+          }
+        } catch (error) {
+          console.error("Failed to fetch user info:", error);
+        }
+      }
+    };
+
+    loadUserInfo();
+  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -115,9 +183,9 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             
             {/* Profile Name */}
             <span className="text-[16px] font-medium text-gray-900 hidden sm:block">
-              ADMIN
+              {userName}
             </span>
-            
+
             {/* Dropdown Arrow */}
             <ChevronDown className="w-4 h-4 text-gray-500" />
           </Button>
@@ -126,8 +194,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           {isDropdownOpen && (
             <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
               <div className="px-4 py-2 border-b border-gray-100">
-                <p className="text-sm font-medium text-gray-900">ADMIN</p>
-                <p className="text-xs text-gray-500">{t('adminEmail')}</p>
+                <p className="text-sm font-medium text-gray-900">{userName}</p>
+                <p className="text-xs text-gray-500">{userEmail || t('adminEmail')}</p>
               </div>
 
               <button
