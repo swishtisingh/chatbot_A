@@ -64,8 +64,20 @@ const HRBotLayout = () => {
         const response = await axios.get('/oauth2/userinfo');
         if (response.data && response.data.preferredUsername) {
           // User is authenticated via OAuth
-          console.log("OAuth authenticated:", response.data.preferredUsername);
-          sessionStorage.setItem('userinfo', response.data.preferredUsername);
+          console.log("OAuth authenticated:", response.data);
+
+          // Get display email from 'preferredUsername' and user_id from 'email' field
+          const displayEmail = response.data.preferredUsername;
+          const userId = response.data.email; // This is actually the user_id (UUID)
+
+          // Store display email in 'userinfo' and user_id in 'userEmail'
+          if (displayEmail) {
+            sessionStorage.setItem('userinfo', displayEmail);
+          }
+          if (userId) {
+            sessionStorage.setItem('userEmail', userId);
+          }
+
           setIsAuthenticated(true);
           localStorage.setItem('isAuthenticated', 'true');
         } else {
