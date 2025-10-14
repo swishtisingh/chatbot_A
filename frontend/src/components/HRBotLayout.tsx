@@ -45,8 +45,7 @@ const HRBotLayout = () => {
                           import.meta.env.DEV;
 
         if (isLocalDev) {
-          // In local dev, check localStorage only and set default user_id
-          sessionStorage.setItem('userEmail', '9876');
+          // In local dev, check localStorage only
           setIsCheckingAuth(false);
           return;
         }
@@ -63,22 +62,10 @@ const HRBotLayout = () => {
 
         // Try to fetch user info to verify authentication still valid
         const response = await axios.get('/oauth2/userinfo');
-        if (response.data) {
+        if (response.data && response.data.preferredUsername) {
           // User is authenticated via OAuth
-          console.log("OAuth authenticated:", response.data);
-
-          // Get email and user_id from the response
-          const email = response.data.userinfo || response.data.email || response.data.preferredUsername;
-          const userId = response.data.userEmail || response.data.user_id;
-
-          // Store email in 'userinfo' and user_id in 'userEmail'
-          if (email) {
-            sessionStorage.setItem('userinfo', email);
-          }
-          if (userId) {
-            sessionStorage.setItem('userEmail', userId);
-          }
-
+          console.log("OAuth authenticated:", response.data.preferredUsername);
+          sessionStorage.setItem('userinfo', response.data.preferredUsername);
           setIsAuthenticated(true);
           localStorage.setItem('isAuthenticated', 'true');
         } else {
