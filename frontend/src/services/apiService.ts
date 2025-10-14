@@ -6,6 +6,12 @@ const API_BASE_URL = process.env.NODE_ENV === "development"
 let currentUserId = '9876';
 let currentSessionId = '';
 
+// Get user ID from sessionStorage (stored in 'userEmail' key)
+const getUserId = (): string => {
+  const userId = sessionStorage.getItem('userEmail');
+  return userId || '9876'; // Fallback to '9876' for local development
+};
+
 export const setUserSession = (userId: string, sessionId: string) => {
   currentUserId = userId;
   currentSessionId = sessionId;
