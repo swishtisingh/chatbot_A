@@ -851,7 +851,8 @@ def ask(
             vector_store=vector_store,
             language=req.lang,
             top_k_qna=max(req.top, TOP_K),
-            top_k_rag=5
+            top_k_rag=5,
+            session_id=session_id  # ✅ Pass the session ID
         )
         print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
  

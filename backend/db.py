@@ -6,6 +6,7 @@ import re
 from sqlalchemy.engine import URL
 from dotenv import load_dotenv
 
+
 # --- Load .env from this folder (CWD independent) ---
 ENV_PATH = Path(__file__).resolve().parent / ".env"
 load_dotenv(ENV_PATH, override=True) 
