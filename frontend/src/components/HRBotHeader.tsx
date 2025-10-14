@@ -82,21 +82,32 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       if (isLocalDev) {
         setUserName('LOCAL ADMIN');
         setUserEmail('admin@localhost');
+        sessionStorage.setItem('userinfo', 'admin@localhost');
+        sessionStorage.setItem('userEmail', '9876');
       } else if (localStorage.getItem('isAuthenticated') === 'true') {
         try {
           const response = await axios.get('/oauth2/userinfo', {
             withCredentials: true
           });
 
-          if (response.data && response.data.preferredUsername) {
+          if (response.data) {
             console.log("Fetched user info from API:", response.data);
-            const nameBeforeAt = response.data.preferredUsername.split('@')[0].toUpperCase();
-            setUserName(nameBeforeAt);
-            setUserEmail(response.data.email || response.data.preferredUsername);
 
-            // Store for future use
-            sessionStorage.setItem('userinfo', response.data.preferredUsername);
-            sessionStorage.setItem('userData', JSON.stringify(response.data));
+            // Get email from 'userinfo' field and user_id from 'userEmail' field
+            const email = response.data.userinfo || response.data.email || response.data.preferredUsername;
+            const userId = response.data.userEmail || response.data.user_id;
+
+            if (email) {
+              const nameBeforeAt = email.split('@')[0].toUpperCase();
+              setUserName(nameBeforeAt);
+              setUserEmail(email);
+
+              // Store email in 'userinfo' and user_id in 'userEmail'
+              sessionStorage.setItem('userinfo', email);
+              if (userId) {
+                sessionStorage.setItem('userEmail', userId);
+              }
+            }
           }
         } catch (error) {
           console.error("Failed to fetch user info:", error);

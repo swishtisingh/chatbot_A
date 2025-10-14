@@ -3,16 +3,22 @@ const API_BASE_URL = process.env.NODE_ENV === "development"
   : "/api";
 
 // Session management
-let currentUserId = '9876';
 let currentSessionId = '';
 
+// Get user ID from sessionStorage (stored in 'userEmail' key)
+const getUserId = (): string => {
+  const userId = sessionStorage.getItem('userEmail');
+  return userId || '9876'; // Fallback to '9876' for local development
+};
+
 export const setUserSession = (userId: string, sessionId: string) => {
-  currentUserId = userId;
+  // Store user ID in sessionStorage
+  sessionStorage.setItem('userEmail', userId);
   currentSessionId = sessionId;
 };
 
 export const getUserSession = () => ({
-  userId: currentUserId,
+  userId: getUserId(),
   sessionId: currentSessionId
 });
 
@@ -25,7 +31,7 @@ export const setCurrentSessionId = (sessionId: string) => {
 // Create new session
 export const createNewSession = async (userId?: string): Promise<{success: boolean, sessionId?: string, message?: string}> => {
   try {
-    const finalUserId = userId || currentUserId;
+    const finalUserId = userId || getUserId();
 
     const response = await fetch(`${API_BASE_URL}/sessions/new`, {
       method: 'POST',
@@ -175,7 +181,7 @@ interface SessionMessagesResponse {
 export const apiService = {
   async getCategories(language: string = 'en', activeId: string = '', userId?: string, sessionId?: string): Promise<ApiResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/categories?lang=${language}&active_id=${activeId}`, {
@@ -224,7 +230,7 @@ export const apiService = {
 
   async getSubcategories(category: string, language: string = 'en', activeId: string = '', userId?: string, sessionId?: string): Promise<SubcategoriesResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/subcategories?category=${encodeURIComponent(category)}&lang=${language}&active_id=${activeId}`, {
@@ -273,7 +279,7 @@ export const apiService = {
 
   async getQuestions(category: string, subcategory: string, language: string = 'en', userId?: string, sessionId?: string): Promise<QuestionsResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/questions?category=${encodeURIComponent(category)}&subcategory=${encodeURIComponent(subcategory)}&lang=${language}`, {
@@ -321,7 +327,7 @@ export const apiService = {
 
   async getAnswer(question: string, language: string = 'en', userId?: string, sessionId?: string): Promise<AnswerResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/answer?question=${encodeURIComponent(question)}&lang=${language}`, {
@@ -370,7 +376,7 @@ export const apiService = {
   // New method for the /ask endpoint
   async askQuestion(question: string, language = 'en', top = 3, userId?: string, sessionId?: string): Promise<AskResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/ask`, {
@@ -475,7 +481,7 @@ export const apiService = {
   // New method for getting chat history
   async getHistory(userId?: string, limit = 100, offset = 0): Promise<HistoryResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
 
       const response = await fetch(`${API_BASE_URL}/history?limit=${limit}&offset=${offset}`, {
         method: 'GET',
@@ -531,7 +537,7 @@ export const apiService = {
   // New method for getting session messages
   async getSessionMessages(sessionId: string, userId?: string, limit = 500): Promise<SessionMessagesResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
 
       const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/messages?limit=${limit}`, {
         method: 'GET',
@@ -576,7 +582,7 @@ export const apiService = {
   // New method for deleting a session
   async deleteSession(sessionId: string, userId?: string): Promise<{success: boolean, message?: string}> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
 
       const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
         method: 'DELETE',
@@ -605,7 +611,7 @@ export const apiService = {
   // New method for submitting feedback
   async submitFeedback(messageId: number, rating: number, comments: string = '', userId?: string): Promise<{success: boolean, message?: string}> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
 
       const response = await fetch(`${API_BASE_URL}/feedback`, {
         method: 'POST',
