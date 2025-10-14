@@ -88,31 +88,60 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
       if (isLocalDev) return;
 
-      // Check if OAuth was in progress
+      // Check if OAuth was in progress OR if we have code/state params (OAuth callback)
+      const urlParams = new URLSearchParams(window.location.search);
+      const hasOAuthParams = urlParams.has('code') || urlParams.has('state');
       const oauthInProgress = sessionStorage.getItem('oauthInProgress');
 
-      if (oauthInProgress === 'true') {
+      if (oauthInProgress === 'true' || hasOAuthParams) {
         console.log("Returned from OAuth, checking authentication...");
         sessionStorage.removeItem('oauthInProgress');
 
-        try {
-          // Now try to fetch user info (should work after OAuth redirect)
-          const response = await axios.get('/oauth2/userinfo');
-          if (response.data && response.data.preferredUsername) {
-            console.log("OAuth successful:", response.data.preferredUsername);
-            sessionStorage.setItem('userinfo', response.data.preferredUsername);
-            sessionStorage.setItem('authCompleted', 'true');
-            localStorage.setItem('isAuthenticated', 'true');
+        // Wait a bit for oauth2-proxy to set the cookie
+        await new Promise(resolve => setTimeout(resolve, 500));
 
-            // Redirect to app
-            if (onLogin) {
-              onLogin();
+        // Retry logic with exponential backoff
+        const maxRetries = 3;
+        let retryCount = 0;
+        let success = false;
+
+        while (retryCount < maxRetries && !success) {
+          try {
+            console.log(`Attempting to fetch user info (attempt ${retryCount + 1}/${maxRetries})...`);
+
+            // Try to fetch user info with credentials
+            const response = await axios.get('/oauth2/userinfo', {
+              withCredentials: true,
+              headers: {
+                'Accept': 'application/json',
+              }
+            });
+
+            if (response.data && response.data.preferredUsername) {
+              console.log("OAuth successful:", response.data.preferredUsername);
+              sessionStorage.setItem('userinfo', response.data.preferredUsername);
+              sessionStorage.setItem('authCompleted', 'true');
+              localStorage.setItem('isAuthenticated', 'true');
+
+              // Redirect to app
+              if (onLogin) {
+                onLogin();
+              }
+              success = true;
+            }
+          } catch (error) {
+            retryCount++;
+            if (retryCount < maxRetries) {
+              console.log(`Failed, retrying in ${retryCount * 500}ms...`);
+              await new Promise(resolve => setTimeout(resolve, retryCount * 500));
+            } else {
+              console.error("Failed to authenticate after OAuth after all retries:", error);
+              // Maybe OAuth callback didn't complete properly
+              // Redirect to OAuth start again
+              console.log("Redirecting to OAuth again...");
+              window.location.href = "/oauth2/start";
             }
           }
-        } catch (error) {
-          console.error("Failed to authenticate after OAuth:", error);
-          sessionStorage.removeItem('authCompleted');
-          localStorage.removeItem('isAuthenticated');
         }
       }
     };
