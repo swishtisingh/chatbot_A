@@ -57,7 +57,8 @@ RUN apk add --no-cache \
     python3-dev \
     gcc \
     musl-dev \
-    linux-headers
+    linux-headers \
+    gettext
 
 # Create application directory
 WORKDIR /app
@@ -73,15 +74,28 @@ COPY --from=backend-builder /app/backend ./backend
 # Ensure venv is active
 ENV PATH="/app/venv/bin:$PATH"
 
+# Install oauth2-proxy
+RUN curl -L https://github.com/oauth2-proxy/oauth2-proxy/releases/download/v7.6.0/oauth2-proxy-v7.6.0.linux-amd64.tar.gz \
+    | tar -zx -C /tmp \
+    && mv /tmp/oauth2-proxy-v7.6.0.linux-amd64/oauth2-proxy /usr/local/bin/ \
+    && chmod +x /usr/local/bin/oauth2-proxy
+
 # Copy built frontend files
 COPY --from=frontend-builder /app/frontend/dist /usr/share/nginx/html
 
 # Copy nginx configuration
 COPY nginx-unified.conf /etc/nginx/nginx.conf
 
+# Copy oauth2-proxy configuration
+COPY oauth2-proxy.cfg /etc/oauth2-proxy.cfg
+
 # Create supervisor configuration
 RUN mkdir -p /etc/supervisor/conf.d
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+# Copy entrypoint script and fix line endings
+COPY entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 
 # Create non-root user
 RUN addgroup -g 1001 -S appgroup && \
@@ -112,5 +126,5 @@ LABEL maintainer="HR Chatbot Team"
 LABEL description="HR Chatbot - Unified Frontend and Backend"
 LABEL version="1.0"
 
-# Start both services using supervisor
-CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
+# Start both services using entrypoint script
+ENTRYPOINT ["/entrypoint.sh"]
