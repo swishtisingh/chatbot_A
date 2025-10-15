@@ -39,13 +39,15 @@ const HRBotLayout = () => {
   useEffect(() => {
     const checkOAuthAuthentication = async () => {
       try {
-        // Check if running in local development mode
+        // Check if running in local development mode (only hostname check, not DEV mode)
         const isLocalDev = window.location.hostname === 'localhost' ||
-                          window.location.hostname === '127.0.0.1' ||
-                          import.meta.env.DEV;
+                          window.location.hostname === '127.0.0.1';
 
         if (isLocalDev) {
-          // In local dev, check localStorage only
+          // In local dev, only set default if no userEmail exists
+          if (!sessionStorage.getItem('userEmail')) {
+            sessionStorage.setItem('userEmail', '9876');
+          }
           setIsCheckingAuth(false);
           return;
         }

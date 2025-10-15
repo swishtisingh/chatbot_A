@@ -79,7 +79,8 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const handleLocalLogin = () => {
     console.log("Local development mode - bypassing OAuth...");
     sessionStorage.setItem('authCompleted', 'true');
-    localStorage.setItem('userEmail', 'admin@localhost.com');
+    sessionStorage.setItem('userEmail', '9876');
+    sessionStorage.setItem('userinfo', 'admin@localhost.com');
     if (onLogin) {
       onLogin();
     }
