@@ -123,7 +123,7 @@ const HRBotLayout = () => {
   useEffect(() => {
     // If authenticated and URL changes manually (not to allowed paths), logout
     if (isAuthenticated) {
-      const allowedPaths = ["/hr-bot-ja", "/hr-bot-en", "/admin"];
+      const allowedPaths = ["/", "/hr-bot-ja", "/hr-bot-en", "/admin"];
 
       if (!allowedPaths.includes(location.pathname)) {
         // User manually changed URL to unauthorized path, logout
@@ -142,6 +142,9 @@ const HRBotLayout = () => {
       } else if (location.pathname === "/hr-bot-en") {
         setSelectedLanguage("English");
         document.title = 'Jinji-san - HR Chatbot';
+      } else if (location.pathname === "/") {
+        // Redirect root path to default English chatbot
+        navigate("/hr-bot-en", { replace: true });
       }
     } else if (location.pathname !== "/login" && location.pathname !== "/") {
       // If not authenticated and trying to access protected routes, redirect to login

@@ -40,8 +40,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   };
 
   const handleChatbotClick = () => {
-    // Navigate back to HR chatbot
-    window.location.href = '/hr-bot-en';
+    // Navigate back to HR chatbot - use '/' which exists in both router contexts
+    window.location.href = '/';
   };
 
   const handleEmailClick = () => {

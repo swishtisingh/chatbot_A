@@ -26,15 +26,17 @@ const App = () => (
           <Route path="/" element={<Index />} />
           <Route path="/hr-bot-ja" element={<Index />} />
           <Route path="/hr-bot-en" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          {/* <Route path="*" element={<NotFound />} /> */}
-          <Route path="*" element={<Index />} />
+          {/* Don't add catch-all here - let the second router handle admin and other paths */}
         </Routes>
       </BrowserRouter>
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Index />} />
+            {/* Chatbot routes - render null in this router since first router handles them */}
+            <Route path="/" element={null} />
+            <Route path="/login" element={null} />
+            <Route path="/hr-bot-ja" element={null} />
+            <Route path="/hr-bot-en" element={null} />
 
             {/* Admin routes - protected */}
             <Route element={<RequireAdmin />}>
