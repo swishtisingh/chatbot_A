@@ -78,7 +78,7 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
     method: 'GET',
     headers: {
       'accept': 'application/json',
-      'x-admin-email': 'you@company.com',
+      'x-admin-email': 'user10@example.com',
     },
   });
   if (!res.ok) throw new Error(`Failed to fetch dashboard summary: ${res.status}`);

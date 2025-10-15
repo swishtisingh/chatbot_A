@@ -24,7 +24,7 @@ const Members: React.FC = () => {
       offset: 0,
       sort: "added_utc",
       order: "desc",
-      adminEmail: "you@company.com", // TODO: replace with actual admin email
+      adminEmail: "user10@example.com", // TODO: replace with actual admin email
     })
       .then((data) => setMembers(data))
       .catch((err) => setError(err.message))
@@ -49,7 +49,7 @@ const Members: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const adminEmail = "you@company.com";
+      const adminEmail = "user10@example.com";
       const response = await addMember({ name, email, role, adminEmail });
       // Directly ingest the new member from response
       if (response && response.item) {
@@ -67,7 +67,7 @@ const Members: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const adminEmail = "you@company.com";
+      const adminEmail = "user10@example.com";
       const is_active = currentActive ? 0 : 1;
       const updated = await updateMemberStatus({ id, is_active, adminEmail });
       setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)));

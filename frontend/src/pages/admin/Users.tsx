@@ -90,7 +90,7 @@ const ICONS = {
       async function fetchUsers() {
         setLoading(true);
         try {
-          const res = await getUsers({ status: 'active', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'you@company.com' });
+          const res = await getUsers({ status: 'active', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'user10@example.com' });
           if (ignore) return;
           setUsers(res.items);
           setTotalCount(res.total_count);
