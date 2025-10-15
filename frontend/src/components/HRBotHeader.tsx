@@ -81,18 +81,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       }
 
       // If no stored data, try to fetch from API (for page refresh scenarios)
-      const isLocalDev = window.location.hostname === 'localhost' ||
-                        window.location.hostname === '127.0.0.1';
-
-      if (isLocalDev) {
-        setUserName('LOCAL ADMIN');
-        setUserEmail('admin@localhost');
-        sessionStorage.setItem('userinfo', 'admin@localhost');
-        // Only set default if no userEmail exists
-        if (!sessionStorage.getItem('userEmail')) {
-          sessionStorage.setItem('userEmail', '9876');
-        }
-      } else if (localStorage.getItem('isAuthenticated') === 'true') {
+      if (localStorage.getItem('isAuthenticated') === 'true') {
         try {
           const response = await axios.get('/oauth2/userinfo', {
             withCredentials: true
@@ -118,11 +107,26 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               sessionStorage.setItem('userData', JSON.stringify(response.data));
               if (userId) {
                 sessionStorage.setItem('userEmail', userId);
+                console.log("HRBotHeader: Set userEmail to:", userId);
               }
             }
           }
         } catch (error) {
           console.error("Failed to fetch user info:", error);
+
+          // OAuth failed, check if we're on localhost for fallback
+          const isLocalDev = window.location.hostname === 'localhost' ||
+                            window.location.hostname === '127.0.0.1';
+
+          if (isLocalDev) {
+            setUserName('LOCAL ADMIN');
+            setUserEmail('admin@localhost');
+            sessionStorage.setItem('userinfo', 'admin@localhost');
+            // Only set default if no userEmail exists
+            if (!sessionStorage.getItem('userEmail')) {
+              sessionStorage.setItem('userEmail', '9876');
+            }
+          }
         }
       }
     };

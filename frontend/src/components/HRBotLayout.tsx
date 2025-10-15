@@ -39,19 +39,6 @@ const HRBotLayout = () => {
   useEffect(() => {
     const checkOAuthAuthentication = async () => {
       try {
-        // Check if running in local development mode (only hostname check, not DEV mode)
-        const isLocalDev = window.location.hostname === 'localhost' ||
-                          window.location.hostname === '127.0.0.1';
-
-        if (isLocalDev) {
-          // In local dev, only set default if no userEmail exists
-          if (!sessionStorage.getItem('userEmail')) {
-            sessionStorage.setItem('userEmail', '9876');
-          }
-          setIsCheckingAuth(false);
-          return;
-        }
-
         // Only check userinfo if localStorage indicates we were authenticated
         const wasAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
 
@@ -63,29 +50,49 @@ const HRBotLayout = () => {
         }
 
         // Try to fetch user info to verify authentication still valid
-        const response = await axios.get('/oauth2/userinfo');
-        if (response.data && response.data.preferredUsername) {
-          // User is authenticated via OAuth
-          console.log("OAuth authenticated:", response.data);
+        try {
+          const response = await axios.get('/oauth2/userinfo');
+          if (response.data) {
+            // User is authenticated via OAuth
+            console.log("OAuth authenticated:", response.data);
 
-          // Get display email from 'preferredUsername' and user_id from 'email' field
-          const displayEmail = response.data.preferredUsername;
-          const userId = response.data.email; // This is actually the user_id (UUID)
+            // Get display email from 'preferredUsername' and user_id from 'email' field
+            const displayEmail = response.data.preferredUsername;
+            const userId = response.data.email; // This is actually the user_id (UUID)
 
-          // Store display email in 'userinfo' and user_id in 'userEmail'
-          if (displayEmail) {
-            sessionStorage.setItem('userinfo', displayEmail);
+            // Store display email in 'userinfo' and user_id in 'userEmail'
+            if (displayEmail) {
+              sessionStorage.setItem('userinfo', displayEmail);
+            }
+            if (userId) {
+              sessionStorage.setItem('userEmail', userId);
+              console.log("Setting userEmail to:", userId);
+            }
+
+            setIsAuthenticated(true);
+            localStorage.setItem('isAuthenticated', 'true');
+          } else {
+            // No user data, clear authentication
+            setIsAuthenticated(false);
+            localStorage.removeItem('isAuthenticated');
           }
-          if (userId) {
-            sessionStorage.setItem('userEmail', userId);
-          }
+        } catch (oauthError) {
+          // OAuth not available, check if we're on localhost for fallback
+          const isLocalDev = window.location.hostname === 'localhost' ||
+                            window.location.hostname === '127.0.0.1';
 
-          setIsAuthenticated(true);
-          localStorage.setItem('isAuthenticated', 'true');
-        } else {
-          // No user data, clear authentication
-          setIsAuthenticated(false);
-          localStorage.removeItem('isAuthenticated');
+          if (isLocalDev) {
+            console.log("OAuth not available on localhost, using fallback");
+            // In local dev, only set default if no userEmail exists
+            if (!sessionStorage.getItem('userEmail')) {
+              sessionStorage.setItem('userEmail', '9876');
+            }
+          } else {
+            // Not local dev and OAuth failed, clear auth
+            setIsAuthenticated(false);
+            localStorage.removeItem('isAuthenticated');
+            sessionStorage.removeItem('authCompleted');
+          }
         }
       } catch (error) {
         // User not authenticated via OAuth or session expired
