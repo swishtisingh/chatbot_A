@@ -122,9 +122,40 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
     setSelectedSession: setSelectedSessionId
   }));
 
-  // Fetch chat history on component mount
+  // Fetch chat history on component mount - wait for userEmail to be available
   useEffect(() => {
-    fetchHistory();
+    let attempts = 0;
+    const maxAttempts = 30; // Max 3 seconds (30 * 100ms)
+    let timeoutId = null;
+
+    // Wait for userEmail to be set in sessionStorage before fetching history
+    const checkAndFetchHistory = () => {
+      const userEmail = sessionStorage.getItem('userEmail');
+      attempts++;
+
+      if (userEmail) {
+        // User email is set, fetch history
+        console.log('ChatSidebar: userEmail found, fetching history with userId:', userEmail);
+        fetchHistory();
+      } else if (attempts < maxAttempts) {
+        // Check again after a short delay
+        console.log('ChatSidebar: Waiting for userEmail to be set... (attempt', attempts, ')');
+        timeoutId = setTimeout(checkAndFetchHistory, 100);
+      } else {
+        // Timeout reached, fetch anyway with fallback
+        console.log('ChatSidebar: Timeout reached, fetching history with fallback userId');
+        fetchHistory();
+      }
+    };
+
+    checkAndFetchHistory();
+
+    // Cleanup timeout on unmount
+    return () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+    };
   }, []);
 
   // Handle clicking outside to close dropdown
