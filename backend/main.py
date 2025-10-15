@@ -170,6 +170,7 @@ class UserUpsertOutV2(BaseModel):
     email: Optional[str] = None
     auth_sub: Optional[str] = None
     created: bool
+    role: Optional[str] = None
 
 
 class AuthResponse(BaseModel):
@@ -1372,60 +1373,80 @@ def admin_members_list(
         "offset": offset,
         "items": [dict(r) for r in items],
     }
-@app.post("/admin/members")
-def admin_members_add(
-    body: MemberIn,
-    admin_email: str = Depends(admin_guard),   # admin/super_admin required
-):
-    """
-    Add a new member.
-    - Email must be unique (case-insensitive). If exists -> 409.
-    - Does NOT 'update' existing rows for same email.
-    """
-    name = (body.name or "").strip()
-    em_lower = (body.email or "").strip().lower()
-    role = (body.role or Role.member).value if isinstance(body.role, Role) else (body.role or "member")
-    is_active = 1 if body.is_active else 0
- 
-    if not name:
-        raise HTTPException(status_code=400, detail="name_required")
- 
-    with ENGINE.begin() as cx:
-        # Check duplicate (case-insensitive)
-        exists_id = cx.execute(
-            text("SELECT id FROM project_members WHERE LOWER(email)=:em LIMIT 1"),
-            {"em": em_lower},
-        ).scalar()
-        if exists_id:
-            # Ab update nahi hoga; block with 409
-            raise HTTPException(status_code=409, detail="email_already_exists")
- 
-        res = cx.execute(text("""
-            INSERT INTO project_members
-                (name, email, role, is_active, added_by, added_utc)
-            VALUES
-                (:n, :em, :r, :ia, :by, UTC_TIMESTAMP())
-        """), {
-            "n": name,
-            "em": em_lower,
-            "r": role,
-            "ia": is_active,
-            "by": admin_email,
-        })
- 
-        new_id = getattr(res, "lastrowid", None)
-        if not new_id:
-            new_id = cx.execute(text("SELECT LAST_INSERT_ID()")).scalar()
- 
-    return {
-        "id": int(new_id or 0),
-        "name": name,
-        "email": em_lower,
-        "role": role,
-        "is_active": is_active,
-        "created_by": admin_email,
-    }
 
+@app.post("/admin/members", status_code=201)
+def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(default=None)):
+    """
+    Header: x-admin-email = caller's email
+    - Resolve admin email -> users.user_id for FK added_by
+    - Only super_admin can add members
+    - Upsert project_members row for target email
+    """
+    if not x_admin_email:
+        raise HTTPException(400, "missing x-admin-email")
+
+    # Normalize role + active
+    role_str = (body.role.value if isinstance(body.role, Role) else str(body.role or "")).strip().lower()
+    if role_str not in {"member", "admin", "super_admin"}:
+        raise HTTPException(400, "invalid role")
+    active_int = 1 if bool(body.is_active) else 0
+
+    with ENGINE.begin() as cx:
+        # 1) Resolve caller's users.user_id (GUID) from email
+        caller = cx.execute(
+            text("SELECT user_id FROM users WHERE LOWER(email)=LOWER(:em) LIMIT 1"),
+            {"em": x_admin_email},
+        ).mappings().first()
+        if not caller:
+            raise HTTPException(403, "forbidden: admin email is not linked to a user")
+        caller_uid = caller["user_id"]
+
+        # 2) Verify caller is super_admin (by email or chat_user_id)
+        role_row = cx.execute(
+            text("""
+                SELECT role
+                  FROM project_members
+                 WHERE (LOWER(email)=LOWER(:em) OR chat_user_id=:uid)
+                   AND (is_active = 1 OR is_active IS NULL)
+                   AND role IS NOT NULL AND role <> ''
+                 ORDER BY added_utc DESC, id DESC
+                 LIMIT 1
+            """),
+            {"em": x_admin_email, "uid": caller_uid},
+        ).mappings().first()
+        caller_role = (role_row and role_row.get("role") or "").lower()
+        if caller_role != "super_admin":
+            raise HTTPException(403, "forbidden: only super_admin can add members")
+
+        # 3) Resolve target user's chat_user_id if present in users
+        tgt = cx.execute(
+            text("SELECT user_id FROM users WHERE LOWER(email)=LOWER(:em) LIMIT 1"),
+            {"em": str(body.email).lower()},
+        ).mappings().first()
+        target_chat_uid = tgt["user_id"] if tgt else None
+
+        # 4) Upsert project_members (FK-safe added_by uses caller_uid)
+        cx.execute(
+            text("""
+                INSERT INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
+                VALUES (:n, :em, :r, :ia, :by, UTC_TIMESTAMP(), :cuid)
+                ON DUPLICATE KEY UPDATE
+                  role = VALUES(role),
+                  is_active = VALUES(is_active),
+                  name = COALESCE(VALUES(name), name),
+                  chat_user_id = COALESCE(VALUES(chat_user_id), chat_user_id)
+            """),
+            {
+                "n": body.name,
+                "em": str(body.email).lower(),
+                "r": role_str,
+                "ia": active_int,
+                "by": caller_uid,         # FK -> users.user_id
+                "cuid": target_chat_uid,  # optional
+            },
+        )
+
+    return {"ok": True, "assigned_role": role_str, "email": str(body.email).lower()}
 
 # ========= Combined activate/deactivate endpoint =========
 @app.put("/admin/members/{member_id}/status")
@@ -1886,21 +1907,14 @@ class UserInfoIn(BaseModel):
     preferredUsername: Optional[str] = None    # real email in your case (e.g., "sumanth@tbdir.net")
 
 
-class UserUpsertOut(BaseModel):
-    ok: bool
-    user_id: int
-    email: Optional[EmailStr] = None
-    created: bool                              # True if inserted new row, False if updated existing
-
-
 # ----------  API: upsert user from userinfo  ----------
 @app.post("/auth/create_user", response_model=UserUpsertOutV2)
 def upsert_user_from_userinfo(ui: UserInfoIn):
     if not ui.email:
         raise HTTPException(status_code=400, detail="userinfo.email is required to map into users.user_id")
 
-    user_pk   = ui.email                 # users.user_id
-    email_col = ui.preferredUsername     # users.email
+    user_pk   = ui.email                 # users.user_id (GUID/UUID style)
+    email_col = ui.preferredUsername     # users.email (real email)
     auth_sub  = ui.user                  # users.auth_sub
 
     with ENGINE.begin() as cx:
@@ -1917,9 +1931,10 @@ def upsert_user_from_userinfo(ui: UserInfoIn):
         )
         created = (res.rowcount == 1)
 
-    # sanity print so you can see what FastAPI is using
-    print("DEBUG UserUpsertOutV2 user_id schema:",
-          UserUpsertOutV2.model_json_schema()["properties"]["user_id"])
+        # NEW: fetch role from project_members using real email
+        role_val = None
+        if email_col:
+            role_val = _get_member_role(email_col)  # uses LOWER(email) = :em internally
 
     return UserUpsertOutV2(
         ok=True,
@@ -1927,7 +1942,9 @@ def upsert_user_from_userinfo(ui: UserInfoIn):
         email=email_col,
         auth_sub=auth_sub,
         created=created,
+        role=role_val,     # <-- FE can read this directly
     )
+
 import uvicorn
 
 if __name__ == "__main__":
