@@ -209,16 +209,31 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       </div>
 
       <div className="flex items-center gap-2">
-        {/* Dashboard Button - only show for super_admin or admin */}
+        {/* Show Dashboard button when on chat page, show HR Chatbot button when on dashboard page */}
         {(userRole === 'super_admin' || userRole === 'admin') && (
-          <Button
-            variant="ghost"
-            onClick={handleDashboardClick}
-            className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
-            <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
-          </Button>
+          <>
+            {!isAdminPage ? (
+              // Show Dashboard button on chat page
+              <Button
+                variant="ghost"
+                onClick={handleDashboardClick}
+                className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
+              </Button>
+            ) : (
+              // Show HR Chatbot button on dashboard page
+              <Button
+                variant="ghost"
+                onClick={handleChatbotClick}
+                className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <MessageSquare className="w-4 h-4" style={{ color: '#006F88' }} />
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>HR Chatbot</span>
+              </Button>
+            )}
+          </>
         )}
         <Button variant="ghost" size="icon" onClick={handleInfoClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
