@@ -59,11 +59,18 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           const storedUserData = sessionStorage.getItem('userData');
           if (storedUserData) {
             const userData = JSON.parse(storedUserData);
-            await apiService.createUser(
+            const createUserResponse = await apiService.createUser(
               userData.user || userData.sub || '',
               userData.email || '',
               userData.preferredUsername || ''
             );
+
+            // Store role in session storage (even if null)
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? null;
+              sessionStorage.setItem('userRole', role === null ? '' : role);
+              console.log('User role stored in session storage:', role);
+            }
           }
         } catch (createUserError) {
           console.error("Failed to create user, but continuing with login:", createUserError);
@@ -112,12 +119,12 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       } else {
         // Fallback for local dev without OAuth
         sessionStorage.setItem('authCompleted', 'true');
-        sessionStorage.setItem('userEmail', 'local-dev-user-id');
-        sessionStorage.setItem('userinfo', 'admin@localhost.com');
+        sessionStorage.setItem('userEmail', 'u-admin-000000000000000000000001');
+        sessionStorage.setItem('userinfo', 'sub-admin-1');
         sessionStorage.setItem('userData', JSON.stringify({
-          user: 'local-dev-user',
-          email: 'local-dev-user-id',
-          preferredUsername: 'admin@localhost.com'
+          user: 'sub-admin-1',
+          email: 'u-admin-000000000000000000000001',
+          preferredUsername: 'admin1@example.com'
         }));
         console.log("Local login with fallback user ID");
       }
@@ -139,11 +146,18 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       const storedUserData = sessionStorage.getItem('userData');
       if (storedUserData) {
         const userData = JSON.parse(storedUserData);
-        await apiService.createUser(
+        const createUserResponse = await apiService.createUser(
           userData.user || userData.sub || '',
           userData.email || '',
           userData.preferredUsername || ''
         );
+
+        // Store role in session storage (even if null)
+        if (createUserResponse.success && createUserResponse.data) {
+          const role = createUserResponse.data.role ?? null;
+          sessionStorage.setItem('userRole', role === null ? '' : role);
+          console.log('User role stored in session storage:', role);
+        }
       }
     } catch (createUserError) {
       console.error("Failed to create user, but continuing with login:", createUserError);
