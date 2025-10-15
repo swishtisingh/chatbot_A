@@ -1,0 +1,19 @@
+# Ignore Python cache
+__pycache__/
+*.pyc
+ 
+# Ignore virtual environment
+venv/
+.venv/
+ 
+# Ignore environment variables
+.env
+ 
+# Ignore VS Code settings
+.vscode/
+ 
+# Ignore system files
+.DS_Store
+Thumbs.db
+/frontend/node_modules
+*.idea

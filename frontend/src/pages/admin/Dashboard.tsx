@@ -1,0 +1,442 @@
+import React, { useEffect, useState } from "react";
+import { getDashboardSummary } from "../../services/adminDashboardService";
+import Loader from "./components/Loader";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  BarChart,
+  Bar,
+} from "recharts";
+import KpiGrid from "./components/KpiGrid";
+import { KpiItem } from "./components/KpiGrid";
+import CustomDropdown from "./components/CustomDropdown";
+import { FaUsers, FaUserCheck, FaComments, FaLightbulb, FaThumbsUp } from "react-icons/fa";
+import { FiFilter } from "react-icons/fi";
+import { LayoutGrid, Users, Star, MessageCirclePlus, ChevronDown } from 'lucide-react';
+// --- API integration ---
+// const API_BASE = "http://127.0.0.1:8000/insights/summary";
+// --- API integration ---
+// const API_BASE = "http://127.0.0.1:8000/insights/summary";
+const CURRENT_YEAR = new Date().getFullYear();
+const MONTHS = [
+  { value: 1, label: "January" },
+  { value: 2, label: "February" },
+  { value: 3, label: "March" },
+  { value: 4, label: "April" },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "August" },
+  { value: 9, label: "September" },
+  { value: 10, label: "October" },
+  { value: 11, label: "November" },
+  { value: 12, label: "December" },
+];
+const VIEWS = ["monthly", "weekly", "yearly"];
+const LANGUAGES = [
+  { value: "en", label: "English" },
+  { value: "ja", label: "Japanese" },
+];
+
+// Use KpiGrid component from ./components/KpiGrid
+
+export default function DashboardPage() {
+  // State for filters
+  const [view, setView] = useState("monthly");
+  const [month, setMonth] = useState(new Date().getMonth() + 1); // current month (1-based)
+  const [year, setYear] = useState(CURRENT_YEAR);
+  const [lang, setLang] = useState("en");
+  // State for API data
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [kpiItems, setKpiItems] = useState<KpiItem[]>([]);
+  const [chatsSeries, setChatsSeries] = useState<any[]>([]);
+  const [newUsersSeries, setNewUsersSeries] = useState<any[]>([]);
+  const [understoodVsMisSeries, setUnderstoodVsMisSeries] = useState<any[]>([]);
+  const [queries, setQueries] = useState<any[]>([]);
+
+  // Controlled filter state for UI
+  const [filterView, setFilterView] = useState("monthly");
+  const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
+  const [filterYear, setFilterYear] = useState(CURRENT_YEAR);
+  const [filterLang, setFilterLang] = useState("en");
+
+  // Dropdown open states
+  const [viewDropdownOpen, setViewDropdownOpen] = useState(false);
+  const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
+  const [monthDropdownOpen, setMonthDropdownOpen] = useState(false);
+  const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+
+  // Close dropdowns on outside click
+  React.useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      const dropdowns = document.querySelectorAll('.dashboard-dropdown-trigger');
+      let clickedDropdown = false;
+      dropdowns.forEach(el => {
+        if (el.contains(e.target as Node)) clickedDropdown = true;
+      });
+      if (!clickedDropdown) {
+        setViewDropdownOpen(false);
+        setYearDropdownOpen(false);
+        setMonthDropdownOpen(false);
+        setLangDropdownOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
+  // Initial API call on mount
+  useEffect(() => {
+    setLoading(true);
+    setError("");
+    getDashboardSummary({
+      view: "monthly",
+      year: CURRENT_YEAR,
+      month: new Date().getMonth() + 1,
+      lang: "en",
+      active_window_seconds: 15,
+    })
+      .then((data) => {
+        setKpiItems([
+          { title: "Total Users", value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
+          { title: "Active Users", value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
+          { title: "Chats", value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
+          { title: "Understood messages", value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
+          { title: "Positive Ratings", value: String(data.tiles?.positive_ratings ?? "-"), icon: <FaThumbsUp color="#1B8EA6" /> },
+        ]);
+        setChatsSeries(data.series?.chats ?? []);
+        setNewUsersSeries(data.series?.new_users ?? []);
+        setUnderstoodVsMisSeries(
+          (data.series?.understood_vs_mis ?? []).map((d: any) => ({
+            week: d.label,
+            understood: d.understood,
+            misunderstood: d.misunderstood,
+          }))
+        );
+        setQueries(data.series?.top_queries ?? []);
+      })
+      .catch(() => {
+        setError("Failed to load dashboard data");
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  // Years dropdown: last 5 years
+  const years = Array.from({ length: 50 }, (_, i) => CURRENT_YEAR - i);
+
+  // API call only on Filter button click
+  const handleFilter = () => {
+    setView(filterView);
+    setMonth(filterMonth);
+    setYear(filterYear);
+    setLang(filterLang);
+    setLoading(true);
+    setError("");
+    getDashboardSummary({
+      view: filterView,
+      year: filterYear,
+      month: filterMonth,
+      lang: filterLang,
+      active_window_seconds: 15,
+    })
+      .then((data) => {
+        setKpiItems([
+          { title: "Total Users", value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
+          { title: "Active Users", value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
+          { title: "Chats", value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
+          { title: "Understood messages", value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
+          { title: "Positive Ratings", value: String(data.tiles?.positive_ratings ?? "-"), icon: <FaThumbsUp color="#1B8EA6" /> },
+        ]);
+        setChatsSeries(data.series?.chats ?? []);
+        setNewUsersSeries(data.series?.new_users ?? []);
+        setUnderstoodVsMisSeries(
+          (data.series?.understood_vs_mis ?? []).map((d: any) => ({
+            week: d.label,
+            understood: d.understood,
+            misunderstood: d.misunderstood,
+          }))
+        );
+        setQueries(data.series?.top_queries ?? []);
+      })
+      .catch(() => {
+        setError("Failed to load dashboard data");
+      })
+      .finally(() => setLoading(false));
+  };
+
+  // Reset filter
+  const handleReset = () => {
+    setFilterView("monthly");
+    setFilterMonth(10);
+    setFilterYear(CURRENT_YEAR);
+    setFilterLang("ja");
+  };
+
+  return (
+    // make full-height and scrollable so charts below are reachable on small screens
+    // hide scrollbars but keep scrollability
+    <div
+      className="h-[calc(100vh-64px)] overflow-auto space-y-6 p-6 scrollbar-hide bg-white rounded-lg"
+      style={{ scrollbarWidth: 'none' }}
+    >
+      {/* Header + Filters */}
+      <div className="flex flex-col gap-4 md:items-center md:justify-between ">
+        <div className="text-2xl font-semibold text-left w-full">Dashboard</div>
+
+  <div className="w-full rounded-lg border bg-white p-4 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap md:items-end md:gap-4 gap-6">
+          {/* View Option Dropdown */}
+          <div className="flex flex-col gap-1 w-full min-w-[140px] flex-1 max-w-xs relative">
+            <span className="font-medium text-sm text-gray-700 mb-1">Select View Option</span>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
+              onClick={() => {
+                setViewDropdownOpen((open) => !open);
+                setYearDropdownOpen(false);
+                setMonthDropdownOpen(false);
+                setLangDropdownOpen(false);
+              }}
+            >
+              <span>{VIEWS.find(v => v === filterView)?.charAt(0).toUpperCase() + filterView.slice(1)}</span>
+              <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
+            </button>
+            <CustomDropdown
+              open={viewDropdownOpen}
+              options={VIEWS.map(v => ({ value: v, label: v.charAt(0).toUpperCase() + v.slice(1) }))}
+              onSelect={val => setFilterView(val)}
+              onClose={() => setViewDropdownOpen(false)}
+            />
+          </div>
+          {/* Year Dropdown */}
+          <div className="flex flex-col gap-1 w-full min-w-[100px] flex-1 max-w-xs relative">
+            <span className="font-medium text-sm text-gray-700 mb-1">Select Year</span>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
+              onClick={() => {
+                setYearDropdownOpen((open) => !open);
+                setViewDropdownOpen(false);
+                setMonthDropdownOpen(false);
+                setLangDropdownOpen(false);
+              }}
+            >
+              <span>{filterYear}</span>
+              <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
+            </button>
+            <CustomDropdown
+              open={yearDropdownOpen}
+              options={years.map(y => ({ value: String(y), label: String(y) }))}
+              onSelect={val => setFilterYear(Number(val))}
+              onClose={() => setYearDropdownOpen(false)}
+            />
+          </div>
+          {/* Month Dropdown */}
+          <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
+            <span className="font-medium text-sm text-gray-700 mb-1">Select Month</span>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
+              onClick={() => {
+                setMonthDropdownOpen((open) => !open);
+                setViewDropdownOpen(false);
+                setYearDropdownOpen(false);
+                setLangDropdownOpen(false);
+              }}
+            >
+              <span>{MONTHS.find(m => m.value === filterMonth)?.label}</span>
+              <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
+            </button>
+            <CustomDropdown
+              open={monthDropdownOpen}
+              options={MONTHS.map(m => ({ value: String(m.value), label: m.label }))}
+              onSelect={val => setFilterMonth(Number(val))}
+              onClose={() => setMonthDropdownOpen(false)}
+            />
+          </div>
+          {/* Language Dropdown */}
+          <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
+            <span className="font-medium text-sm text-gray-700 mb-1">Select Language</span>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
+              onClick={() => {
+                setLangDropdownOpen((open) => !open);
+                setViewDropdownOpen(false);
+                setYearDropdownOpen(false);
+                setMonthDropdownOpen(false);
+              }}
+            >
+              <span>{LANGUAGES.find(l => l.value === filterLang)?.label}</span>
+              <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
+            </button>
+            <CustomDropdown
+              open={langDropdownOpen}
+              options={LANGUAGES.map(l => ({ value: l.value, label: l.label }))}
+              onSelect={val => setFilterLang(val)}
+              onClose={() => setLangDropdownOpen(false)}
+            />
+          </div>
+          <div className="flex gap-2 md:mt-0 mt-6 md:ml-4 flex-shrink-0">
+            <button
+              className="px-5 py-2 rounded-full bg-[#0A5A5F] text-white text-sm font-semibold flex items-center gap-2 hover:bg-[#083F4B]"
+              onClick={handleFilter}
+            >
+              <FiFilter className="text-base" /> Filter
+            </button>
+            <button
+              className="px-5 py-2 rounded-full border border-[#0A5A5F] text-[#0A5A5F] text-sm font-semibold flex items-center gap-2 hover:bg-gray-100"
+              onClick={handleReset}
+            >
+              <span className="text-base">&#8635;</span> Reset
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div>
+        {error && (
+          <div className="text-center py-8 text-red-500">{error}</div>
+        )}
+        <KpiGrid items={kpiItems} />
+      </div>
+
+      {/* Loader overlay (does not remove any code, just overlays) */}
+      {loading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-60 z-50">
+          <Loader />
+        </div>
+      )}
+
+      {/* Charts */}
+      <div className="grid gap-6 grid-cols-1 xl:grid-cols-2">
+        {/* Chats Area Chart */}
+        <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4 h-80 min-h-[240px]">
+          <div className="flex items-center justify-between mb-2">
+            <div className="text-base text-gray-700 font-medium">Chats</div>
+            <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
+          </div>
+          <div className="text-2xl font-semibold mb-2">{kpiItems[2]?.value ?? "-"}</div>
+          <ResponsiveContainer width="100%" height="70%">
+            <AreaChart data={chatsSeries} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+              <defs>
+                <linearGradient id="chatsFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#1B8EA6" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#1B8EA6" stopOpacity={0.05} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} />
+              <YAxis tickLine={false} axisLine={false} />
+              <Tooltip cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }} />
+              <Area
+                type="monotone"
+                dataKey="value"
+                stroke="#1B8EA6"
+                strokeWidth={2}
+                fill="url(#chatsFill)"
+                activeDot={{ r: 4 }}
+                dot={{ r: 3 }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+        {/* New Users Area Chart */}
+        <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4 h-80 min-h-[240px]">
+          <div className="flex items-center justify-between mb-2">
+            <div className="text-base text-gray-700 font-medium">New Users</div>
+            <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
+          </div>
+          <div className="text-2xl font-semibold mb-2">{kpiItems[0]?.value ?? "-"}</div>
+          <ResponsiveContainer width="100%" height="70%">
+            <AreaChart data={newUsersSeries} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+              <defs>
+                <linearGradient id="usersFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#1B8EA6" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#1B8EA6" stopOpacity={0.05} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} />
+              <YAxis tickLine={false} axisLine={false} />
+              <Tooltip cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }} />
+              <Area
+                type="monotone"
+                dataKey="value"
+                stroke="#1B8EA6"
+                strokeWidth={2}
+                fill="url(#usersFill)"
+                activeDot={{ r: 4 }}
+                dot={{ r: 3 }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Queries + Bar chart */}
+      <div className="grid gap-6 grid-cols-1 xl:grid-cols-2">
+        {/* Most Asked Queries */}
+        <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4">
+          <div className="flex items-center justify-between mb-4">
+            <div className="text-lg font-semibold">Most Asked Queries</div>
+            <button className="rounded-md border border-gray-200 px-3 py-1 text-sm text-gray-600 hover:bg-gray-50" aria-label="download">⬇️</button>
+          </div>
+          <ul className="space-y-4">
+            {queries.length === 0 ? (
+              <li className="text-gray-400 text-sm">No queries found.</li>
+            ) : (
+              queries.map((q: any) => (
+                <li key={q.label} className="space-y-1">
+                  <div className="text-sm text-gray-700">{q.label}</div>
+                  <div className="flex items-center gap-3">
+                    <div className="h-2 flex-1 rounded-full bg-[#ECF8FB]">
+                      <div className="h-2 rounded-full bg-[#1B8EA6]" style={{ width: `${q.value}%` }} />
+                    </div>
+                    <span className="text-sm text-gray-600 w-8 text-right">{q.value}</span>
+                  </div>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+        {/* Understood / Misunderstood stacked bar */}
+        <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4">
+          <div className="text-lg font-semibold mb-1">Understood/Misunderstood Messages</div>
+          <div className="text-sm text-gray-600 mb-3">
+            <span className="inline-flex items-center mr-4">
+              <span className="inline-block h-3 w-3 rounded-sm bg-[#0C6879] mr-2" />
+              Understood Messages
+            </span>
+            <span className="inline-flex items-center">
+              <span className="inline-block h-3 w-3 rounded-sm bg-[#9EDBE6] mr-2" />
+              Misunderstood Messages
+            </span>
+          </div>
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={understoodVsMisSeries}
+                margin={{ left: 8, right: 8, top: 8, bottom: 0 }}
+                barSize={12}
+                barCategoryGap="45%"
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="week" tickLine={false} axisLine={false} />
+                <YAxis tickLine={false} axisLine={false} domain={[0, 80]} ticks={[0, 20, 40, 60, 80]} />
+                <Tooltip />
+                <Bar dataKey="understood" stackId="a" fill="#0C6879" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="misunderstood" stackId="a" fill="#9EDBE6" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

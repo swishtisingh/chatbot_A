@@ -1,0 +1,304 @@
+import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard, MessageSquare } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useState, useRef, useEffect } from "react";
+import axios from "axios";
+// import UnionIcon from "@/assets/Union.svg";
+// import HRIcon from "@/assets/HR Logo.svg";
+import HRIcon from "@/assets/fuso-logo.svg";
+import pdf from "@/assets/HR_Bot_Screenshots.pdf";
+import { useTranslation } from "@/utils/translations";
+
+interface HRBotHeaderProps {
+  onMenuClick: () => void;
+  onLogout?: () => void;
+  selectedLanguage?: string;
+  showMobileMenu?: boolean;
+}
+
+const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
+  const { t } = useTranslation(selectedLanguage || 'English');
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [userName, setUserName] = useState('ADMIN');
+  const [userEmail, setUserEmail] = useState('');
+  const [userRole, setUserRole] = useState('');
+  const [isAdminPage, setIsAdminPage] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Check if we're on admin page
+  useEffect(() => {
+    const checkPath = () => {
+      setIsAdminPage(window.location.pathname.startsWith('/admin'));
+    };
+    checkPath();
+    // Listen to popstate for browser back/forward
+    window.addEventListener('popstate', checkPath);
+    return () => window.removeEventListener('popstate', checkPath);
+  }, []);
+
+  const handleDashboardClick = () => {
+    // Navigate to admin page using full page navigation (due to separate BrowserRouter contexts)
+    window.location.href = '/admin';
+  };
+
+  const handleChatbotClick = () => {
+    // Navigate back to HR chatbot - use '/' which exists in both router contexts
+    window.location.href = '/';
+  };
+
+  const handleEmailClick = () => {
+    window.location.href = 'mailto:';
+  };
+
+  const handleInfoClick = () => {
+    // Open PDF file in new tab
+    // window.open(pdf, '_blank');
+  };
+
+  const handleLogout = () => {
+    setIsDropdownOpen(false);
+    sessionStorage.clear();
+    localStorage.clear();
+    // Redirect to OAuth2 sign out or login page
+    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
+    if (onLogout) {
+      onLogout();
+    }
+  };
+
+  const toggleDropdown = () => {
+    setIsDropdownOpen(!isDropdownOpen);
+  };
+
+  // Load user info from sessionStorage or fetch from API
+  useEffect(() => {
+    const loadUserInfo = async () => {
+      // First check if user data is already in sessionStorage
+      const storedUserData = sessionStorage.getItem('userData');
+      const storedUserInfo = sessionStorage.getItem('userinfo');
+      const storedUserRole = sessionStorage.getItem('userRole');
+
+      // Load user role
+      if (storedUserRole !== null) {
+        setUserRole(storedUserRole);
+        console.log("Loaded user role from session:", storedUserRole);
+      }
+
+      if (storedUserData) {
+        try {
+          const userData = JSON.parse(storedUserData);
+          console.log("Loaded user data from session:", userData);
+
+          if (userData.preferredUsername) {
+            const nameBeforeAt = userData.preferredUsername.split('@')[0].toUpperCase();
+            setUserName(nameBeforeAt);
+            setUserEmail(userData.preferredUsername); // Display the actual email
+
+            // Store user_id from 'email' field in 'userEmail' sessionStorage
+            if (userData.email) {
+              sessionStorage.setItem('userEmail', userData.email);
+              console.log("HRBotHeader (from cached userData): Set userEmail to:", userData.email);
+            }
+          }
+          return;
+        } catch (e) {
+          console.error("Error parsing stored user data:", e);
+        }
+      } else if (storedUserInfo) {
+        // Display email from 'userinfo' key
+        const nameBeforeAt = storedUserInfo.split('@')[0].toUpperCase();
+        setUserName(nameBeforeAt);
+        setUserEmail(storedUserInfo);
+        return;
+      }
+
+      // If no stored data, try to fetch from API (for page refresh scenarios)
+      if (localStorage.getItem('isAuthenticated') === 'true') {
+        try {
+          const response = await axios.get('/oauth2/userinfo', {
+            withCredentials: true
+          });
+
+          if (response.data && response.data.preferredUsername) {
+            console.log("Fetched user info from API:", response.data);
+            const nameBeforeAt = response.data.preferredUsername.split('@')[0].toUpperCase();
+            setUserName(nameBeforeAt);
+            setUserEmail(response.data.email || response.data.preferredUsername);
+
+            // Get display email from 'preferredUsername' and user_id from 'email' field
+            const displayEmail = response.data.preferredUsername;
+            const userId = response.data.email; // This is actually the user_id (UUID)
+
+            if (displayEmail) {
+              const nameBeforeAt = displayEmail.split('@')[0].toUpperCase();
+              setUserName(nameBeforeAt);
+              setUserEmail(displayEmail);
+
+              // Store display email in 'userinfo' and user_id in 'userEmail'
+              sessionStorage.setItem('userinfo', displayEmail);
+              sessionStorage.setItem('userData', JSON.stringify(response.data));
+              if (userId) {
+                sessionStorage.setItem('userEmail', userId);
+                console.log("HRBotHeader: Set userEmail to:", userId);
+              }
+            }
+          }
+        } catch (error) {
+          console.error("Failed to fetch user info:", error);
+
+          // OAuth failed, check if we're on localhost for fallback
+          const isLocalDev = window.location.hostname === 'localhost' ||
+                            window.location.hostname === '127.0.0.1';
+
+          if (isLocalDev) {
+            setUserName('LOCAL ADMIN');
+            setUserEmail('admin@localhost');
+            sessionStorage.setItem('userinfo', 'admin@localhost');
+            // Only set fallback if no userEmail exists
+            const currentUserEmail = sessionStorage.getItem('userEmail');
+            if (!currentUserEmail) {
+              console.log("HRBotHeader: Setting fallback userEmail for local dev");
+              sessionStorage.setItem('userEmail', 'local-dev-user-id');
+            } else {
+              console.log("HRBotHeader: Keeping existing userEmail:", currentUserEmail);
+            }
+          }
+        }
+      }
+    };
+
+    loadUserInfo();
+  }, []);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+
+    if (isDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }
+  }, [isDropdownOpen]);
+
+  return (
+    <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-5" style={{zIndex:'20'}}>
+      <div className="flex items-center gap-2">
+        {/* Mobile Menu Button - only shown on mobile */}
+        {showMobileMenu && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onMenuClick}
+            className="hover:bg-gray-100 sm:hidden"
+          >
+            <Menu className="w-5 h-5" />
+          </Button>
+        )}
+        <div>
+          <img
+            src={HRIcon}
+            alt="Union Logo"
+            className="w-26 h-6"
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        {/* Show Dashboard button when on chat page, show HR Chatbot button when on dashboard page */}
+        {(userRole === 'super_admin' || userRole === 'admin') && (
+          <>
+            {!isAdminPage ? (
+              // Show Dashboard button on chat page
+              <Button
+                variant="ghost"
+                onClick={handleDashboardClick}
+                className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
+              </Button>
+            ) : (
+              // Show HR Chatbot button on dashboard page
+              <Button
+                variant="ghost"
+                onClick={handleChatbotClick}
+                className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <MessageSquare className="w-4 h-4" style={{ color: '#006F88' }} />
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>HR Chatbot</span>
+              </Button>
+            )}
+          </>
+        )}
+        <Button variant="ghost" size="icon" onClick={handleInfoClick}>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+            <Info className="w-4 h-4 text-blue-600" />
+          </div>
+        </Button>
+        <Button variant="ghost" size="icon" onClick={handleEmailClick}>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+            <Mail className="w-4 h-4 text-blue-600" />
+          </div>
+        </Button>
+
+        {/* Profile Section with Image and Name */}
+        <div className="relative profileImg" ref={dropdownRef} style={{backgroundColor: '#F6F6F6', borderRadius:'30px'}}>
+          <Button 
+            variant="ghost" 
+            onClick={toggleDropdown}
+            className="flex items-center gap-2 px-2 py-1 h-auto hover:bg-gray-50 rounded-full"
+          >
+            {/* Profile Picture */}
+            <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
+              {/* Replace this src with your actual profile image path */}
+              <img 
+                src="/path-to-your-profile-image.jpg" 
+                alt="Profile"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  // Fallback to User icon if image fails to load
+                  e.currentTarget.style.display = 'none';
+                  e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                }}
+              />
+              <User className="w-4 h-4 text-blue-600 hidden" />
+            </div>
+            
+            {/* Profile Name */}
+            <span className="text-[16px] font-medium text-gray-900 hidden sm:block">
+              {userName}
+            </span>
+
+            {/* Dropdown Arrow */}
+            <ChevronDown className="w-4 h-4 text-gray-500" />
+          </Button>
+
+          {/* Dropdown Menu */}
+          {isDropdownOpen && (
+            <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+              <div className="px-4 py-2 border-b border-gray-100">
+                <p className="text-sm font-medium text-gray-900">{userName}</p>
+                <p className="text-xs text-gray-500">{userEmail || t('adminEmail')}</p>
+              </div>
+
+              <button
+                onClick={handleLogout}
+                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                {t('logout')}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+};
+
+export default HRBotHeader;

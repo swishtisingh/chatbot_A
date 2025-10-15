@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  # Backend FastAPI Service
+  hr-chatbot-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: hr-chatbot-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DEFAULT_LANG=en
+      # Add your Azure QnA environment variables here
+      # - AZURE_QNA_ENDPOINT=${AZURE_QNA_ENDPOINT}
+      # - AZURE_QNA_KEY=${AZURE_QNA_KEY}
+      # - AZURE_QNA_EN_PROJECT=${AZURE_QNA_EN_PROJECT}
+      # - AZURE_QNA_JP_PROJECT=${AZURE_QNA_JP_PROJECT}
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend/data:/app/data:ro  # Mount data directory as read-only
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - hr-chatbot-network
+
+  # Frontend React Service
+  hr-chatbot-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: hr-chatbot-frontend
+    ports:
+      - "3000:80"
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      hr-chatbot-backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - hr-chatbot-network
+
+  # Development Services (run with --profile dev)
+  hr-chatbot-backend-dev:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: hr-chatbot-backend-dev
+    ports:
+      - "8001:8000"
+    environment:
+      - DEFAULT_LANG=en
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend:/app
+      - /app/__pycache__  # Exclude cache directory
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+    profiles:
+      - dev
+    networks:
+      - hr-chatbot-network
+
+  hr-chatbot-frontend-dev:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: hr-chatbot-frontend-dev
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - VITE_HMR_PORT=8080
+    restart: unless-stopped
+    profiles:
+      - dev
+    networks:
+      - hr-chatbot-network
+
+networks:
+  hr-chatbot-network:
+    driver: bridge
+    name: hr-chatbot-network
+
+volumes:
+  backend_data:
+    driver: local
