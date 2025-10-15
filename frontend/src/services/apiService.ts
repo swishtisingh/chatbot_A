@@ -476,7 +476,9 @@ export const apiService = {
   // New method for getting chat history
   async getHistory(userId?: string, limit = 100, offset = 0): Promise<HistoryResponse> {
     try {
-      const finalUserId = userId || currentUserId;
+      const finalUserId = userId || getUserId();
+      console.log('🔥 getHistory: About to call API with userId:', finalUserId);
+      console.log('🔥 getHistory: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
       const response = await fetch(`${API_BASE_URL}/history?limit=${limit}&offset=${offset}`, {
         method: 'GET',
@@ -485,6 +487,8 @@ export const apiService = {
           'x-user-id': finalUserId
         }
       });
+
+      console.log('🔥 getHistory: Request sent with header x-user-id:', finalUserId);
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
