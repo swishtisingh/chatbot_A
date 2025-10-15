@@ -1,4 +1,4 @@
-import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard } from "lucide-react";
+import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
@@ -20,11 +20,28 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
+  const [isAdminPage, setIsAdminPage] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // Check if we're on admin page
+  useEffect(() => {
+    const checkPath = () => {
+      setIsAdminPage(window.location.pathname.startsWith('/admin'));
+    };
+    checkPath();
+    // Listen to popstate for browser back/forward
+    window.addEventListener('popstate', checkPath);
+    return () => window.removeEventListener('popstate', checkPath);
+  }, []);
+
   const handleDashboardClick = () => {
-    // Navigate to dashboard/home
-    window.location.href = '/';
+    // Navigate to admin page using full page navigation (due to separate BrowserRouter contexts)
+    window.location.href = '/admin';
+  };
+
+  const handleChatbotClick = () => {
+    // Navigate back to HR chatbot
+    window.location.href = '/hr-bot-en';
   };
 
   const handleEmailClick = () => {
@@ -184,15 +201,26 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       </div>
 
       <div className="flex items-center gap-2">
-        {/* Dashboard Button */}
-        <Button
-          variant="ghost"
-          onClick={handleDashboardClick}
-          className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
-        >
-          <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
-          <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
-        </Button>
+        {/* Conditional Button - Dashboard or HR Chatbot */}
+        {isAdminPage ? (
+          <Button
+            variant="ghost"
+            onClick={handleChatbotClick}
+            className="flex items-center gap-2 px-3 py-2 bg-[#F5F5F5] hover:bg-gray-50 rounded-full transition-colors"
+          >
+            <MessageSquare className="w-4 h-4" style={{ color: '#006F88' }} />
+            <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>HR Chatbot</span>
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            onClick={handleDashboardClick}
+            className="flex items-center gap-2 px-3 py-2 bg-[#F5F5F5] hover:bg-gray-50 rounded-full transition-colors"
+          >
+            <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
+            <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
+          </Button>
+        )}
         <Button variant="ghost" size="icon" onClick={handleInfoClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Info className="w-4 h-4 text-blue-600" />

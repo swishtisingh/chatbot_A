@@ -85,8 +85,12 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
   return await res.json();
 }
 // Renamed from membersService to adminDashboardService
+// const API_BASE_URL = process.env.NODE_ENV === "development"
+//   ? "http://192.168.100.205:8000"
+//   : "/api";
+
 const API_BASE_URL = process.env.NODE_ENV === "development"
-  ? "http://192.168.100.205:8000"
+  ? "http://localhost:8000"
   : "/api";
 
 export interface MemberApi {

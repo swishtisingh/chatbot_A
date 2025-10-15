@@ -123,7 +123,7 @@ const HRBotLayout = () => {
   useEffect(() => {
     // If authenticated and URL changes manually (not to allowed paths), logout
     if (isAuthenticated) {
-      const allowedPaths = ["/hr-bot-ja", "/hr-bot-en"];
+      const allowedPaths = ["/hr-bot-ja", "/hr-bot-en", "/admin"];
 
       if (!allowedPaths.includes(location.pathname)) {
         // User manually changed URL to unauthorized path, logout
@@ -278,6 +278,11 @@ const HRBotLayout = () => {
   // Show login page if not authenticated
   if (!isAuthenticated) {
     return <LoginPage onLogin={handleLogin} selectedLanguage={selectedLanguage} onLanguageChange={handleLanguageChange} />;
+  }
+
+  // If on admin path, don't render the chatbot layout (AdminLayout will handle it)
+  if (location.pathname.startsWith('/admin')) {
+    return null;
   }
 
   return (
