@@ -20,7 +20,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
-  const [isAdminPage, setIsAdminPage] = useState(false);
+  const [userRole, setUserRole] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Check if we're on admin page
@@ -74,6 +74,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       // First check if user data is already in sessionStorage
       const storedUserData = sessionStorage.getItem('userData');
       const storedUserInfo = sessionStorage.getItem('userinfo');
+      const storedUserRole = sessionStorage.getItem('userRole');
+
+      // Load user role
+      if (storedUserRole !== null) {
+        setUserRole(storedUserRole);
+        console.log("Loaded user role from session:", storedUserRole);
+      }
 
       if (storedUserData) {
         try {
@@ -201,21 +208,12 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       </div>
 
       <div className="flex items-center gap-2">
-        {/* Conditional Button - Dashboard or HR Chatbot */}
-        {isAdminPage ? (
-          <Button
-            variant="ghost"
-            onClick={handleChatbotClick}
-            className="flex items-center gap-2 px-3 py-2 bg-[#F5F5F5] hover:bg-gray-50 rounded-full transition-colors"
-          >
-            <MessageSquare className="w-4 h-4" style={{ color: '#006F88' }} />
-            <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>HR Chatbot</span>
-          </Button>
-        ) : (
+        {/* Dashboard Button - only show for super_admin or admin */}
+        {(userRole === 'super_admin' || userRole === 'admin') && (
           <Button
             variant="ghost"
             onClick={handleDashboardClick}
-            className="flex items-center gap-2 px-3 py-2 bg-[#F5F5F5] hover:bg-gray-50 rounded-full transition-colors"
+            className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
             <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
