@@ -306,7 +306,7 @@ def get_answer_rag(
         if session_id:
             try:
                 conversation_context = get_context_for_conversation(
-                    session_id, user_messages=3, bot_messages=3
+                    session_id, user_messages=1, bot_messages=1
                 )
                 if conversation_context:
                     print(

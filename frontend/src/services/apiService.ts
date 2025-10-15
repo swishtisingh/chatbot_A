@@ -244,6 +244,16 @@ interface SessionMessagesResponse {
   } | null;
 }
 
+interface CreateUserResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    user_id: string;
+    email: string;
+    username: string;
+  } | null;
+}
+
 export const apiService = {
   async getCategories(language: string = 'en', activeId: string = '', userId?: string, sessionId?: string): Promise<ApiResponse> {
     try {
@@ -710,6 +720,58 @@ export const apiService = {
       return {
         success: false,
         message: 'Failed to submit feedback. Please try again.'
+      };
+    }
+  },
+
+  // New method for creating user
+  async createUser(user: string, email: string, preferredUsername: string): Promise<CreateUserResponse> {
+    try {
+      console.log('🔥 createUser: About to call API with user data:', { user, email, preferredUsername });
+
+      const response = await fetch(`${API_BASE_URL}/auth/create_user`, {
+        method: 'POST',
+        headers: {
+          'accept': 'application/json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          user: user,
+          email: email,
+          preferredUsername: preferredUsername
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      // Handle the API response structure
+      if (data) {
+        return {
+          success: true,
+          message: 'User created successfully',
+          data: {
+            user_id: data.user_id || user,
+            email: data.email || email,
+            username: data.username || preferredUsername
+          }
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Invalid response structure from create_user API',
+          data: null
+        };
+      }
+    } catch (error) {
+      console.error('Error creating user:', error);
+      return {
+        success: false,
+        message: 'Failed to create user. Please try again.',
+        data: null
       };
     }
   }

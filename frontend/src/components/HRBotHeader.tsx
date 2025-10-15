@@ -1,4 +1,4 @@
-import { Menu, Info, Mail, User, LogOut, ChevronDown } from "lucide-react";
+import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
@@ -21,6 +21,11 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const handleDashboardClick = () => {
+    // Navigate to dashboard/home
+    window.location.href = '/';
+  };
 
   const handleEmailClick = () => {
     window.location.href = 'mailto:';
@@ -179,6 +184,15 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       </div>
 
       <div className="flex items-center gap-2">
+        {/* Dashboard Button */}
+        <Button
+          variant="ghost"
+          onClick={handleDashboardClick}
+          className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
+        >
+          <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
+          <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
+        </Button>
         <Button variant="ghost" size="icon" onClick={handleInfoClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Info className="w-4 h-4 text-blue-600" />
