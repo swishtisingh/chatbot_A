@@ -98,12 +98,21 @@ def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
 # ------------------------------------------------------------------
 # ✅ RAG Answer Generation
 # ------------------------------------------------------------------
-def rag_answer(question: str, vector_store: AzureSearch, top_k: int = 5) -> str:
+def rag_answer(
+    question: str,
+    vector_store: AzureSearch,
+    top_k: int = 5,
+    conversation_context: str | None = None,
+) -> str:
     """Generate an answer using RAG (Azure Search + Azure OpenAI)."""
     logger.info(f"[RAG] Starting retrieval for query: {question}")
 
+    retrieval_query = question
+    if conversation_context:
+        retrieval_query = f"{question}\n\nRecent conversation:\n{conversation_context}"
+
     # 🔍 Step 1: Retrieve relevant documents
-    docs = get_relevant_docs(vector_store, question, top_k)
+    docs = get_relevant_docs(vector_store, retrieval_query, top_k)
     logger.info(f"[RAG] Retrieved {len(docs)} documents from vector store.")
 
     # 🧾 Step 2: Log document details for debugging
@@ -119,8 +128,19 @@ def rag_answer(question: str, vector_store: AzureSearch, top_k: int = 5) -> str:
             print("----------------------------------------------------\n")
 
     # 🧩 Step 3: Prepare context and prompt
-    context = "\n".join([d.page_content for d in docs]) if docs else "No relevant documents found."
-    prompt = prompt_template.format(question=question, context=context)
+    kb_context = (
+        "\n".join([d.page_content for d in docs])
+        if docs
+        else "No relevant documents found."
+    )
+
+    context_sections = []
+    if conversation_context:
+        context_sections.append(f"Conversation history:\n{conversation_context}")
+    context_sections.append(f"Knowledge base documents:\n{kb_context}")
+
+    prompt_context = "\n\n".join(context_sections)
+    prompt = prompt_template.format(question=question, context=prompt_context)
 
     # 🧠 Step 4: Invoke LLM
     try:
@@ -178,7 +198,14 @@ def clean_qna_answer(raw_answer: str) -> str:
         return raw_answer
 
 
-def get_answer_rag(query, vector_store=None, language="en", top_k_qna=3, top_k_rag=5, session_id=None):
+def get_answer_rag(
+    query,
+    vector_store=None,
+    language="en",
+    top_k_qna=3,
+    top_k_rag=5,
+    session_id=None,
+):
 
     """
     Hybrid QnA + RAG answer retrieval.
@@ -226,29 +253,30 @@ def get_answer_rag(query, vector_store=None, language="en", top_k_qna=3, top_k_r
         print("💡 Using RAG pipeline fallback...")
 
         # 🧠 Step 1: Retrieve previous context (if session exists)
+        conversation_context = ""
         if session_id:
             try:
-                from app.db import get_context_for_conversation  # avoid circular import
-                context = get_context_for_conversation(session_id, limit=6)
-                if context:
-                    print(f"\n🧠 Loaded conversation context for session {session_id}:\n{context}\n")
-                    # Prepend context to the user query
-                    query = f"{context}\n\nUser: {query}"
+                conversation_context = get_context_for_conversation(
+                    session_id, user_messages=3, bot_messages=3
+                )
+                if conversation_context:
+                    print(
+                        f"\n🧠 Loaded conversation context for session {session_id}:\n{conversation_context}\n"
+                    )
             except Exception as e:
                 print(f"[WARN] Could not load conversation context: {e}")
 
-        # 🧩 Step 2: Retrieve documents from vector store
-        docs = vector_store.similarity_search(query, k=top_k_rag)
+        print("\n[DEBUG] === FINAL PROMPT CONTEXT PREVIEW ===")
+        print(conversation_context)
+        print("[DEBUG] === END OF CONTEXT PREVIEW ===\n")
 
-        # 🧩 Step 3: Construct prompt for RAG LLM
-        prompt = f"Context:\n{docs}\n\nQuestion:\n{query}"
-
-        print("\n[DEBUG] === FINAL PROMPT SENT TO LLM ===")
-        print(prompt)
-        print("[DEBUG] === END OF PROMPT ===\n")
-
-        # 🧩 Step 4: Call your existing RAG logic
-        return rag_answer(prompt, vector_store, top_k=top_k_rag)
+        # 🧩 Step 2-4: Call RAG flow using the structured helper
+        return rag_answer(
+            question=query,
+            vector_store=vector_store,
+            top_k=top_k_rag,
+            conversation_context=conversation_context or None,
+        )
 
 
     return "I do not have enough information."
