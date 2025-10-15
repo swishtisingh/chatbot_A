@@ -113,7 +113,8 @@
 
 @layer utilities {
   .bg-sidebar-background {
-    background-color: hsl(var(--sidebar-background));
+    background-color: #C7F5FF;
+    border-left: 2px solid #014554;
   }
   
   .bg-sidebar-accent {
@@ -123,7 +124,34 @@
   .hover\:bg-sidebar-accent:hover {
     background-color: hsl(var(--sidebar-accent));
   }
+
+  /* hide scrollbars while keeping element scrollable */
+  .scrollbar-hide {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none; /* Safari and Chrome */
+  }
 }
+
+/* Safe area helpers for iOS devices (home indicator / notch) */
+/* Use on the element that should avoid the bottom system inset (e.g., main content) */
+.safe-area-bottom {
+  /* Preserve existing padding (p-6 => 1.5rem) and add the safe-area inset when available */
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  /* legacy iOS */
+  padding-bottom: calc(1.5rem + constant(safe-area-inset-bottom));
+  /* fallback for browsers without env/constant support */
+  padding-bottom: 1.5rem;
+}
+
+/* Increase base bottom padding on small screens (<= 640px) */
+/* @media (max-width: 640px) {
+  .safe-area-bottom {
+    padding-bottom: 6rem;
+  }
+} */
 
 
 .userResponseHRChat {
@@ -179,4 +207,54 @@
 
 .message-html-content a:hover {
   color: #026071;
+}
+/* Normalize iOS select field appearance */
+select {
+  -webkit-appearance: none; /* Removes iOS native dropdown look */
+  -moz-appearance: none;
+  appearance: none;
+  background-color: #fff; /* White background */
+  border: 1px solid #ccc; /* Clean border */
+  border-radius: 6px;
+  padding: 10px 12px;
+  width: 100%;
+  font-size: 16px;
+  color: #333;
+  box-shadow: none;
+}
+
+/* Optional: add a custom dropdown arrow */
+select {
+  background-image: url("data:image/svg+xml;utf8,<svg fill='gray' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+}
+
+/* Make sure parent container doesn’t restrict its size */
+select:focus {
+  outline: none;
+  border-color: #0d9488; /* Teal accent (optional) */
+}
+
+/* Reset iOS default calendar input styles */
+input[type="date"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-color: #fff;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 10px 12px;
+  width: 100%;
+  font-size: 16px;
+  color: #333;
+  box-shadow: none;
+}
+
+/* Adjust focus style */
+input[type="date"]:focus {
+  outline: none;
+  border-color: #0d9488; /* optional accent */
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
 }

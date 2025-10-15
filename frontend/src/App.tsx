@@ -5,6 +5,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
+import { AuthProvider } from './auth/AuthContext';
+import RequireAdmin from './components/RequireAdmin';
+import AdminLayout from './components/AdminLayout';
+import DashboardPage from './pages/admin/Dashboard';
+import Users from './pages/admin/Users';
+import Conversations from './pages/admin/Conversations';
+import Members from './pages/admin/Members';
 
 const queryClient = new QueryClient();
 
@@ -24,6 +31,27 @@ const App = () => (
           <Route path="*" element={<Index />} />
         </Routes>
       </BrowserRouter>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Index />} />
+
+            {/* Admin routes - protected */}
+            <Route element={<RequireAdmin />}>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route index element={<DashboardPage />} />
+                <Route path="dashboard" element={<DashboardPage />} />
+                <Route path="users" element={<Users />} />
+                <Route path="conversations" element={<Conversations />} />
+                <Route path="members" element={<Members />} />
+              </Route>
+            </Route>
+
+            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );

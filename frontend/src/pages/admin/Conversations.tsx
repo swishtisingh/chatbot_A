@@ -1,0 +1,218 @@
+import React, { useState } from "react";
+import DataTable from "./components/DataTable";
+import DatePicker from "react-datepicker";
+import "react-datepicker/dist/react-datepicker.css";
+import { FaRegCalendarAlt } from "react-icons/fa"; 
+// ---- Mock Data ----
+const conversationRows = [
+  { id: "12345", title: "Leave Policy and Balance", rating: 3, date: "02-10-2025", status: "Failed" },
+  { id: "12346", title: "Payroll / Salary Queries", rating: 4, date: "08-10-2025", status: "Success" },
+  { id: "12347", title: "Holiday Calendar", rating: 2, date: "09-10-2025", status: "Failed" },
+  { id: "12348", title: "Work From Home Policy", rating: 4, date: "06-10-2025", status: "Success" },
+  { id: "12349", title: "Performance Review", rating: 3, date: "07-10-2025", status: "Success" },
+  { id: "12350", title: "Employee Onboarding", rating: 5, date: "01-10-2025", status: "Success" },
+  { id: "12351", title: "Leave Policy and Balance", rating: 3, date: "05-10-2025", status: "Success" },
+  { id: "12352", title: "Payroll / Salary Queries", rating: 4, date: "03-10-2025", status: "Failed" },
+  { id: "12353", title: "Holiday Calendar", rating: 5, date: "04-10-2025", status: "Success" },
+  { id: "12354", title: "Work From Home Policy", rating: 2, date: "10-10-2025", status: "Success" },
+];
+
+// ---- Helpers ----
+function StatusBadge({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    Success: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    Failed: "bg-red-50 text-red-600 ring-red-200",
+  };
+  const dot: Record<string, string> = {
+    Success: "bg-emerald-500",
+    Failed: "bg-red-500",
+  };
+  return (
+    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm ring-1 ${styles[status] || styles.Success}`}>
+      <span className={`h-2 w-2 rounded-full ${dot[status] || dot.Success}`} />
+      {status}
+    </span>
+  );
+}
+
+function RatingStars({ rating }: { rating: number }) {
+  return (
+    <div className="flex">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <span
+          key={i}
+          className={`text-lg ${i < rating ? "text-amber-500" : "text-gray-300"}`}
+        >
+          ★
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ---- Columns ----
+const conversationColumns = [
+  {
+    key: "id",
+    header: "Chat ID",
+    width: "min-w-[120px]",
+    render: (row: any) => <span className="text-gray-700">#{row.id}</span>,
+    sortValue: (row: any) => row.id,
+  },
+  {
+    key: "title",
+    header: "Chat Title",
+    width: "min-w-[200px]",
+    render: (row: any) => <span className="text-gray-800">{row.title}</span>,
+    sortValue: (row: any) => row.title.toLowerCase(),
+  },
+  {
+    key: "rating",
+    header: "Rating",
+    width: "min-w-[160px]",
+    render: (row: any) => <RatingStars rating={row.rating} />,
+    sortValue: (row: any) => row.rating,
+  },
+  {
+    key: "date",
+    header: "Date",
+    width: "min-w-[140px]",
+    render: (row: any) => <span className="text-gray-700">{row.date}</span>,
+    sortValue: (row: any) => row.date,
+  },
+  {
+    key: "status",
+    header: "Status",
+    width: "min-w-[140px]",
+    render: (row: any) => <StatusBadge status={row.status} />,
+    sortValue: (row: any) => row.status,
+  },
+];
+
+export default function Conversations() {
+  const [filters, setFilters] = useState({
+    userId: "",
+    rating: "",
+    date: "",
+    month: "",
+  });
+
+  const resetFilters = () => {
+    setFilters({ userId: "", rating: "", date: "", month: "" });
+  };
+
+  return (
+    <div className="p-6 space-y-6 h-full overflow-y-auto bg-white rounded-lg" style={{ scrollbarWidth: 'none' }}>
+      {/* Filters */}
+      <div className="rounded-xl border border-gray-200 bg-white p-6">
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <input
+            type="text"
+            placeholder="Enter user ID"
+            value={filters.userId}
+            onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
+          />
+          <select
+            value={filters.rating}
+            onChange={(e) => setFilters({ ...filters, rating: e.target.value })}
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
+          >
+            <option value="">Select rating</option>
+            <option value="5">★★★★★</option>
+            <option value="4">★★★★☆</option>
+            <option value="3">★★★☆☆</option>
+            <option value="2">★★☆☆☆</option>
+            <option value="1">★☆☆☆☆</option>
+          </select>
+
+
+        <div className="relative w-full rounded-md border border-gray-300 px-3 py-2 pr-12 focus-within:ring-2 focus-within:ring-[#1B8EA6]">
+          <DatePicker
+            selected={filters.date ? new Date(filters.date.split('-').reverse().join('-')) : null}
+            onChange={(d: Date | null) => {
+              const v = d
+                ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                : "";
+              setFilters({ ...filters, date: v });
+            }}
+            placeholderText="dd-mm-yyyy"
+            dateFormat="dd-MM-yyyy"
+            className="w-full bg-transparent outline-none text-base md:text-sm"
+            popperPlacement="bottom-start"
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer">
+            <FaRegCalendarAlt
+              onClick={(e) => {
+                const input = (e.target as Element).closest("div")?.querySelector("input");
+                if (input) input.focus();
+              }}
+            />
+          </span>
+        </div>
+
+          <select
+            value={filters.month}
+            onChange={(e) => setFilters({ ...filters, month: e.target.value })}
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
+          >
+            <option value="">Select month</option>
+            <option value="10">October</option>
+            <option value="09">September</option>
+            <option value="08">August</option>
+          </select>
+        </div>
+
+        <div className="flex gap-3 mt-4">
+          <button className="rounded-full bg-[#083F4B] text-white px-6 py-2 text-sm hover:opacity-95">
+            Filter
+          </button>
+          <button
+            onClick={resetFilters}
+            className="rounded-full border border-gray-300 text-slate-700 px-6 py-2 text-sm hover:bg-gray-50"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
+      {/* Conversations List */}
+      <div className="rounded-xl border border-gray-200 bg-white">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
+          <h3 className="text-xl font-semibold">Conversations List</h3>
+          <div className="flex items-center gap-3">
+            <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
+              <span className="text-base leading-none">↧</span> Export
+            </button>
+            <div className="relative">
+              <select className="appearance-none pr-9 pl-4 py-2 rounded-full border border-gray-300 text-sm text-slate-700">
+                <option>Sort By</option>
+                <option value="id">Chat ID</option>
+                <option value="title">Title</option>
+                <option value="rating">Rating</option>
+                <option value="date">Date</option>
+                <option value="status">Status</option>
+              </select>
+              {/* <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">˅</span> */}
+            </div>
+          </div>
+        </div>
+
+        <div className="">
+          <DataTable
+            columns={conversationColumns}
+            rows={conversationRows}
+            initialSort={{ key: "date", dir: "desc" }}
+            defaultPageSize={6}
+            onExport={() => {}}
+            pageSizeOptions={[20]}
+              // Custom pagination
+            page={{}}
+            setPage={{}}
+            totalPages={{}}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
