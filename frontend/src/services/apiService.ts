@@ -33,6 +33,8 @@ export const setCurrentSessionId = (sessionId: string) => {
 export const createNewSession = async (userId?: string): Promise<{success: boolean, sessionId?: string, message?: string}> => {
   try {
     const finalUserId = userId || getUserId();
+    console.log('🔥 createNewSession: About to call API with userId:', finalUserId);
+    console.log('🔥 createNewSession: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
     const response = await fetch(`${API_BASE_URL}/sessions/new`, {
       method: 'POST',
@@ -184,6 +186,7 @@ export const apiService = {
     try {
       const finalUserId = userId || getUserId();
       const finalSessionId = sessionId || currentSessionId;
+      console.log('🔥 getCategories: About to call API with userId:', finalUserId);
 
       const response = await fetch(`${API_BASE_URL}/categories?lang=${language}&active_id=${activeId}`, {
         method: 'GET',
@@ -379,6 +382,8 @@ export const apiService = {
     try {
       const finalUserId = userId || getUserId();
       const finalSessionId = sessionId || currentSessionId;
+      console.log('🔥 askQuestion: About to call API with userId:', finalUserId);
+      console.log('🔥 askQuestion: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
       const response = await fetch(`${API_BASE_URL}/ask`, {
         method: 'POST',
@@ -537,6 +542,8 @@ export const apiService = {
   async getSessionMessages(sessionId: string, userId?: string, limit = 500): Promise<SessionMessagesResponse> {
     try {
       const finalUserId = userId || getUserId();
+      console.log('🔥 getSessionMessages: About to call API with userId:', finalUserId);
+      console.log('🔥 getSessionMessages: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
       const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/messages?limit=${limit}`, {
         method: 'GET',
@@ -611,6 +618,7 @@ export const apiService = {
   async submitFeedback(messageId: number, rating: number, comments: string = '', userId?: string): Promise<{success: boolean, message?: string}> {
     try {
       const finalUserId = userId || getUserId();
+      console.log('🔥 submitFeedback: About to call API with userId:', finalUserId);
 
       const response = await fetch(`${API_BASE_URL}/feedback`, {
         method: 'POST',
