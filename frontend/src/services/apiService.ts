@@ -7,11 +7,31 @@ let currentSessionId = '';
 
 // Get user ID from sessionStorage (stored in 'userEmail' key)
 const getUserId = (): string => {
-  const userId = sessionStorage.getItem('userEmail');
+  let userId = sessionStorage.getItem('userEmail');
   console.log('🔥 getUserId called, userEmail from sessionStorage:', userId);
 
-  if (!userId) {
-    console.error('❌ ERROR: getUserId() - userEmail is NULL/undefined! This should not happen.');
+  // Clean up old hardcoded value - try to get correct user ID from userData
+  if (!userId || userId === '9876' || userId === 'local-dev-user-id') {
+    console.warn('⚠️ WARNING: Invalid or fallback userEmail detected:', userId);
+
+    // Try to get the correct user ID from userData
+    const userData = sessionStorage.getItem('userData');
+    if (userData) {
+      try {
+        const parsedData = JSON.parse(userData);
+        if (parsedData.email) {
+          console.log('✅ Recovered user ID from userData:', parsedData.email);
+          userId = parsedData.email;
+          sessionStorage.setItem('userEmail', userId); // Fix the session storage
+        }
+      } catch (e) {
+        console.error('Failed to parse userData:', e);
+      }
+    }
+  }
+
+  if (!userId || userId === '9876' || userId === 'local-dev-user-id') {
+    console.error('❌ ERROR: getUserId() - userEmail is still invalid after recovery attempt!');
     console.error('❌ sessionStorage keys:', Object.keys(sessionStorage));
     console.error('❌ User may not be properly authenticated. Please log in again.');
     // Return empty string instead of fallback to make the issue more visible
