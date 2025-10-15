@@ -21,6 +21,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
   const [userRole, setUserRole] = useState('');
+  const [isAdminPage, setIsAdminPage] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Check if we're on admin page
