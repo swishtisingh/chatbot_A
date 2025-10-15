@@ -10,6 +10,14 @@ const getUserId = (): string => {
   let userId = sessionStorage.getItem('userEmail');
   console.log('🔥 getUserId called, userEmail from sessionStorage:', userId);
 
+  // In development mode, '9876' is a valid fallback user ID
+  const isDevelopment = process.env.NODE_ENV === "development";
+  
+  if (isDevelopment && userId === '9876') {
+    console.log('✅ Using development user ID: 9876');
+    return userId;
+  }
+
   // Clean up old hardcoded value - try to get correct user ID from userData
   if (!userId || userId === '9876' || userId === 'local-dev-user-id') {
     console.warn('⚠️ WARNING: Invalid or fallback userEmail detected:', userId);
@@ -34,6 +42,13 @@ const getUserId = (): string => {
     console.error('❌ ERROR: getUserId() - userEmail is still invalid after recovery attempt!');
     console.error('❌ sessionStorage keys:', Object.keys(sessionStorage));
     console.error('❌ User may not be properly authenticated. Please log in again.');
+    
+    // In development, fall back to '9876'
+    if (isDevelopment) {
+      console.log('⚙️ Development mode: Falling back to user ID 9876');
+      return '9876';
+    }
+    
     // Return empty string instead of fallback to make the issue more visible
     return '';
   }
@@ -43,7 +58,15 @@ const getUserId = (): string => {
 
 // Helper function to validate and get the correct userId
 const getValidUserId = (userId?: string): string => {
-  // If userId is not provided or is a fallback value, get from sessionStorage
+  const isDevelopment = process.env.NODE_ENV === "development";
+  
+  // In development mode, '9876' is valid
+  if (isDevelopment && userId === '9876') {
+    console.log('✅ getValidUserId: Using development user ID: 9876');
+    return userId;
+  }
+  
+  // If userId is not provided or is an invalid fallback value, get from sessionStorage
   if (!userId || userId === '9876' || userId === 'local-dev-user-id' || userId.trim() === '') {
     console.log('🔍 getValidUserId: Invalid userId passed, fetching from sessionStorage');
     return getUserId();
@@ -687,44 +710,6 @@ export const apiService = {
       return {
         success: false,
         message: 'Failed to submit feedback. Please try again.'
-      };
-    }
-  },
-
-  // New method for creating user after login
-  async createUser(user: string, email: string, preferredUsername: string): Promise<{success: boolean, message?: string}> {
-    try {
-      console.log('🔥 createUser: About to call API with data:', { user, email, preferredUsername });
-
-      const response = await fetch(`${API_BASE_URL}/auth/create_user`, {
-        method: 'POST',
-        headers: {
-          'accept': 'application/json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          user: user,
-          email: email,
-          preferredUsername: preferredUsername
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      console.log('✅ createUser: User created successfully', data);
-
-      return {
-        success: true,
-        message: 'User created successfully'
-      };
-    } catch (error) {
-      console.error('Error creating user:', error);
-      return {
-        success: false,
-        message: 'Failed to create user. Please try again.'
       };
     }
   }
