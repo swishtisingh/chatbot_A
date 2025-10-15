@@ -76,11 +76,37 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
                       window.location.hostname === '127.0.0.1';
 
   // Direct login for localhost only
-  const handleLocalLogin = () => {
+  const handleLocalLogin = async () => {
     console.log("Local development mode - bypassing OAuth...");
-    sessionStorage.setItem('authCompleted', 'true');
-    sessionStorage.setItem('userEmail', '9876');
-    sessionStorage.setItem('userinfo', 'admin@localhost.com');
+
+    // Try to get user info from OAuth first (if available on localhost)
+    try {
+      const response = await axios.get('/oauth2/userinfo', {
+        withCredentials: true
+      });
+
+      if (response.data && response.data.email) {
+        // Use actual OAuth user info
+        sessionStorage.setItem('authCompleted', 'true');
+        sessionStorage.setItem('userEmail', response.data.email);
+        sessionStorage.setItem('userinfo', response.data.preferredUsername || response.data.email);
+        sessionStorage.setItem('userData', JSON.stringify(response.data));
+        console.log("Local login with OAuth user:", response.data.email);
+      } else {
+        // Fallback for local dev without OAuth
+        sessionStorage.setItem('authCompleted', 'true');
+        sessionStorage.setItem('userEmail', 'local-dev-user-id');
+        sessionStorage.setItem('userinfo', 'admin@localhost.com');
+        console.log("Local login with fallback user ID");
+      }
+    } catch (error) {
+      // OAuth not available, use fallback for local dev
+      sessionStorage.setItem('authCompleted', 'true');
+      sessionStorage.setItem('userEmail', 'local-dev-user-id');
+      sessionStorage.setItem('userinfo', 'admin@localhost.com');
+      console.log("Local login with fallback user ID (OAuth not available)");
+    }
+
     if (onLogin) {
       onLogin();
     }
