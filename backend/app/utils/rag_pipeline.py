@@ -14,6 +14,7 @@ from langchain_community.vectorstores import AzureSearch
 from langchain_openai import AzureChatOpenAI
 from langchain.prompts import PromptTemplate
 from .azure_search_utils import load_vectorstore
+from .conversation_services import get_context_for_conversation
 
 
 # ------------------------------------------------------------------
@@ -177,7 +178,8 @@ def clean_qna_answer(raw_answer: str) -> str:
         return raw_answer
 
 
-def get_answer_rag(query, vector_store=None, language="en", top_k_qna=3, top_k_rag=5):
+def get_answer_rag(query, vector_store=None, language="en", top_k_qna=3, top_k_rag=5, session_id=None):
+
     """
     Hybrid QnA + RAG answer retrieval.
     - query: user question
@@ -222,7 +224,32 @@ def get_answer_rag(query, vector_store=None, language="en", top_k_qna=3, top_k_r
     # ---------------- Fallback to RAG ----------------
     if vector_store is not None:
         print("💡 Using RAG pipeline fallback...")
-        return rag_answer(query, vector_store, top_k=top_k_rag)
+
+        # 🧠 Step 1: Retrieve previous context (if session exists)
+        if session_id:
+            try:
+                from app.db import get_context_for_conversation  # avoid circular import
+                context = get_context_for_conversation(session_id, limit=6)
+                if context:
+                    print(f"\n🧠 Loaded conversation context for session {session_id}:\n{context}\n")
+                    # Prepend context to the user query
+                    query = f"{context}\n\nUser: {query}"
+            except Exception as e:
+                print(f"[WARN] Could not load conversation context: {e}")
+
+        # 🧩 Step 2: Retrieve documents from vector store
+        docs = vector_store.similarity_search(query, k=top_k_rag)
+
+        # 🧩 Step 3: Construct prompt for RAG LLM
+        prompt = f"Context:\n{docs}\n\nQuestion:\n{query}"
+
+        print("\n[DEBUG] === FINAL PROMPT SENT TO LLM ===")
+        print(prompt)
+        print("[DEBUG] === END OF PROMPT ===\n")
+
+        # 🧩 Step 4: Call your existing RAG logic
+        return rag_answer(prompt, vector_store, top_k=top_k_rag)
+
 
     return "I do not have enough information."
 

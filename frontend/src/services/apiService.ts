@@ -431,23 +431,17 @@ export const apiService = {
   },
 
   // New method for getting suggestions
-  async getSuggestions(query: string, lang = 'en', k = 5): Promise<{success: boolean, suggestions: string[]}> {
+  async getSuggestions(query: string, lang = 'en', k = 5, userId?: string): Promise<{success: boolean, suggestions: string[]}> {
     try {
+      const finalUserId = userId || getUserId();
       // URL encode the query parameter
       const encodedQuery = encodeURIComponent(query);
 
       const response = await fetch(`${API_BASE_URL}/suggest?q=${encodedQuery}&lang=${lang}&k=${k}`, {
         method: 'GET',
         headers: {
-          'Accept': 'application/json, text/plain, */*',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Connection': 'keep-alive',
-          'Origin': 'http://localhost:3001',
-          'Referer': 'http://localhost:3001/',
-          'Sec-Fetch-Dest': 'empty',
-          'Sec-Fetch-Mode': 'cors',
-          'Sec-Fetch-Site': 'same-site',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36'
+          'accept': 'application/json',
+          'x-user-id': finalUserId
         }
       });
 
