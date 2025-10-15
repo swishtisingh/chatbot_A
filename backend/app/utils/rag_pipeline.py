@@ -225,23 +225,35 @@ def get_answer_rag(
         qna_response = query_kb(query, project_name=project_name, top=top_k_qna)
         print(f"📥 QnA raw response: {qna_response}")
 
-        if qna_response and "answers" in qna_response:
-            best_answer = qna_response["answers"][0]
-            answer_text = best_answer.get("answer", "").strip()
-            confidence = best_answer.get("confidenceScore", 0)
-            metadata = best_answer.get("metadata", {})
+        if qna_response and isinstance(qna_response.get("answers"), list) and qna_response["answers"]:
+            # pick the best candidate by confidenceScore
+            best_answer = max(
+                qna_response["answers"],
+                key=lambda a: float(a.get("confidenceScore") or 0.0)
+            )
 
-            # Determine if answer is meaningful
+            answer_text = (best_answer.get("answer") or "").strip()
+            confidence  = float(best_answer.get("confidenceScore") or 0.0)
+            metadata    = best_answer.get("metadata") or {}
+            qna_id      = best_answer.get("id")
+
+            # consider empty/placeholder answers as "not meaningful"
             no_meaningful_answer = (
                 not answer_text
                 or "no answer" in answer_text.lower()
                 or "please choose from menu" in answer_text.lower()
             )
-            is_chitchat = metadata.get("editorial") == "chitchat"
 
-            # Return QnA answer only if meaningful and high confidence
-            if confidence >= CONFIDENCE_THRESHOLD and not no_meaningful_answer and not is_chitchat:
-                return clean_qna_answer(answer_text)
+            if confidence >= CONFIDENCE_THRESHOLD and not no_meaningful_answer:
+                # Keep your HTML64 handling, but return a STRUCTURED payload
+                cleaned = clean_qna_answer(answer_text)
+                return {
+                    "answer": cleaned,
+                    "confidenceScore": confidence,
+                    "source": "azure_cqa",
+                    "qnaId": qna_id,
+                    "metadata": metadata,
+                }
 
     except QnAError as e:
         print(f"❌ QnAError: {e} → Falling back to RAG.")
