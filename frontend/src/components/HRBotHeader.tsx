@@ -88,7 +88,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
         setUserName('LOCAL ADMIN');
         setUserEmail('admin@localhost');
         sessionStorage.setItem('userinfo', 'admin@localhost');
-        sessionStorage.setItem('userEmail', '9876');
+        // Only set default if no userEmail exists
+        if (!sessionStorage.getItem('userEmail')) {
+          sessionStorage.setItem('userEmail', '9876');
+        }
       } else if (localStorage.getItem('isAuthenticated') === 'true') {
         try {
           const response = await axios.get('/oauth2/userinfo', {
