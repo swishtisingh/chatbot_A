@@ -83,11 +83,11 @@ const HRBotLayout = () => {
 
           if (isLocalDev) {
             console.log("OAuth not available on localhost, using fallback");
-            // In local dev, only set default if no userEmail exists OR if it's already '9876'
+            // In local dev, only set fallback if no userEmail exists
             const currentUserEmail = sessionStorage.getItem('userEmail');
-            if (!currentUserEmail || currentUserEmail === '9876') {
-              console.log("HRBotLayout: Setting fallback userEmail to 9876");
-              sessionStorage.setItem('userEmail', '9876');
+            if (!currentUserEmail) {
+              console.log("HRBotLayout: Setting fallback userEmail for local dev");
+              sessionStorage.setItem('userEmail', 'local-dev-user-id');
             } else {
               console.log("HRBotLayout: Keeping existing userEmail:", currentUserEmail);
             }

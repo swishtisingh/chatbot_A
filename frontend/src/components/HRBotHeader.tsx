@@ -123,11 +123,11 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             setUserName('LOCAL ADMIN');
             setUserEmail('admin@localhost');
             sessionStorage.setItem('userinfo', 'admin@localhost');
-            // Only set default if no userEmail exists OR if it's already '9876'
+            // Only set fallback if no userEmail exists
             const currentUserEmail = sessionStorage.getItem('userEmail');
-            if (!currentUserEmail || currentUserEmail === '9876') {
-              console.log("HRBotHeader: Setting fallback userEmail to 9876");
-              sessionStorage.setItem('userEmail', '9876');
+            if (!currentUserEmail) {
+              console.log("HRBotHeader: Setting fallback userEmail for local dev");
+              sessionStorage.setItem('userEmail', 'local-dev-user-id');
             } else {
               console.log("HRBotHeader: Keeping existing userEmail:", currentUserEmail);
             }
