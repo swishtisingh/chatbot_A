@@ -54,13 +54,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         // Store full user data
         sessionStorage.setItem('userData', JSON.stringify(response.data));
 
-        // Call create_user API with the userinfo data
+        // Call create_user API using data from sessionStorage (independent of userinfo response)
         try {
-          await apiService.createUser(
-            response.data.user || response.data.sub || '',
-            response.data.email || '',
-            response.data.preferredUsername || ''
-          );
+          const storedUserData = sessionStorage.getItem('userData');
+          if (storedUserData) {
+            const userData = JSON.parse(storedUserData);
+            await apiService.createUser(
+              userData.user || userData.sub || '',
+              userData.email || '',
+              userData.preferredUsername || ''
+            );
+          }
         } catch (createUserError) {
           console.error("Failed to create user, but continuing with login:", createUserError);
           // Continue with login even if create_user fails
@@ -105,52 +109,44 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         sessionStorage.setItem('userinfo', response.data.preferredUsername || response.data.email);
         sessionStorage.setItem('userData', JSON.stringify(response.data));
         console.log("Local login with OAuth user:", response.data.email);
-
-        // Call create_user API with the userinfo data
-        try {
-          await apiService.createUser(
-            response.data.user || response.data.sub || '',
-            response.data.email || '',
-            response.data.preferredUsername || ''
-          );
-        } catch (createUserError) {
-          console.error("Failed to create user, but continuing with login:", createUserError);
-        }
       } else {
         // Fallback for local dev without OAuth
         sessionStorage.setItem('authCompleted', 'true');
         sessionStorage.setItem('userEmail', 'local-dev-user-id');
         sessionStorage.setItem('userinfo', 'admin@localhost.com');
+        sessionStorage.setItem('userData', JSON.stringify({
+          user: 'local-dev-user',
+          email: 'local-dev-user-id',
+          preferredUsername: 'admin@localhost.com'
+        }));
         console.log("Local login with fallback user ID");
-
-        // Call create_user API with fallback data
-        try {
-          await apiService.createUser(
-            'local-dev-user',
-            'local-dev-user-id',
-            'admin@localhost.com'
-          );
-        } catch (createUserError) {
-          console.error("Failed to create user, but continuing with login:", createUserError);
-        }
       }
     } catch (error) {
       // OAuth not available, use fallback for local dev
       sessionStorage.setItem('authCompleted', 'true');
       sessionStorage.setItem('userEmail', 'local-dev-user-id');
       sessionStorage.setItem('userinfo', 'admin@localhost.com');
+      sessionStorage.setItem('userData', JSON.stringify({
+        user: 'local-dev-user',
+        email: 'local-dev-user-id',
+        preferredUsername: 'admin@localhost.com'
+      }));
       console.log("Local login with fallback user ID (OAuth not available)");
+    }
 
-      // Call create_user API with fallback data
-      try {
+    // Call create_user API using data from sessionStorage (independent approach)
+    try {
+      const storedUserData = sessionStorage.getItem('userData');
+      if (storedUserData) {
+        const userData = JSON.parse(storedUserData);
         await apiService.createUser(
-          'local-dev-user',
-          'local-dev-user-id',
-          'admin@localhost.com'
+          userData.user || userData.sub || '',
+          userData.email || '',
+          userData.preferredUsername || ''
         );
-      } catch (createUserError) {
-        console.error("Failed to create user, but continuing with login:", createUserError);
       }
+    } catch (createUserError) {
+      console.error("Failed to create user, but continuing with login:", createUserError);
     }
 
     if (onLogin) {
