@@ -8,8 +8,15 @@ let currentSessionId = '';
 // Get user ID from sessionStorage (stored in 'userEmail' key)
 const getUserId = (): string => {
   const userId = sessionStorage.getItem('userEmail');
-  console.log('getUserId called, userEmail from sessionStorage:', userId);
-  return userId || '9876'; // Fallback to '9876' for local development
+  console.log('🔥 getUserId called, userEmail from sessionStorage:', userId);
+
+  if (!userId) {
+    console.warn('⚠️ WARNING: getUserId() - userEmail is NULL/undefined! Using fallback 9876');
+    console.warn('⚠️ sessionStorage keys:', Object.keys(sessionStorage));
+    return '9876';
+  }
+
+  return userId;
 };
 
 export const setUserSession = (userId: string, sessionId: string) => {
