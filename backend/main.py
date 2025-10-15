@@ -33,6 +33,11 @@ from app.schemas import (
     FlowRequest,
 )
 
+from app.db_users import upsert_user_return_id
+from app.auth import create_jwt, get_current_user
+
+
+# from app.db_utils import insert_message, _resolve_ids
 from fastapi import FastAPI, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Literal
@@ -153,6 +158,26 @@ def _load_suggest():
         print("[startup] suggest load error:", e)
 
 # Models 
+# ===== Models =====
+class UserInfoIn(BaseModel):
+    user: str | None = None
+    email: str | None = None                 # will become users.user_id
+    preferredUsername: str | None = None     # will become users.email
+
+class UserUpsertOutV2(BaseModel):
+    ok: bool
+    user_id: str                              # <-- STRING GUID
+    email: Optional[str] = None
+    auth_sub: Optional[str] = None
+    created: bool
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user_id: int
+    email: str | None = None
+
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1)
     lang: Optional[Literal["en", "ja", "jp"]] = None #ja and jp normalization
@@ -783,29 +808,57 @@ def ask(
 ):
     print("question API got hit")
     import base64
- 
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id) # ensure user & session rows
- 
-    insert_message(session_id, user_id, role="user", text_msg=req.question) # 1) log user message
- 
+    import time
+
+    # --- helpers ---
+    def _normalize_source(raw: Optional[str], obj: Optional[dict]) -> str:
+        if raw:
+            v = str(raw).strip().lower()
+            if v in {"azure_cqa", "azure-qna", "azure_qna", "qna"}:
+                return "azure_cqa"
+            if v == "rag":
+                return "rag"
+        if isinstance(obj, dict):
+            if any(k in obj for k in ("confidenceScore", "qnaId", "metadata", "knowledgeBaseId", "kb")):
+                return "azure_cqa"
+            if any(k in obj for k in ("chunks", "docIds", "retrieved_docs", "passages", "top_docs")):
+                return "rag"
+        return "unknown"
+
+    def _coalesce_conf(d: dict) -> float:
+        try:
+            if d.get("confidenceScore") is not None:
+                return float(d["confidenceScore"])
+            if d.get("confidence") is not None:
+                return float(d["confidence"])
+        except Exception:
+            pass
+        return 0.0
+
+    # ensure user & session rows
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
+    # 1) log user message
+    insert_message(session_id, user_id, role="user", text_msg=req.question)
+
     # hooks: non-blocking
     try:
         ensure_title_from_first_user_msg(session_id)
         update_session_activity(session_id)
     except Exception:
         pass
- 
-    # metrics timer starts
+
+    # --- METRICS TIMER START ---
     t0 = time.perf_counter()
- 
+
     ans_result = None
-    conf = 0.0
-    src = "unknown"
-    ans_text: Optional[str] = None 
- 
+    conf: float = 0.0
+    src: str = "unknown"
+    ans_text: Optional[str] = None  # ensure we end up with a string
+
     try:
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, top: {req.top}")
- 
+
         # Call RAG / QnA
         ans_result = get_answer_rag(
             query=req.question,
@@ -813,52 +866,88 @@ def ask(
             language=req.lang,
             top_k_qna=max(req.top, TOP_K),
             top_k_rag=5,
-            session_id=session_id 
+            session_id=session_id,
         )
         print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
- 
-        if isinstance(ans_result, dict) and "answer" in ans_result: # Normalize to a STRING answer in ans_text
-            raw_answer = ans_result["answer"] or ""
 
-            if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"): # HTML64 handling
+        # --- Normalize to a STRING answer in ans_text ---
+        if isinstance(ans_result, dict) and "answer" in ans_result:
+            raw_answer = ans_result.get("answer") or ""
+            if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"):
                 encoded_part = raw_answer[len("HTML64:"):]
-                decoded_bytes = base64.b64decode(encoded_part)
-                ans_text = decoded_bytes.decode("utf-8")
+                try:
+                    decoded_bytes = base64.b64decode(encoded_part)
+                    ans_text = decoded_bytes.decode("utf-8", errors="replace")
+                except Exception:
+                    ans_text = str(raw_answer)
             else:
                 ans_text = str(raw_answer)
- 
-            # confidence/source keys (stay backward compatible)
-            conf = float(ans_result.get("confidenceScore", ans_result.get("confidence", 1.0)) or 0.0)
-            src = ans_result.get("source", "qna")
- 
+
+            conf = _coalesce_conf(ans_result)
+            src = _normalize_source(ans_result.get("source"), ans_result)
+
         elif isinstance(ans_result, str):
             ans_text = ans_result
-            conf = 1.0 if ans_result.strip() and ans_result != "I do not have enough information." else 0.0
+            conf = 1.0 if ans_result.strip() and ans_result.strip() != "I do not have enough information." else 0.0
             src = "rag"
- 
+
+        elif isinstance(ans_result, list) and ans_result:
+            try:
+                best = max(
+                    ans_result,
+                    key=lambda a: float(
+                        ((a.get("confidenceScore") if isinstance(a, dict) else 0.0)
+                         or (a.get("confidence") if isinstance(a, dict) else 0.0)
+                         or 0.0)
+                    )
+                )
+                if isinstance(best, dict):
+                    ans_text = str(best.get("answer") or "")
+                    conf = _coalesce_conf(best)
+                    src = _normalize_source(best.get("source"), best)
+                else:
+                    ans_text = str(best)
+                    conf = 0.0
+                    src = "unknown"
+            except Exception:
+                ans_text = str(ans_result)
+                conf = 0.0
+                src = "unknown"
+
         # If for any reason it's still not a string, coerce
         if ans_text is None and ans_result is not None:
             ans_text = str(ans_result)
- 
+
         # Fix unresolved placeholders like {{input.text}}
         if ans_text:
             ans_text = _render_question_placeholders(ans_text, req.question)
- 
+
     except Exception as e:
         print(f"[ERROR] get_answer_rag failed: {e}", flush=True)
         ans_result = None
         ans_text = None
         conf = 0.0
         src = "error"
- 
-    # Handle fallback for low confidence or missing answer
+
+    # --- Handle fallback for low confidence or missing answer ---
     elapsed_ms = int((time.perf_counter() - t0) * 1000)
+
+    # make absolutely sure we don't return nulls
+    if not src:
+        src = "unknown"
+    if conf is None:
+        conf = 0.0
+
     if conf < CONFIDENCE_THRESHOLD or not ans_text:
         fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         bot_mid = insert_message(
-            session_id, user_id, role="bot",
+            session_id,
+            user_id,
+            role="bot",
             text_msg=fb_msg,
-            is_failed=True, answer_source=src, confidence=conf
+            is_failed=True,
+            answer_source=src,
+            confidence=conf,
         )
         _update_msg_metrics(bot_mid, elapsed_ms, 1)
         try:
@@ -868,24 +957,32 @@ def ask(
         return AskResponse(
             mode="fallback",
             answer=fb_msg,
-            message_id=bot_mid
+            message_id=bot_mid,
+            source=src,
+            confidence=conf,
         )
- 
-    # Success path: insert bot answer (always a STRING)
+
+    # --- Success path: insert bot answer (always a STRING) ---
     bot_mid = insert_message(
-        session_id, user_id, role="bot",
-        text_msg=ans_text, answer_source=src, confidence=conf
+        session_id,
+        user_id,
+        role="bot",
+        text_msg=ans_text,
+        answer_source=src,
+        confidence=conf,
     )
     _update_msg_metrics(bot_mid, elapsed_ms, 0)
     try:
         update_session_activity(session_id)
     except Exception:
         pass
- 
+
     return AskResponse(
         mode="answer",
         answer=ans_text,
-        message_id=bot_mid
+        message_id=bot_mid,
+        source=src,
+        confidence=conf,
     )
 
 # Suggest
@@ -1767,6 +1864,70 @@ async def export_messages_to_csv(session_id: str, _: str = Depends(admin_guard),
 def list_all_messages(chat_id: str, page: int = 1, page_size: int = 10, _: str = Depends(admin_guard),):
     return  list_all_messages_(str(chat_id),  page = page, page_size= page_size)
     
+
+@app.post("/auth/callback", response_model=AuthResponse)
+def auth_callback(ui: UserInfoIn):
+    # prefer real email if provided
+    email = ui.preferredUsername or (ui.email if (ui.email and "@" in ui.email) else None)
+    auth_sub = ui.user
+    if not (email or auth_sub):
+        raise HTTPException(400, "Missing both email and auth_sub from userinfo")
+
+    user_id = upsert_user_return_id(email=email, auth_sub=auth_sub)
+    token = create_jwt(user_id=user_id, email=email, auth_sub=auth_sub)
+    return AuthResponse(access_token=token, user_id=user_id, email=email)
+
+
+ # ----------  Pydantic model for the IdP "userinfo"  ----------
+class UserInfoIn(BaseModel):
+    # Typical fields seen from your earlier example
+    user: Optional[str] = None                 # opaque subject from IdP (e.g., "xKReAO2gYJO_...")
+    email: Optional[str] = None                # may be GUID in some IdPs; we prefer preferredUsername
+    preferredUsername: Optional[str] = None    # real email in your case (e.g., "sumanth@tbdir.net")
+
+
+class UserUpsertOut(BaseModel):
+    ok: bool
+    user_id: int
+    email: Optional[EmailStr] = None
+    created: bool                              # True if inserted new row, False if updated existing
+
+
+# ----------  API: upsert user from userinfo  ----------
+@app.post("/auth/create_user", response_model=UserUpsertOutV2)
+def upsert_user_from_userinfo(ui: UserInfoIn):
+    if not ui.email:
+        raise HTTPException(status_code=400, detail="userinfo.email is required to map into users.user_id")
+
+    user_pk   = ui.email                 # users.user_id
+    email_col = ui.preferredUsername     # users.email
+    auth_sub  = ui.user                  # users.auth_sub
+
+    with ENGINE.begin() as cx:
+        res = cx.execute(
+            text("""
+                INSERT INTO users (user_id, email, auth_sub, first_seen_utc, last_seen_utc)
+                VALUES (:uid, :email, :sub, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE
+                  email = VALUES(email),
+                  auth_sub = COALESCE(VALUES(auth_sub), auth_sub),
+                  last_seen_utc = UTC_TIMESTAMP()
+            """),
+            {"uid": user_pk, "email": email_col, "sub": auth_sub},
+        )
+        created = (res.rowcount == 1)
+
+    # sanity print so you can see what FastAPI is using
+    print("DEBUG UserUpsertOutV2 user_id schema:",
+          UserUpsertOutV2.model_json_schema()["properties"]["user_id"])
+
+    return UserUpsertOutV2(
+        ok=True,
+        user_id=user_pk,
+        email=email_col,
+        auth_sub=auth_sub,
+        created=created,
+    )
 import uvicorn
 
 if __name__ == "__main__":

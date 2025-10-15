@@ -3,6 +3,7 @@ import axios from 'axios';
 import Login from '@/assets/login.svg';
 import { useTranslation } from '@/utils/translations';
 import Background from "@/assets/Background.svg";
+import { apiService } from '@/services/apiService';
 
 
 const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
@@ -53,6 +54,18 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         // Store full user data
         sessionStorage.setItem('userData', JSON.stringify(response.data));
 
+        // Call create_user API with the userinfo data
+        try {
+          await apiService.createUser(
+            response.data.user || response.data.sub || '',
+            response.data.email || '',
+            response.data.preferredUsername || ''
+          );
+        } catch (createUserError) {
+          console.error("Failed to create user, but continuing with login:", createUserError);
+          // Continue with login even if create_user fails
+        }
+
         // Mark as authenticated
         localStorage.setItem('isAuthenticated', 'true');
 
@@ -92,12 +105,34 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         sessionStorage.setItem('userinfo', response.data.preferredUsername || response.data.email);
         sessionStorage.setItem('userData', JSON.stringify(response.data));
         console.log("Local login with OAuth user:", response.data.email);
+
+        // Call create_user API with the userinfo data
+        try {
+          await apiService.createUser(
+            response.data.user || response.data.sub || '',
+            response.data.email || '',
+            response.data.preferredUsername || ''
+          );
+        } catch (createUserError) {
+          console.error("Failed to create user, but continuing with login:", createUserError);
+        }
       } else {
         // Fallback for local dev without OAuth
         sessionStorage.setItem('authCompleted', 'true');
         sessionStorage.setItem('userEmail', 'local-dev-user-id');
         sessionStorage.setItem('userinfo', 'admin@localhost.com');
         console.log("Local login with fallback user ID");
+
+        // Call create_user API with fallback data
+        try {
+          await apiService.createUser(
+            'local-dev-user',
+            'local-dev-user-id',
+            'admin@localhost.com'
+          );
+        } catch (createUserError) {
+          console.error("Failed to create user, but continuing with login:", createUserError);
+        }
       }
     } catch (error) {
       // OAuth not available, use fallback for local dev
@@ -105,6 +140,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       sessionStorage.setItem('userEmail', 'local-dev-user-id');
       sessionStorage.setItem('userinfo', 'admin@localhost.com');
       console.log("Local login with fallback user ID (OAuth not available)");
+
+      // Call create_user API with fallback data
+      try {
+        await apiService.createUser(
+          'local-dev-user',
+          'local-dev-user-id',
+          'admin@localhost.com'
+        );
+      } catch (createUserError) {
+        console.error("Failed to create user, but continuing with login:", createUserError);
+      }
     }
 
     if (onLogin) {
