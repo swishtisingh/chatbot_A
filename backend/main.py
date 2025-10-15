@@ -33,14 +33,11 @@ from app.schemas import (
     FlowRequest,
 )
 
-<<<<<<< Updated upstream
-=======
 from app.db_users import upsert_user_return_id
 from app.auth import create_jwt, get_current_user
 
 
 # from app.db_utils import insert_message, _resolve_ids
->>>>>>> Stashed changes
 from fastapi import FastAPI, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Literal
@@ -160,9 +157,7 @@ def _load_suggest():
     except Exception as e:
         print("[startup] suggest load error:", e)
 
-<<<<<<< Updated upstream
 # Models 
-=======
 # ===== Models =====
 class UserInfoIn(BaseModel):
     user: str | None = None
@@ -183,7 +178,6 @@ class AuthResponse(BaseModel):
     user_id: int
     email: str | None = None
 
->>>>>>> Stashed changes
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1)
     lang: Optional[Literal["en", "ja", "jp"]] = None #ja and jp normalization
@@ -814,13 +808,6 @@ def ask(
 ):
     print("question API got hit")
     import base64
-<<<<<<< Updated upstream
- 
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id) # ensure user & session rows
- 
-    insert_message(session_id, user_id, role="user", text_msg=req.question) # 1) log user message
- 
-=======
     import time
 
     # --- helpers ---
@@ -854,34 +841,21 @@ def ask(
     # 1) log user message
     insert_message(session_id, user_id, role="user", text_msg=req.question)
 
->>>>>>> Stashed changes
     # hooks: non-blocking
     try:
         ensure_title_from_first_user_msg(session_id)
         update_session_activity(session_id)
     except Exception:
         pass
-<<<<<<< Updated upstream
- 
-    # metrics timer starts
-=======
 
     # --- METRICS TIMER START ---
->>>>>>> Stashed changes
     t0 = time.perf_counter()
 
     ans_result = None
-<<<<<<< Updated upstream
-    conf = 0.0
-    src = "unknown"
-    ans_text: Optional[str] = None 
- 
-=======
     conf: float = 0.0
     src: str = "unknown"
-    ans_text: Optional[str] = None   # ensure we end up with a string
+    ans_text: Optional[str] = None  # ensure we end up with a string
 
->>>>>>> Stashed changes
     try:
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, top: {req.top}")
 
@@ -892,22 +866,14 @@ def ask(
             language=req.lang,
             top_k_qna=max(req.top, TOP_K),
             top_k_rag=5,
-            session_id=session_id 
+            session_id=session_id,
         )
         print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
-<<<<<<< Updated upstream
- 
-        if isinstance(ans_result, dict) and "answer" in ans_result: # Normalize to a STRING answer in ans_text
-            raw_answer = ans_result["answer"] or ""
-
-            if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"): # HTML64 handling
-=======
 
         # --- Normalize to a STRING answer in ans_text ---
         if isinstance(ans_result, dict) and "answer" in ans_result:
             raw_answer = ans_result.get("answer") or ""
             if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"):
->>>>>>> Stashed changes
                 encoded_part = raw_answer[len("HTML64:"):]
                 try:
                     decoded_bytes = base64.b64decode(encoded_part)
@@ -940,18 +906,19 @@ def ask(
                     conf = _coalesce_conf(best)
                     src = _normalize_source(best.get("source"), best)
                 else:
-                    ans_text = str(best); conf = 0.0; src = "unknown"
+                    ans_text = str(best)
+                    conf = 0.0
+                    src = "unknown"
             except Exception:
-                ans_text = str(ans_result); conf = 0.0; src = "unknown"
+                ans_text = str(ans_result)
+                conf = 0.0
+                src = "unknown"
 
+        # If for any reason it's still not a string, coerce
         if ans_text is None and ans_result is not None:
             ans_text = str(ans_result)
-<<<<<<< Updated upstream
- 
-        # Fix unresolved placeholders like {{input.text}}
-=======
 
->>>>>>> Stashed changes
+        # Fix unresolved placeholders like {{input.text}}
         if ans_text:
             ans_text = _render_question_placeholders(ans_text, req.question)
 
@@ -961,13 +928,8 @@ def ask(
         ans_text = None
         conf = 0.0
         src = "error"
-<<<<<<< Updated upstream
- 
-    # Handle fallback for low confidence or missing answer
-=======
 
     # --- Handle fallback for low confidence or missing answer ---
->>>>>>> Stashed changes
     elapsed_ms = int((time.perf_counter() - t0) * 1000)
 
     # make absolutely sure we don't return nulls
@@ -979,9 +941,13 @@ def ask(
     if conf < CONFIDENCE_THRESHOLD or not ans_text:
         fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         bot_mid = insert_message(
-            session_id, user_id, role="bot",
+            session_id,
+            user_id,
+            role="bot",
             text_msg=fb_msg,
-            is_failed=True, answer_source=src, confidence=conf
+            is_failed=True,
+            answer_source=src,
+            confidence=conf,
         )
         _update_msg_metrics(bot_mid, elapsed_ms, 1)
         try:
@@ -993,18 +959,17 @@ def ask(
             answer=fb_msg,
             message_id=bot_mid,
             source=src,
-            confidence=conf
+            confidence=conf,
         )
-<<<<<<< Updated upstream
- 
-    # Success path: insert bot answer (always a STRING)
-=======
 
     # --- Success path: insert bot answer (always a STRING) ---
->>>>>>> Stashed changes
     bot_mid = insert_message(
-        session_id, user_id, role="bot",
-        text_msg=ans_text, answer_source=src, confidence=conf
+        session_id,
+        user_id,
+        role="bot",
+        text_msg=ans_text,
+        answer_source=src,
+        confidence=conf,
     )
     _update_msg_metrics(bot_mid, elapsed_ms, 0)
     try:
@@ -1017,7 +982,7 @@ def ask(
         answer=ans_text,
         message_id=bot_mid,
         source=src,
-        confidence=conf
+        confidence=conf,
     )
 
 # Suggest
@@ -1929,7 +1894,7 @@ class UserUpsertOut(BaseModel):
 
 
 # ----------  API: upsert user from userinfo  ----------
-@app.post("/auth/userinfo", response_model=UserUpsertOutV2)
+@app.post("/auth/create_user", response_model=UserUpsertOutV2)
 def upsert_user_from_userinfo(ui: UserInfoIn):
     if not ui.email:
         raise HTTPException(status_code=400, detail="userinfo.email is required to map into users.user_id")
