@@ -41,6 +41,17 @@ const getUserId = (): string => {
   return userId;
 };
 
+// Helper function to validate and get the correct userId
+const getValidUserId = (userId?: string): string => {
+  // If userId is not provided or is a fallback value, get from sessionStorage
+  if (!userId || userId === '9876' || userId === 'local-dev-user-id' || userId.trim() === '') {
+    console.log('🔍 getValidUserId: Invalid userId passed, fetching from sessionStorage');
+    return getUserId();
+  }
+  // Return the valid userId
+  return userId;
+};
+
 export const setUserSession = (userId: string, sessionId: string) => {
   // Store user ID in sessionStorage
   sessionStorage.setItem('userEmail', userId);
@@ -61,7 +72,7 @@ export const setCurrentSessionId = (sessionId: string) => {
 // Create new session
 export const createNewSession = async (userId?: string): Promise<{success: boolean, sessionId?: string, message?: string}> => {
   try {
-    const finalUserId = userId || getUserId();
+    const finalUserId = getValidUserId(userId);
     console.log('🔥 createNewSession: About to call API with userId:', finalUserId);
     console.log('🔥 createNewSession: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
@@ -213,7 +224,7 @@ interface SessionMessagesResponse {
 export const apiService = {
   async getCategories(language: string = 'en', activeId: string = '', userId?: string, sessionId?: string): Promise<ApiResponse> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       const finalSessionId = sessionId || currentSessionId;
       console.log('🔥 getCategories: About to call API with userId:', finalUserId);
 
@@ -263,7 +274,7 @@ export const apiService = {
 
   async getSubcategories(category: string, language: string = 'en', activeId: string = '', userId?: string, sessionId?: string): Promise<SubcategoriesResponse> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/subcategories?category=${encodeURIComponent(category)}&lang=${language}&active_id=${activeId}`, {
@@ -312,7 +323,7 @@ export const apiService = {
 
   async getQuestions(category: string, subcategory: string, language: string = 'en', userId?: string, sessionId?: string): Promise<QuestionsResponse> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/questions?category=${encodeURIComponent(category)}&subcategory=${encodeURIComponent(subcategory)}&lang=${language}`, {
@@ -360,7 +371,7 @@ export const apiService = {
 
   async getAnswer(question: string, language: string = 'en', userId?: string, sessionId?: string): Promise<AnswerResponse> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       const finalSessionId = sessionId || currentSessionId;
 
       const response = await fetch(`${API_BASE_URL}/answer?question=${encodeURIComponent(question)}&lang=${language}`, {
@@ -409,7 +420,7 @@ export const apiService = {
   // New method for the /ask endpoint
   async askQuestion(question: string, language = 'en', top = 3, userId?: string, sessionId?: string): Promise<AskResponse> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       const finalSessionId = sessionId || currentSessionId;
       console.log('🔥 askQuestion: About to call API with userId:', finalUserId);
       console.log('🔥 askQuestion: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
@@ -468,7 +479,7 @@ export const apiService = {
   // New method for getting suggestions
   async getSuggestions(query: string, lang = 'en', k = 5, userId?: string): Promise<{success: boolean, suggestions: string[]}> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       // URL encode the query parameter
       const encodedQuery = encodeURIComponent(query);
 
@@ -510,7 +521,7 @@ export const apiService = {
   // New method for getting chat history
   async getHistory(userId?: string, limit = 100, offset = 0): Promise<HistoryResponse> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       console.log('🔥 getHistory: About to call API with userId:', finalUserId);
       console.log('🔥 getHistory: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
@@ -570,7 +581,7 @@ export const apiService = {
   // New method for getting session messages
   async getSessionMessages(sessionId: string, userId?: string, limit = 500): Promise<SessionMessagesResponse> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       console.log('🔥 getSessionMessages: About to call API with userId:', finalUserId);
       console.log('🔥 getSessionMessages: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
@@ -617,7 +628,7 @@ export const apiService = {
   // New method for deleting a session
   async deleteSession(sessionId: string, userId?: string): Promise<{success: boolean, message?: string}> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
 
       const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
         method: 'DELETE',
@@ -646,7 +657,7 @@ export const apiService = {
   // New method for submitting feedback
   async submitFeedback(messageId: number, rating: number, comments: string = '', userId?: string): Promise<{success: boolean, message?: string}> {
     try {
-      const finalUserId = userId || getUserId();
+      const finalUserId = getValidUserId(userId);
       console.log('🔥 submitFeedback: About to call API with userId:', finalUserId);
 
       const response = await fetch(`${API_BASE_URL}/feedback`, {
