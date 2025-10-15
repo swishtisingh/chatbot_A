@@ -83,6 +83,41 @@ prompt_template = PromptTemplate(
 )
 
 # ------------------------------------------------------------------
+# ✅ Utility helpers
+# ------------------------------------------------------------------
+def _trim_text(value: str, *, limit: int) -> str:
+    """Return the last ``limit`` characters of ``value`` (stripped).
+
+    Azure Cognitive Search as well as Azure OpenAI impose fairly strict
+    limits on the size of the payloads they will accept.  During
+    integration testing we observed that forwarding the full conversation
+    history could easily exceed those limits (especially because bot
+    answers tend to be long HTML blobs).  Once that happens the upstream
+    SDK raises an exception and the FE surfaces the generic
+    "An error occurred while generating the RAG response" message.
+
+    To keep the behaviour predictable we aggressively trim the context to
+    a safe window before we pass it to either retrieval or generation.
+    Retaining the tail keeps the most recent turns, which are the ones we
+    care about for contextualisation.
+    """
+
+    if not value:
+        return ""
+
+    value = value.strip()
+    if len(value) <= limit:
+        return value
+
+    trimmed = value[-limit:]
+    logger.debug(
+        "[Context] Conversation snippet trimmed from %s to %s characters.",
+        len(value),
+        len(trimmed),
+    )
+    return trimmed
+
+# ------------------------------------------------------------------
 # ✅ Retrieval Logic
 # ------------------------------------------------------------------
 def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
@@ -108,8 +143,9 @@ def rag_answer(
     logger.info(f"[RAG] Starting retrieval for query: {question}")
 
     retrieval_query = question
-    if conversation_context:
-        retrieval_query = f"{question}\n\nRecent conversation:\n{conversation_context}"
+    trimmed_for_retrieval = _trim_text(conversation_context, limit=512) if conversation_context else ""
+    if trimmed_for_retrieval:
+        retrieval_query = f"{question}\n\nRecent conversation:\n{trimmed_for_retrieval}"
 
     # 🔍 Step 1: Retrieve relevant documents
     docs = get_relevant_docs(vector_store, retrieval_query, top_k)
@@ -135,8 +171,9 @@ def rag_answer(
     )
 
     context_sections = []
-    if conversation_context:
-        context_sections.append(f"Conversation history:\n{conversation_context}")
+    trimmed_for_prompt = _trim_text(conversation_context, limit=2048) if conversation_context else ""
+    if trimmed_for_prompt:
+        context_sections.append(f"Conversation history:\n{trimmed_for_prompt}")
     context_sections.append(f"Knowledge base documents:\n{kb_context}")
 
     prompt_context = "\n\n".join(context_sections)
