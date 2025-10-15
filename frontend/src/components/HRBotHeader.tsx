@@ -66,6 +66,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             // Store user_id from 'email' field in 'userEmail' sessionStorage
             if (userData.email) {
               sessionStorage.setItem('userEmail', userData.email);
+              console.log("HRBotHeader (from cached userData): Set userEmail to:", userData.email);
             }
           }
           return;
