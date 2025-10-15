@@ -689,5 +689,43 @@ export const apiService = {
         message: 'Failed to submit feedback. Please try again.'
       };
     }
+  },
+
+  // New method for creating user after login
+  async createUser(user: string, email: string, preferredUsername: string): Promise<{success: boolean, message?: string}> {
+    try {
+      console.log('🔥 createUser: About to call API with data:', { user, email, preferredUsername });
+
+      const response = await fetch(`${API_BASE_URL}/auth/create_user`, {
+        method: 'POST',
+        headers: {
+          'accept': 'application/json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          user: user,
+          email: email,
+          preferredUsername: preferredUsername
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('✅ createUser: User created successfully', data);
+
+      return {
+        success: true,
+        message: 'User created successfully'
+      };
+    } catch (error) {
+      console.error('Error creating user:', error);
+      return {
+        success: false,
+        message: 'Failed to create user. Please try again.'
+      };
+    }
   }
 };
