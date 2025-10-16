@@ -21,22 +21,13 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<Index />} />
-          <Route path="/" element={<Index />} />
-          <Route path="/hr-bot-ja" element={<Index />} />
-          <Route path="/hr-bot-en" element={<Index />} />
-          {/* Don't add catch-all here - let the second router handle admin and other paths */}
-        </Routes>
-      </BrowserRouter>
-      <AuthProvider>
-        <BrowserRouter>
+        <AuthProvider>
           <Routes>
-            {/* Chatbot routes - render null in this router since first router handles them */}
-            <Route path="/" element={null} />
-            <Route path="/login" element={null} />
-            <Route path="/hr-bot-ja" element={null} />
-            <Route path="/hr-bot-en" element={null} />
+            {/* Public routes */}
+            <Route path="/login" element={<Index />} />
+            <Route path="/" element={<Index />} />
+            <Route path="/hr-bot-ja" element={<Index />} />
+            <Route path="/hr-bot-en" element={<Index />} />
 
             {/* Admin routes - protected */}
             <Route element={<RequireAdmin />}>
@@ -49,11 +40,11 @@ const App = () => (
               </Route>
             </Route>
 
-            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            {/* Catch-all route - redirects to login */}
             <Route path="*" element={<NotFound />} />
           </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+        </AuthProvider>
+      </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
 );
