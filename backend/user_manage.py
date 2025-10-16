@@ -279,37 +279,76 @@ def get_filtered_chats_(chat_id: str | None,
         "data": rows,
     }
 
-def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10):
-
+def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status: str | None = None):
+    """
+    List messages for a session with optional Success/Failed filter.
+    status:
+      - None/'' -> all messages
+      - 'success' -> only bot messages with is_failed = 0
+      - 'failed'  -> only bot messages with is_failed <> 0
+    """
+    page = max(1, int(page or 1))
+    page_size = max(1, min(int(page_size or 10), 200))
     offset = (page - 1) * page_size
-    query = text("""
-    SELECT 
-            m.message_text, 
-            f.comments, 
-            m.is_failed  
-        FROM messages m 
-        LEFT JOIN feedback f ON m.id = f.message_id
-        WHERE m.session_id =:session_id limit :limit offset :offset;
+
+    # build WHERE conditions
+    where = ["m.session_id = :sid"]
+    params = {"sid": chat_id, "limit": page_size, "offset": offset}
+
+    if status == "success":
+        where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) = 0")
+    elif status == "failed":
+        where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) <> 0")
+
+    where_sql = " AND ".join(where)
+
+    # count
+    count_sql = text(f"SELECT COUNT(*) FROM messages m WHERE {where_sql}")
+    # data
+    data_sql = text(f"""
+        SELECT
+          m.id,
+          m.session_id,
+          m.role,
+          m.message_text,
+          m.intent,
+          COALESCE(m.is_failed,0) AS is_failed,
+          m.created_utc
+        FROM messages m
+        WHERE {where_sql}
+        ORDER BY m.created_utc ASC, m.id ASC
+        LIMIT :limit OFFSET :offset
     """)
-    total_count = text("""SELECT 
-           count(*) as total
-        FROM messages m 
-        LEFT JOIN feedback f ON m.id = f.message_id
-        WHERE m.session_id =:session_id""")
-    with ENGINE.begin() as conn:
-        data = conn.execute(query, {"session_id": session_id, "limit": page_size, "offset": offset}).mappings().all()
-        total_msgs = conn.execute(total_count, {"session_id": session_id}).mappings().first()["total"]
-    
-    total_pages = math.ceil(total_msgs / page_size) if total_msgs else 1
+
+    with ENGINE.begin() as cx:
+        total = cx.execute(count_sql, params).scalar() or 0
+        rows  = cx.execute(data_sql, params).mappings().all()
+
+    # decorate with human status (only for bot rows)
+    data = []
+    for r in rows:
+        is_failed = int(r["is_failed"] or 0)
+        human = ""
+        if r["role"] == "bot":
+            human = "Success" if is_failed == 0 else "Failed"
+        data.append({
+            "id": r["id"],
+            "session_id": r["session_id"],
+            "role": r["role"],
+            "message_text": r["message_text"],
+            "intent": r["intent"],
+            "is_failed": is_failed,
+            "status": human,                 # <-- for UI 'Success/Failed'
+            "created_utc": r["created_utc"],
+        })
 
     return {
         "page": page,
         "page_size": page_size,
-        "total_pages": total_pages,
-        "total_msgs": total_msgs,
-        "data": data
+        "total_pages": math.ceil(total / page_size) if page_size else 1,
+        "total": total,
+        "data": data,
     }
-
     
 
     

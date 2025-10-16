@@ -2173,8 +2173,19 @@ def get_filtered_chats(
     return get_filtered_chats_(chat_id, to_dt, from_dt, page=page, page_size=page_size)
 
 @app.get("/admin/get_all_messages")
-def list_all_messages(chat_id: str, page: int = 1, page_size: int = 10, _: str = Depends(admin_guard),):
-    return  list_all_messages_(str(chat_id),  page = page, page_size= page_size)
+def list_all_messages(
+    chat_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=200),
+    status: str | None = Query(None, description="success | failed | all (or blank)"),
+    _: str = Depends(admin_guard),
+):
+    # normalise status
+    st = (status or "").strip().lower()
+    if st not in ("success", "failed"):
+        st = None  # treat anything else as 'all'
+
+    return list_all_messages_(str(chat_id), page=page, page_size=page_size, status=st)
     
 
 @app.post("/auth/callback", response_model=AuthResponse)
