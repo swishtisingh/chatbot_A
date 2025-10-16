@@ -1,19 +1,21 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { useAuth } from '@/auth/AuthContext';
 
 const RequireAdmin: React.FC = () => {
-  const { user } = useAuth();
   const location = useLocation();
 
-//   if (!user) {
-//     return <Navigate to="/" state={{ from: location }} replace />;
-//   }
+  // 🔹 Get userRole from sessionStorage
+  const userRole = sessionStorage.getItem('userRole');
 
-//   if (!user.isAdmin) {
-//     return <div className="p-8">You are not authorized to view this page.</div>;
-//   }
+  // 🔹 Allow only admin or super_admin
+  const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
 
+  // 🔹 If not authorized, redirect to login page
+  if (!isAuthorized) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // 🔹 If authorized, render nested routes
   return <Outlet />;
 };
 
