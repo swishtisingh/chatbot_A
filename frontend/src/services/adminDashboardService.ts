@@ -108,7 +108,14 @@ export interface GetMembersParams {
   adminEmail: string;
 }
 
-export async function getMembers(params: GetMembersParams): Promise<MemberApi[]> {
+export interface GetMembersResponse {
+  total_count: number;
+  limit: number;
+  offset: number;
+  items: MemberApi[];
+}
+
+export async function getMembers(params: GetMembersParams): Promise<GetMembersResponse | MemberApi[]> {
   const {
     only_active = 0,
     limit = 20,
@@ -130,7 +137,12 @@ export async function getMembers(params: GetMembersParams): Promise<MemberApi[]>
 
   if (!res.ok) throw new Error(`Failed to fetch members: ${res.status}`);
   const data = await res.json();
-  return data.items || [];
+  // Prefer new response shape { total_count, limit, offset, items }
+  if (data && typeof data === 'object' && 'items' in data) {
+    return data as GetMembersResponse;
+  }
+  // Backward compatibility: API returned array
+  return (Array.isArray(data) ? data : []) as MemberApi[];
 }
 
 export interface AddMemberParams {
@@ -158,7 +170,17 @@ export async function addMember(params: AddMemberParams): Promise<AddMemberRespo
     },
     body: JSON.stringify({ name, email, role }),
   });
-  if (!res.ok) throw new Error(`Failed to add member: ${res.status}`);
+  if (!res.ok) {
+    // Try to surface backend error details like { detail: "email_already_exists" }
+    let detail = '';
+    try {
+      const err = await res.json();
+      detail = err?.detail || '';
+    } catch (_) {}
+    const e = new Error(detail || `Failed to add member: ${res.status}`) as Error & { code?: string };
+    if (detail) e.code = detail;
+    throw e;
+  }
   const data = await res.json();
   return data;
 }

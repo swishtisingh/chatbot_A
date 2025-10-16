@@ -2,90 +2,100 @@ import React, { useState } from "react";
 import DataTable from "./components/DataTable";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import { FaRegCalendarAlt } from "react-icons/fa"; 
+import { FaRegCalendarAlt, FaThumbsUp, FaThumbsDown } from "react-icons/fa"; 
+import { GoDownload } from "react-icons/go";
 // ---- Mock Data ----
 const conversationRows = [
-  { id: "12345", title: "Leave Policy and Balance", rating: 3, date: "02-10-2025", status: "Failed" },
-  { id: "12346", title: "Payroll / Salary Queries", rating: 4, date: "08-10-2025", status: "Success" },
-  { id: "12347", title: "Holiday Calendar", rating: 2, date: "09-10-2025", status: "Failed" },
-  { id: "12348", title: "Work From Home Policy", rating: 4, date: "06-10-2025", status: "Success" },
-  { id: "12349", title: "Performance Review", rating: 3, date: "07-10-2025", status: "Success" },
-  { id: "12350", title: "Employee Onboarding", rating: 5, date: "01-10-2025", status: "Success" },
-  { id: "12351", title: "Leave Policy and Balance", rating: 3, date: "05-10-2025", status: "Success" },
-  { id: "12352", title: "Payroll / Salary Queries", rating: 4, date: "03-10-2025", status: "Failed" },
-  { id: "12353", title: "Holiday Calendar", rating: 5, date: "04-10-2025", status: "Success" },
-  { id: "12354", title: "Work From Home Policy", rating: 2, date: "10-10-2025", status: "Success" },
+  { id: "12345", title: "How does taking personal time affect my performance review?", positiveRating: 30, negativeRating: 30, date: "02-10-2025" },
+  { id: "12346", title: "What is the company policy on personal leave?", positiveRating: 29, negativeRating: 29, date: "08-10-2025" },
+  { id: "12347", title: "Can I take personal leave during busy periods?", positiveRating: 28, negativeRating: 28, date: "09-10-2025" },
+  { id: "12348", title: "How much personal leave am I entitled to?", positiveRating: 27, negativeRating: 27, date: "06-10-2025" },
+  { id: "12349", title: "What happens if I exceed my personal leave limit?", positiveRating: 26, negativeRating: 26, date: "07-10-2025" },
+  { id: "12350", title: "Do I need to provide documentation for personal leave?", positiveRating: 25, negativeRating: 25, date: "01-10-2025" },
+  { id: "12351", title: "Can personal leave be carried over to next year?", positiveRating: 24, negativeRating: 24, date: "05-10-2025" },
+  { id: "12352", title: "What is the process for requesting personal leave?", positiveRating: 23, negativeRating: 23, date: "03-10-2025" },
 ];
 
 // ---- Helpers ----
-function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    Success: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    Failed: "bg-red-50 text-red-600 ring-red-200",
-  };
-  const dot: Record<string, string> = {
-    Success: "bg-emerald-500",
-    Failed: "bg-red-500",
-  };
+function RatingDisplay({ positiveRating, negativeRating }: { positiveRating: number; negativeRating: number }) {
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm ring-1 ${styles[status] || styles.Success}`}>
-      <span className={`h-2 w-2 rounded-full ${dot[status] || dot.Success}`} />
-      {status}
-    </span>
+    <div className="flex items-center justify-center gap-4">
+      <div className="flex items-center gap-1">
+        <FaThumbsUp className="text-green-600" />
+        <span className="text-gray-700">{positiveRating}</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <FaThumbsDown className="text-red-600" />
+        <span className="text-gray-700 font-medium">{negativeRating}</span>
+      </div>
+    </div>
   );
 }
 
-function RatingStars({ rating }: { rating: number }) {
+function ActionButton() {
   return (
-    <div className="flex">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <span
-          key={i}
-          className={`text-lg ${i < rating ? "text-amber-500" : "text-gray-300"}`}
-        >
-          ★
-        </span>
-      ))}
-    </div>
+    <button className="flex items-center justify-center w-8 h-8 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded">
+      <GoDownload className="text-base text-gray-700 font-medium" aria-hidden="true" />
+    </button>
   );
 }
 
 // ---- Columns ----
 const conversationColumns = [
   {
-    key: "id",
-    header: "Chat ID",
-    width: "min-w-[120px]",
-    render: (row: any) => <span className="text-gray-700">#{row.id}</span>,
-    sortValue: (row: any) => row.id,
-  },
-  {
     key: "title",
     header: "Chat Title",
-    width: "min-w-[200px]",
-    render: (row: any) => <span className="text-gray-800">{row.title}</span>,
+    width: "min-w-[300px]",
+    render: (row: any) => (
+      <span className="text-blue-600 hover:text-blue-800 cursor-pointer underline">
+        {row.title}
+      </span>
+    ),
     sortValue: (row: any) => row.title.toLowerCase(),
-  },
-  {
-    key: "rating",
-    header: "Rating",
-    width: "min-w-[160px]",
-    render: (row: any) => <RatingStars rating={row.rating} />,
-    sortValue: (row: any) => row.rating,
   },
   {
     key: "date",
     header: "Date",
-    width: "min-w-[140px]",
-    render: (row: any) => <span className="text-gray-700">{row.date}</span>,
+    width: "min-w-[120px]",
+    align: "text-left",
+    render: (row: any) => (
+      <span className="text-gray-700 font-medium">{row.date}</span>
+    ),
     sortValue: (row: any) => row.date,
   },
   {
-    key: "status",
-    header: "Status",
+    key: "positiveRating",
+    header: "Positive Ratings",
     width: "min-w-[140px]",
-    render: (row: any) => <StatusBadge status={row.status} />,
-    sortValue: (row: any) => row.status,
+    align: "text-left",
+    render: (row: any) => (
+      <div className="flex items-center gap-1">
+        <FaThumbsUp className="text-green-600" />
+        <span className="text-gray-700 font-medium">{row.positiveRating}</span>
+      </div>
+    ),
+    sortValue: (row: any) => row.positiveRating,
+  },
+  {
+    key: "negativeRating",
+    header: "Negative Rating",
+    width: "min-w-[140px]",
+    align: "text-left",
+    render: (row: any) => (
+      <div className="flex items-center gap-1">
+        <FaThumbsDown className="text-red-600" />
+        <span className="text-gray-700 font-medium">{row.negativeRating}</span>
+      </div>
+    ),
+    sortValue: (row: any) => row.negativeRating,
+  },
+  {
+    key: "action",
+    header: "Action",
+    width: "min-w-[100px]",
+    align: "text-left",
+    render: (row: any) => <ActionButton />,
+    sortValue: (row: any) => "",
   },
 ];
 
@@ -177,36 +187,25 @@ export default function Conversations() {
       </div>
 
       {/* Conversations List */}
-      <div className="rounded-xl border border-gray-200 bg-white">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
-          <h3 className="text-xl font-semibold">Conversations List</h3>
+          <h3 className="text-2xl font-bold text-gray-900">Chats</h3>
           <div className="flex items-center gap-3">
-            <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
-              <span className="text-base leading-none">↧</span> Export
-            </button>
-            <div className="relative">
-              <select className="appearance-none pr-9 pl-4 py-2 rounded-full border border-gray-300 text-sm text-slate-700">
-                <option>Sort By</option>
-                <option value="id">Chat ID</option>
-                <option value="title">Title</option>
-                <option value="rating">Rating</option>
-                <option value="date">Date</option>
-                <option value="status">Status</option>
-              </select>
-              {/* <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">˅</span> */}
-            </div>
+          <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
+              <GoDownload className="text-base" aria-hidden="true" />
+                Export
+              </button>
           </div>
         </div>
 
-        <div className="">
+        <div className="overflow-x-auto">
           <DataTable
             columns={conversationColumns}
             rows={conversationRows}
             initialSort={{ key: "date", dir: "desc" }}
-            defaultPageSize={6}
+            defaultPageSize={8}
             onExport={() => {}}
-            pageSizeOptions={[20]}
-              // Custom pagination
+            pageSizeOptions={[8, 16, 24]}
             page={{}}
             setPage={{}}
             totalPages={{}}
@@ -216,3 +215,4 @@ export default function Conversations() {
     </div>
   );
 }
+

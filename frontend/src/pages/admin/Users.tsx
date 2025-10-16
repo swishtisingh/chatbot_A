@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { FaUsers, FaUserCheck, FaUserTimes, FaUserPlus } from "react-icons/fa";
+import { GoDownload } from "react-icons/go";
 import KpiGrid, { KpiItem } from "./components/KpiGrid";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
@@ -39,7 +40,7 @@ const usersColumns = [
     render: (row) => (
       <div className="flex items-center gap-3">
         {/* <img src={row.avatar} alt={row.name} className="h-9 w-9 rounded-full object-cover" /> */}
-        <span className="text-[15px] font-medium text-gray-800">{row.name}</span>
+        <span className="text-[15px] font-medium text-gray-900">{row.name}</span>
       </div>
     ),
     sortValue: (row) => row.name.toLowerCase(),
@@ -48,7 +49,7 @@ const usersColumns = [
     key: "id",
     header: "User ID",
     width: "min-w-[140px]",
-    render: (row) => <span className="text-gray-700">#{row.id}</span>,
+    render: (row) => <span className="font-medium text-gray-800">#{row.id}</span>,
     sortValue: (row) => row.id,
   },
   {
@@ -133,7 +134,8 @@ const ICONS = {
             <h3 className="text-xl font-semibold">Users List</h3>
             <div className="flex items-center gap-3">
               <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
-                <span className="text-base leading-none">↧</span> Export
+                <GoDownload className="text-base" aria-hidden="true" />
+                Export
               </button>
               {/* Sort dropdown can be implemented here if needed */}
               <div className="relative">
