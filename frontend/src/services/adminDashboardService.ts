@@ -8,10 +8,12 @@ export interface UserApi {
 }
 
 export interface GetUsersParams {
-  status?: string; // e.g. 'active'
+  status?: 'all' | 'active' | 'inactive';
+  sort?: 'name_asc' | 'name_desc' | string;
   limit?: number;
   offset?: number;
   adminEmail: string;
+  exportCsv?: boolean;
 }
 
 export interface GetUsersResponse {
@@ -23,12 +25,15 @@ export interface GetUsersResponse {
 
 export async function getUsers(params: GetUsersParams): Promise<GetUsersResponse> {
   const {
-    status = 'active',
+    status = 'all',
+    sort = 'name_asc',
     limit = 20,
     offset = 0,
     adminEmail,
+    exportCsv = false,
   } = params;
-  const url = `${API_BASE_URL}/admin/users?status=${status}&limit=${limit}&offset=${offset}`;
+  const exportParam = exportCsv ? `&export=1` : '';
+  const url = `${API_BASE_URL}/admin/users?status=${status}&sort=${sort}&limit=${limit}&offset=${offset}${exportParam}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -37,6 +42,17 @@ export async function getUsers(params: GetUsersParams): Promise<GetUsersResponse
     },
   });
   if (!res.ok) throw new Error(`Failed to fetch users: ${res.status}`);
+  if (exportCsv) {
+    const blob = await res.blob();
+    const urlObject = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = urlObject;
+    a.download = 'users_export.csv';
+    a.click();
+    URL.revokeObjectURL(urlObject);
+    // Return an empty shell for typing convenience when exporting
+    return { total_count: 0, limit, offset, items: [] } as GetUsersResponse;
+  }
   return await res.json();
 }
 // Dashboard summary API
@@ -45,6 +61,7 @@ export interface DashboardSummaryParams {
   year: number;
   month: number;
   lang: string;
+  week?: number;
   active_window_seconds?: number;
 }
 
@@ -71,9 +88,12 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
     year,
     month,
     lang,
+    week,
     active_window_seconds = 15,
   } = params;
-  const url = `${API_BASE_URL}/insights/summary?view=${view}&year=${year}&month=${month}&lang=${lang}&active_window_seconds=${active_window_seconds}`;
+  const weekPart = typeof week === 'number' ? `&week=${week}` : '';
+  const monthPart = typeof month === 'number' ? `&month=${month}` : '';
+  const url = `${API_BASE_URL}/insights/summary?view=${view}&year=${year}${monthPart}${weekPart}&lang=${lang}&active_window_seconds=${active_window_seconds}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -90,7 +110,7 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
 //   : "/api";
 
 const API_BASE_URL = process.env.NODE_ENV === "development"
-  ? "http://localhost:8000"
+  ? "http://127.0.0.1:8000"
   : "/api";
 
 export interface MemberApi {
@@ -147,6 +167,53 @@ export async function getMembers(params: GetMembersParams): Promise<GetMembersRe
   }
   // Backward compatibility: API returned array
   return (Array.isArray(data) ? data : []) as MemberApi[];
+}
+
+// Conversations / Chats Admin APIs
+export interface GetAllChatsResponse {
+  page: number;
+  page_size: number;
+  total_pages: number;
+  total_sessions: number;
+  data: Array<{
+    id: string | number;
+    title?: string;
+    created_at?: string;
+    positive_ratings?: number;
+    negative_ratings?: number;
+  }>;
+}
+
+export async function getAllChats({ page = 1, page_size = 10, adminEmail }: { page?: number; page_size?: number; adminEmail: string }): Promise<GetAllChatsResponse> {
+  const url = `${API_BASE_URL}/admin/allchats?page=${page}&page_size=${page_size}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to fetch chats: ${res.status}`);
+  return await res.json();
+}
+
+export async function exportSessions({ adminEmail }: { adminEmail: string }): Promise<void> {
+  const url = `${API_BASE_URL}/admin/export_sessions`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export sessions: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  a.download = 'sessions_export.csv';
+  a.click();
+  URL.revokeObjectURL(urlObject);
 }
 
 export interface AddMemberParams {
