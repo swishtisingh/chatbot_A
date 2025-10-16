@@ -123,7 +123,7 @@ const HRBotLayout = () => {
   useEffect(() => {
     // If authenticated and URL changes manually (not to allowed paths), logout
     if (isAuthenticated) {
-      const allowedPaths = ["/", "/hr-bot-ja", "/hr-bot-en", "/admin"];
+      const allowedPaths = ["/", "/hr-bot-ja", "/hr-bot-en", "/admin", "/login"];
 
       if (!allowedPaths.includes(location.pathname)) {
         // User manually changed URL to unauthorized path, logout
