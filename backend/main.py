@@ -1855,8 +1855,21 @@ def users_list(
 from user_manage import get_paginated_all_chats, export_all_sessions, export_all_messages, get_filtered_chats_, list_all_messages_  
 
 @app.get("/admin/allchats")
-def get_all_chats(page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100), _: str = Depends(admin_guard),):
-    return get_paginated_all_chats(page, page_size)
+def get_all_chats(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date: date   | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    _: str = Depends(admin_guard),
+):
+    from_dt = None
+    to_dt   = None
+    if from_date and to_date:
+        # inclusive end → next-day at 00:00
+        from_dt = datetime.combine(from_date, datetime.min.time())
+        to_dt   = datetime.combine(to_date + timedelta(days=1), datetime.min.time())
+
+    return get_paginated_all_chats(page, page_size, from_dt=from_dt, to_dt=to_dt)
 
 @app.get("/admin/export_sessions")
 async def export_sessions_to_csv(_: str = Depends(admin_guard),):

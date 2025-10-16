@@ -10,13 +10,17 @@ import io
 from datetime import datetime
 #----------------------chats-------------------------
 
-def get_paginated_all_chats(page: int = 1, page_size: int = 10):
+def get_paginated_all_chats(page: int = 1, page_size: int = 10,
+                            from_dt: datetime | None = None, to_dt: datetime | None = None):
     page = max(1, int(page))
     page_size = max(1, min(int(page_size), 100))
     offset = (page - 1) * page_size
 
-    # last_activity = last message time else session start
-    query = text("""
+    # last_activity = last message ts OR session start
+    # (yehi pattern aap app ke dusre parts me already use kar rahe ho)  # ref
+    # COALESCE(MAX(m.created_utc), s.started_utc)                       # :contentReference[oaicite:3]{index=3}
+
+    base_cte = """
         WITH last_act AS (
           SELECT
             s.session_id,
@@ -35,6 +39,14 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10):
           FROM feedback f
           GROUP BY f.session_id
         )
+    """
+
+    where_window = ""
+    if from_dt and to_dt:
+        where_window = "WHERE la.last_activity >= :from_dt AND la.last_activity < :to_dt"
+
+    data_sql = text(f"""
+        {base_cte}
         SELECT
           la.session_id,
           la.title,
@@ -43,15 +55,25 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10):
           COALESCE(fb.negative_feedback, 0) AS negative_feedback
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
+        {where_window}
         ORDER BY la.last_activity DESC
         LIMIT :limit OFFSET :offset
     """)
 
-    count_query = text("SELECT COUNT(*) AS total FROM sessions")
+    count_sql = text(f"""
+        {base_cte}
+        SELECT COUNT(*) AS total
+        FROM last_act la
+        {where_window}
+    """)
+
+    params = {"limit": page_size, "offset": offset}
+    if from_dt and to_dt:
+        params.update({"from_dt": from_dt, "to_dt": to_dt})
 
     with ENGINE.begin() as conn:
-        data = conn.execute(query, {"limit": page_size, "offset": offset}).mappings().all()
-        total_sessions = conn.execute(count_query).mappings().first()["total"]
+        rows = conn.execute(data_sql, params).mappings().all()
+        total_sessions = conn.execute(count_sql, params).mappings().first()["total"]
 
     total_pages = math.ceil(total_sessions / page_size) if page_size else 1
     return {
@@ -59,9 +81,8 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10):
         "page_size": page_size,
         "total_pages": total_pages,
         "total_sessions": total_sessions,
-        "data": data
+        "data": rows,
     }
-
 
 def export_all_sessions():
     query = text("""
