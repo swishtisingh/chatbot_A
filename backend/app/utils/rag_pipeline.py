@@ -67,8 +67,11 @@ except Exception as e:
 PROMPT_TEMPLATE = """
 You are a highly reliable assistant. 
 Answer the user's question **only** using the information from the retrieved documents.
-If the answer is not found in the provided context, say exactly:
-"I do not have enough information."
+Use the same language as the user's question.
+
+If the answer is not found in the provided context:
+- Say exactly "I do not have enough information." if the question is in English.
+- Say exactly "十分な情報がありません。" if the question is in Japanese.
 
 Question:
 {question}
