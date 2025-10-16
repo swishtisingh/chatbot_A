@@ -11,37 +11,49 @@ from datetime import datetime
 #----------------------chats-------------------------
 
 def get_paginated_all_chats(page: int = 1, page_size: int = 10):
-    # page_size = rows per page
+    page = max(1, int(page))
+    page_size = max(1, min(int(page_size), 100))
     offset = (page - 1) * page_size
 
+    # last_activity = last message time else session start
     query = text("""
+        WITH last_act AS (
+          SELECT
+            s.session_id,
+            s.title,
+            COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+          FROM sessions s
+          LEFT JOIN messages m
+            ON m.session_id = s.session_id
+          GROUP BY s.session_id, s.title
+        ),
+        fb AS (
+          SELECT
+            f.session_id,
+            SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
+            SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
+          FROM feedback f
+          GROUP BY f.session_id
+        )
         SELECT
-          s.session_id,
-          s.title,
-          DATE(s.updated_at) AS session_date,
-          SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
-          SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
-        FROM feedback f
-        JOIN sessions s ON f.session_id = s.session_id
-        GROUP BY s.session_id, s.title, session_date
-        ORDER BY session_date DESC
-        LIMIT :limit OFFSET :offset;
+          la.session_id,
+          la.title,
+          DATE(la.last_activity) AS session_date,
+          COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+          COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        FROM last_act la
+        LEFT JOIN fb ON fb.session_id = la.session_id
+        ORDER BY la.last_activity DESC
+        LIMIT :limit OFFSET :offset
     """)
 
-    count_query = text("SELECT COUNT(*) AS total FROM sessions;")
+    count_query = text("SELECT COUNT(*) AS total FROM sessions")
 
     with ENGINE.begin() as conn:
         data = conn.execute(query, {"limit": page_size, "offset": offset}).mappings().all()
         total_sessions = conn.execute(count_query).mappings().first()["total"]
 
-        # 🔄 Example: update session activity timestamp (optional)
-        # conn.execute(
-        #     text("UPDATE sessions SET last_activity_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP() WHERE session_id = :sid"),
-        #     {"sid": "your_session_id_here"}
-        # )
-
-    total_pages = math.ceil(total_sessions / page_size)
-
+    total_pages = math.ceil(total_sessions / page_size) if page_size else 1
     return {
         "page": page,
         "page_size": page_size,
@@ -49,6 +61,7 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10):
         "total_sessions": total_sessions,
         "data": data
     }
+
 
 def export_all_sessions():
     query = text("""
@@ -104,36 +117,93 @@ def export_all_messages(session_id: int):
     csv_data = output.getvalue()
     return csv_data, title['title']
 
-def get_filtered_chats_(chat_id: str, to_date: datetime, from_date: datetime, page: int = 1, page_size: int = 10):
-    offset = (page - 1) * page_size
-    query = """
-    SELECT
-        s.session_id,
-        s.title,
-        DATE(s.updated_at) AS session_date,
-        SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
-        SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
+def get_filtered_chats_(chat_id: str | None,
+                        to_date: datetime,
+                        from_date: datetime,
+                        page: int = 1,
+                        page_size: int = 10):
+    page       = max(1, int(page))
+    page_size  = max(1, min(int(page_size), 100))
+    offset     = (page - 1) * page_size
+
+    # Subquery: per-session last_activity = last message time or session start
+    sub_sql = """
+        SELECT
+          s.session_id,
+          s.title,
+          COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
         FROM sessions s
-        LEFT JOIN feedback f ON f.session_id = s.session_id
-        WHERE DATE(s.updated_at) BETWEEN :from_date AND :to_date
-        GROUP BY s.session_id, s.title, session_date
-        ORDER BY session_date DESC;
+        LEFT JOIN messages m
+          ON m.session_id = s.session_id
+        {where_sid}
+        GROUP BY s.session_id, s.title
     """
 
-    count_query = text("SELECT COUNT(*) AS total FROM sessions;")
+    # Optional filter by a specific chat (session)
+    where_sid = "WHERE s.session_id = :sid" if chat_id else ""
+    sub_sql   = sub_sql.format(where_sid=where_sid)
+
+    # Feedback aggregate per session (optional but cheap)
+    fb_sql = """
+        SELECT
+          f.session_id,
+          SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
+          SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
+        FROM feedback f
+        GROUP BY f.session_id
+    """
+
+    # Final (filtered + paged) data query
+    data_sql = f"""
+        WITH last_act AS (
+          {sub_sql}
+        ),
+        fb AS (
+          {fb_sql}
+        )
+        SELECT
+          la.session_id,
+          la.title,
+          DATE(la.last_activity) AS session_date,
+          COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+          COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        FROM last_act la
+        LEFT JOIN fb ON fb.session_id = la.session_id
+        WHERE la.last_activity >= :from_dt AND la.last_activity < :to_dt
+        ORDER BY la.last_activity DESC
+        LIMIT :limit OFFSET :offset
+    """
+
+    # Count uses the SAME filter so pagination is correct
+    count_sql = f"""
+        SELECT COUNT(*) AS total
+        FROM (
+          {sub_sql}
+        ) t
+        WHERE t.last_activity >= :from_dt AND t.last_activity < :to_dt
+    """
+
+    params = {
+        "from_dt": from_date,
+        "to_dt":   to_date,
+        "limit":   page_size,
+        "offset":  offset,
+    }
+    if chat_id:
+        params["sid"] = chat_id
 
     with ENGINE.begin() as conn:
-        data = conn.execute(query, {"from_date": from_date, "to_date": to_date}).mappings().all()
-        total_sessions = conn.execute(count_query).mappings().first()["total"]
+        rows = conn.execute(text(data_sql), params).mappings().all()
+        total_sessions = conn.execute(text(count_sql), params).mappings().first()["total"]
 
-    total_pages = math.ceil(total_sessions / page_size)
+    total_pages = math.ceil(total_sessions / page_size) if page_size else 1
 
     return {
         "page": page,
         "page_size": page_size,
         "total_pages": total_pages,
         "total_sessions": total_sessions,
-        "data": data
+        "data": rows,
     }
 
 def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10):

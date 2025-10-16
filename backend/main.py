@@ -59,7 +59,6 @@ from suggest import index as suggest_index
 
 from langchain_openai import AzureOpenAIEmbeddings
 from langchain_community.vectorstores import AzureSearch
-
 try:
     # Load environment variables
     AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
@@ -1015,7 +1014,7 @@ def get_categories(
     print("Categories endpoint hit!")
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
 
-    insert_message(session_id, user_id, role="user", text_msg="show categories") # Log user action
+    
 
     # Fetch categories
     handler = get_handler(lang)
@@ -1051,7 +1050,7 @@ def get_subcategories(
     
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
 
-    insert_message(session_id, user_id, role="user", text_msg=f"{category}") # Log user action
+    
 
     # Fetch subcategories
     handler = get_handler(lang)
@@ -1091,7 +1090,7 @@ def get_questions(
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
 
-    insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}") # Log user action
+    
 
     # Fetch questions
     handler = get_handler(lang)
@@ -1517,7 +1516,7 @@ def insights_summary(
     month: Optional[int] = None,
     week: Optional[int] = None,
     lang: Optional[str] = Query(None, description="language filter: en | ja"),
-    active_window_seconds: int = 15,
+    active_window_seconds: int = 120,
     _: str = Depends(admin_guard),
 ):
     
@@ -1877,9 +1876,22 @@ async def export_messages_to_csv(session_id: str, _: str = Depends(admin_guard),
         headers={"Content-Disposition": f"attachment; filename=chats_{title}.csv"}
     )
 
-# @app.get("/admin/get_filtered_chats")
-# def get_filtered_chats(chat_id: str, to_date: datetime, from_date: datetime, _: str = Depends(admin_guard),):
-#     return 
+
+@app.get("/admin/chats/filter")
+def get_filtered_chats(
+    chat_id: str | None = Query(None, description="Optional session_id to filter a single chat"),
+    from_date: date = Query(..., description="YYYY-MM-DD (inclusive)"),
+    to_date: date = Query(..., description="YYYY-MM-DD (inclusive)"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    _: str = Depends(admin_guard),
+):
+    # convert date range [from_date, to_date] into datetimes (inclusive end)
+    from_dt = datetime.combine(from_date, datetime.min.time())
+    to_dt   = datetime.combine(to_date + timedelta(days=1), datetime.min.time())
+
+    # call the manager function you imported
+    return get_filtered_chats_(chat_id, to_dt, from_dt, page=page, page_size=page_size)
 
 @app.get("/admin/get_all_messages")
 def list_all_messages(chat_id: str, page: int = 1, page_size: int = 10, _: str = Depends(admin_guard),):
