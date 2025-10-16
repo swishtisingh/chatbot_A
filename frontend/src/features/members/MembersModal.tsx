@@ -15,7 +15,7 @@ import { X } from "lucide-react";
 
 type Props = {
   trigger?: React.ReactNode;
-  onAdd?: (name: string, email: string, role: string) => void;
+  onAdd?: (name: string, email: string, role: string) => Promise<void> | void;
 };
 
 export default function MembersModal({ trigger, onAdd }: Props) {
@@ -43,7 +43,7 @@ export default function MembersModal({ trigger, onAdd }: Props) {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [roleDropdownOpen]);
-  const handleAdd = () => {
+  const handleAdd = async () => {
     let valid = true;
     if (!name.trim()) {
       setNameError("Full name is required field.");
@@ -61,14 +61,17 @@ export default function MembersModal({ trigger, onAdd }: Props) {
       valid = false;
     }
     if (!valid) return;
-    if (onAdd) onAdd(name.trim(), email.trim(), role);
+    // Close the modal immediately after POST completes, while members refetch runs
+    if (onAdd) {
+      await Promise.resolve(onAdd(name.trim(), email.trim(), role));
+    }
+    setOpen(false);
     setName("");
     setEmail("");
     setRole("");
     setNameError("");
     setEmailError("");
     setRoleError("");
-    setOpen(false);
   };
 
   return (

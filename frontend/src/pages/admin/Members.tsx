@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import MembersModal from "../../features/members/MembersModal";
+import Snackbar from "./components/Snackbar";
 import { getMembers, addMember, MemberApi, updateMemberStatus } from "../../services/adminDashboardService";
 
 type Member = MemberApi;
@@ -11,25 +12,53 @@ const Members: React.FC = () => {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; variant?: "success" | "error" | "info" }>({ open: false, message: "" });
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   // ✅ Track which row's action menu is open (at most one)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  // Fetch members from API on mount
+  // Fetch members with pagination
   useEffect(() => {
-    setLoading(true);
-    getMembers({
-      only_active: 0,
-      limit: 20,
-      offset: 0,
-      sort: "added_utc",
-      order: "desc",
-      adminEmail: "user10@example.com", // TODO: replace with actual admin email
-    })
-      .then((data) => setMembers(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+    let ignore = false;
+    async function fetchMembersPage() {
+      setLoading(true);
+      try {
+        const res: any = await getMembers({
+          only_active: 0,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
+          sort: "added_utc",
+          order: "desc",
+          adminEmail: "user10@example.com", // TODO: replace with actual admin email
+        });
+        if (ignore) return;
+        // Expecting shape: { items, total_count }
+        if (res && Array.isArray(res.items)) {
+          setMembers(res.items);
+          setTotalCount(Number(res.total_count) || 0);
+        } else if (Array.isArray(res)) {
+          // backward compatibility if API returns array
+          setMembers(res);
+          setTotalCount(res.length);
+        } else {
+          setMembers([]);
+          setTotalCount(0);
+        }
+      } catch (err: any) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchMembersPage();
+
+    return () => {
+      ignore = true;
+    };
+  }, [page]);
 
   // Close menus on outside click or Esc
   useEffect(() => {
@@ -46,17 +75,53 @@ const Members: React.FC = () => {
   }, []);
 
   const handleAdd = async (name: string, email: string, role: string) => {
+    // Show loader for the whole add + refetch cycle (match Conversations pattern)
     setLoading(true);
     setError(null);
     try {
       const adminEmail = "user10@example.com";
       const response = await addMember({ name, email, role, adminEmail });
-      // Directly ingest the new member from response
-      if (response && response.item) {
+
+      // Consider either { ok: true, ... } or { item: {...} } as success
+      const isSuccess = !!(response && (response.ok || response.item));
+      if (!isSuccess) {
+        throw new Error("Failed to add member");
+      }
+
+      // Optimistic insert if item is returned
+      if (response.item) {
         setMembers((prev) => [response.item, ...prev]);
       }
+
+      setSnackbar({ open: true, message: "Member added successfully", variant: "success" });
+
+      // Now refetch the current page
+      try {
+        const res: any = await getMembers({
+          only_active: 0,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
+          sort: "added_utc",
+          order: "desc",
+          adminEmail,
+        });
+        if (res && Array.isArray(res.items)) {
+          setMembers(res.items);
+          setTotalCount(Number(res.total_count) || 0);
+        } else if (Array.isArray(res)) {
+          setMembers(res);
+          setTotalCount(res.length);
+        }
+      } finally {
+        // handled in outer finally
+      }
     } catch (err: any) {
-      setError(err.message);
+      const code = err?.code || err?.message;
+      if (code === "email_already_exists") {
+        setSnackbar({ open: true, message: "Email ID already exists", variant: "error" });
+      } else {
+        setError(err.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -216,8 +281,13 @@ const Members: React.FC = () => {
 
 
         {/* Loader and error */}
-  {loading && <Loader />}
         {error && <div className="px-6 py-2 text-red-500 text-center">{error}</div>}
+        <Snackbar
+          open={snackbar.open}
+          message={snackbar.message}
+          variant={snackbar.variant}
+          onClose={() => setSnackbar({ open: false, message: "" })}
+        />
 
         {/* Table */}
         <div>
@@ -225,14 +295,16 @@ const Members: React.FC = () => {
             columns={columns}
             rows={members}
             initialSort={{ key: "name", dir: "asc" }}
-            defaultPageSize={20}
+            defaultPageSize={pageSize}
             onExport={{}}
-            page={1}
-            setPage={() => {}}
-            totalPages={1}
+            // Controlled pagination (server-side)
+            page={page}
+            setPage={setPage}
+            totalPages={Math.max(1, Math.ceil(totalCount / pageSize))}
           />
         </div>
       </div>
+      {loading && <Loader message="Loading..." fullscreen />}
     </div>
   );
 };

@@ -38,6 +38,12 @@ const MONTHS = [
   { value: 12, label: "December" },
 ];
 const VIEWS = ["monthly", "weekly", "yearly"];
+const WEEKS = [
+  { value: 1, label: "First week" },
+  { value: 2, label: "Second week" },
+  { value: 3, label: "Third week" },
+  { value: 4, label: "Fourth week" },
+];
 const LANGUAGES = [
   { value: "en", label: "English" },
   { value: "ja", label: "Japanese" },
@@ -65,12 +71,14 @@ export default function DashboardPage() {
   const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
   const [filterYear, setFilterYear] = useState(CURRENT_YEAR);
   const [filterLang, setFilterLang] = useState("en");
+  const [filterWeek, setFilterWeek] = useState<number | undefined>(undefined);
 
   // Dropdown open states
   const [viewDropdownOpen, setViewDropdownOpen] = useState(false);
   const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
   const [monthDropdownOpen, setMonthDropdownOpen] = useState(false);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+  const [weekDropdownOpen, setWeekDropdownOpen] = useState(false);
 
   // Close dropdowns on outside click
   React.useEffect(() => {
@@ -140,7 +148,8 @@ export default function DashboardPage() {
     getDashboardSummary({
       view: filterView,
       year: filterYear,
-      month: filterMonth,
+      month: filterView !== 'yearly' ? filterMonth : (undefined as any),
+      week: filterView === 'weekly' ? filterWeek : undefined,
       lang: filterLang,
       active_window_seconds: 15,
     })
@@ -175,6 +184,7 @@ export default function DashboardPage() {
     setFilterMonth(10);
     setFilterYear(CURRENT_YEAR);
     setFilterLang("ja");
+    setFilterWeek(undefined);
   };
 
   return (
@@ -235,29 +245,58 @@ export default function DashboardPage() {
               onClose={() => setYearDropdownOpen(false)}
             />
           </div>
-          {/* Month Dropdown */}
-          <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
-            <span className="font-medium text-sm text-gray-700 mb-1">Select Month</span>
-            <button
-              type="button"
-              className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
-              onClick={() => {
-                setMonthDropdownOpen((open) => !open);
-                setViewDropdownOpen(false);
-                setYearDropdownOpen(false);
-                setLangDropdownOpen(false);
-              }}
-            >
-              <span>{MONTHS.find(m => m.value === filterMonth)?.label}</span>
-              <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
-            </button>
-            <CustomDropdown
-              open={monthDropdownOpen}
-              options={MONTHS.map(m => ({ value: String(m.value), label: m.label }))}
-              onSelect={val => setFilterMonth(Number(val))}
-              onClose={() => setMonthDropdownOpen(false)}
-            />
-          </div>
+          {/* Month Dropdown (only for monthly/weekly) */}
+          {(filterView === 'monthly' || filterView === 'weekly') && (
+            <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
+              <span className="font-medium text-sm text-gray-700 mb-1">Select Month</span>
+              <button
+                type="button"
+                className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
+                onClick={() => {
+                  setMonthDropdownOpen((open) => !open);
+                  setViewDropdownOpen(false);
+                  setYearDropdownOpen(false);
+                  setLangDropdownOpen(false);
+                }}
+              >
+                <span>{MONTHS.find(m => m.value === filterMonth)?.label}</span>
+                <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
+              </button>
+              <CustomDropdown
+                open={monthDropdownOpen}
+                options={MONTHS.map(m => ({ value: String(m.value), label: m.label }))}
+                onSelect={val => setFilterMonth(Number(val))}
+                onClose={() => setMonthDropdownOpen(false)}
+              />
+            </div>
+          )}
+
+          {/* Week Dropdown (only for weekly) */}
+          {filterView === 'weekly' && (
+            <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
+              <span className="font-medium text-sm text-gray-700 mb-1">Select Week</span>
+              <button
+                type="button"
+                className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
+                onClick={() => {
+                  setWeekDropdownOpen((open) => !open);
+                  setMonthDropdownOpen(false);
+                  setViewDropdownOpen(false);
+                  setYearDropdownOpen(false);
+                  setLangDropdownOpen(false);
+                }}
+              >
+                <span>{WEEKS.find(w => w.value === (filterWeek ?? 1))?.label ?? 'First week'}</span>
+                <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
+              </button>
+              <CustomDropdown
+                open={weekDropdownOpen}
+                options={WEEKS.map(w => ({ value: String(w.value), label: w.label }))}
+                onSelect={val => { setFilterWeek(Number(val)); setWeekDropdownOpen(false); }}
+                onClose={() => setWeekDropdownOpen(false)}
+              />
+            </div>
+          )}
           {/* Language Dropdown */}
           <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
             <span className="font-medium text-sm text-gray-700 mb-1">Select Language</span>
