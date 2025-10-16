@@ -1,20 +1,14 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import DataTable from "./components/DataTable";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { FaRegCalendarAlt, FaThumbsUp, FaThumbsDown } from "react-icons/fa"; 
 import { GoDownload } from "react-icons/go";
-// ---- Mock Data ----
-const conversationRows = [
-  { id: "12345", title: "How does taking personal time affect my performance review?", positiveRating: 30, negativeRating: 30, date: "02-10-2025" },
-  { id: "12346", title: "What is the company policy on personal leave?", positiveRating: 29, negativeRating: 29, date: "08-10-2025" },
-  { id: "12347", title: "Can I take personal leave during busy periods?", positiveRating: 28, negativeRating: 28, date: "09-10-2025" },
-  { id: "12348", title: "How much personal leave am I entitled to?", positiveRating: 27, negativeRating: 27, date: "06-10-2025" },
-  { id: "12349", title: "What happens if I exceed my personal leave limit?", positiveRating: 26, negativeRating: 26, date: "07-10-2025" },
-  { id: "12350", title: "Do I need to provide documentation for personal leave?", positiveRating: 25, negativeRating: 25, date: "01-10-2025" },
-  { id: "12351", title: "Can personal leave be carried over to next year?", positiveRating: 24, negativeRating: 24, date: "05-10-2025" },
-  { id: "12352", title: "What is the process for requesting personal leave?", positiveRating: 23, negativeRating: 23, date: "03-10-2025" },
-];
+import { getAllChats, exportSessionsAdmin2 } from "../../services/adminDashboardService";
+import Loader from "./components/Loader";
+import { useNavigate } from "react-router-dom";
+// ---- Server data ----
+type ChatRow = { id: string | number; title: string; positiveRating: number; negativeRating: number; date: string };
 
 // ---- Helpers ----
 function RatingDisplay({ positiveRating, negativeRating }: { positiveRating: number; negativeRating: number }) {
@@ -40,79 +34,116 @@ function ActionButton() {
   );
 }
 
-// ---- Columns ----
-const conversationColumns = [
-  {
-    key: "title",
-    header: "Chat Title",
-    width: "min-w-[300px]",
-    render: (row: any) => (
-      <span className="text-blue-600 hover:text-blue-800 cursor-pointer underline">
-        {row.title}
-      </span>
-    ),
-    sortValue: (row: any) => row.title.toLowerCase(),
-  },
-  {
-    key: "date",
-    header: "Date",
-    width: "min-w-[120px]",
-    align: "text-left",
-    render: (row: any) => (
-      <span className="text-gray-700 font-medium">{row.date}</span>
-    ),
-    sortValue: (row: any) => row.date,
-  },
-  {
-    key: "positiveRating",
-    header: "Positive Ratings",
-    width: "min-w-[140px]",
-    align: "text-left",
-    render: (row: any) => (
-      <div className="flex items-center gap-1">
-        <FaThumbsUp className="text-green-600" />
-        <span className="text-gray-700 font-medium">{row.positiveRating}</span>
-      </div>
-    ),
-    sortValue: (row: any) => row.positiveRating,
-  },
-  {
-    key: "negativeRating",
-    header: "Negative Rating",
-    width: "min-w-[140px]",
-    align: "text-left",
-    render: (row: any) => (
-      <div className="flex items-center gap-1">
-        <FaThumbsDown className="text-red-600" />
-        <span className="text-gray-700 font-medium">{row.negativeRating}</span>
-      </div>
-    ),
-    sortValue: (row: any) => row.negativeRating,
-  },
-  {
-    key: "action",
-    header: "Action",
-    width: "min-w-[100px]",
-    align: "text-left",
-    render: (row: any) => <ActionButton />,
-    sortValue: (row: any) => "",
-  },
-];
-
 export default function Conversations() {
+  const navigate = useNavigate();
   const [filters, setFilters] = useState({
     userId: "",
     rating: "",
     date: "",
     month: "",
   });
+  const [rows, setRows] = useState<ChatRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(false);
+  
+  // Columns need access to navigate, so define inside component
+  const conversationColumns = [
+    {
+      key: "title",
+      header: "Chat Title",
+      width: "min-w-[300px]",
+      render: (row: any) => (
+        <button
+          className="text-left text-blue-600 hover:text-blue-800 no-underline font-medium"
+          onClick={() => navigate(`/admin/conversations/${row.id}`)}
+        >
+          {console.log(row)}
+          {row.title}
+        </button>
+      ),
+      sortValue: (row: any) => row.title.toLowerCase(),
+    },
+    {
+      key: "date",
+      header: "Date",
+      width: "min-w-[120px]",
+      align: "text-left",
+      render: (row: any) => (
+        <span className="text-gray-700 font-medium">{row.date}</span>
+      ),
+      sortValue: (row: any) => row.date,
+    },
+    {
+      key: "positiveRating",
+      header: "Positive Ratings",
+      width: "min-w-[140px]",
+      align: "text-left",
+      render: (row: any) => (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <FaThumbsUp style={{ color: 'green', fontSize: '20px' }} />
+        <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>
+          {row.positiveRating}
+        </span>
+      </div>
+      ),
+      sortValue: (row: any) => row.positiveRating,
+    },
+    {
+      key: "negativeRating",
+      header: "Negative Rating",
+      width: "min-w-[140px]",
+      align: "text-left",
+      render: (row: any) => (
+      <div className="flex items-center space-x-2">
+        <FaThumbsDown style={{ color: 'red', fontSize: '20px' }} />
+        <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>
+          {row.negativeRating}
+        </span>
+      </div>
+      ),
+      sortValue: (row: any) => row.negativeRating,
+    }
+    // {
+    //   key: "action",
+    //   header: "Action",
+    //   width: "min-w-[100px]",
+    //   align: "text-left",
+    //   render: (row: any) => <ActionButton />,
+    //   sortValue: (row: any) => "",
+    // },
+  ];
+
+  useEffect(() => {
+    let ignore = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const res = await getAllChats({ page, page_size: 8, adminEmail: 'admin1@example.com' });
+        if (ignore) return;
+        const mapped: ChatRow[] = (res.data || []).map((d: any) => ({
+          id: d.session_id,
+          title: d.title ?? `Chat #${d.id}`,
+          positiveRating: Number(d.positive_ratings ?? 0),
+          negativeRating: Number(d.negative_ratings ?? 0),
+          date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
+        }));
+        setRows(mapped);
+        setTotalPages(res.total_pages || 1);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+    return () => { ignore = true; };
+  }, [page]);
 
   const resetFilters = () => {
     setFilters({ userId: "", rating: "", date: "", month: "" });
   };
 
   return (
-    <div className="p-6 space-y-6 h-full overflow-y-auto bg-white rounded-lg" style={{ scrollbarWidth: 'none' }}>
+    <div className="p-6 space-y-6 h-full overflow-y-auto bg-white rounded-lg relative" style={{ scrollbarWidth: 'none' }}>
       {/* Filters */}
       <div className="rounded-xl border border-gray-200 bg-white p-6">
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -189,29 +220,51 @@ export default function Conversations() {
       {/* Conversations List */}
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
-          <h3 className="text-2xl font-bold text-gray-900">Chats</h3>
+          <h3 className="text-2xl font-semibold text-gray-900">Chats</h3>
           <div className="flex items-center gap-3">
-          <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
-              <GoDownload className="text-base" aria-hidden="true" />
-                Export
-              </button>
+          <button
+            className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
+            onClick={async () => {
+              setLoading(true);
+              try {
+                await exportSessionsAdmin2({ adminEmail: 'admin1@example.com' });
+              } finally {
+                setLoading(false);
+              }
+            }}
+          >
+            <GoDownload className="text-base" aria-hidden="true" />
+            Export
+          </button>
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <DataTable
             columns={conversationColumns}
-            rows={conversationRows}
+            rows={rows}
             initialSort={{ key: "date", dir: "desc" }}
             defaultPageSize={8}
-            onExport={() => {}}
+            onExport={async () => {
+              setLoading(true);
+              try {
+                await exportSessionsAdmin2({ adminEmail: 'admin1@example.com' });
+              } finally {
+                setLoading(false);
+              }
+            }}
             pageSizeOptions={[8, 16, 24]}
-            page={{}}
-            setPage={{}}
-            totalPages={{}}
+            page={page}
+            setPage={setPage}
+            totalPages={totalPages}
           />
         </div>
       </div>
+      {loading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-white/60 z-50">
+          <Loader />
+        </div>
+      )}
     </div>
   );
 }

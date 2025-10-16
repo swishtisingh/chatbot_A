@@ -23,16 +23,17 @@ const Members: React.FC = () => {
   // Fetch members with pagination
   useEffect(() => {
     let ignore = false;
-    setLoading(true);
-    getMembers({
-      only_active: 0,
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
-      sort: "added_utc",
-      order: "desc",
-      adminEmail: "user10@example.com", // TODO: replace with actual admin email
-    })
-      .then((res: any) => {
+    async function fetchMembersPage() {
+      setLoading(true);
+      try {
+        const res: any = await getMembers({
+          only_active: 0,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
+          sort: "added_utc",
+          order: "desc",
+          adminEmail: "user10@example.com", // TODO: replace with actual admin email
+        });
         if (ignore) return;
         // Expecting shape: { items, total_count }
         if (res && Array.isArray(res.items)) {
@@ -46,9 +47,13 @@ const Members: React.FC = () => {
           setMembers([]);
           setTotalCount(0);
         }
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      } catch (err: any) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchMembersPage();
 
     return () => {
       ignore = true;
@@ -70,15 +75,45 @@ const Members: React.FC = () => {
   }, []);
 
   const handleAdd = async (name: string, email: string, role: string) => {
+    // Show loader for the whole add + refetch cycle (match Conversations pattern)
     setLoading(true);
     setError(null);
     try {
       const adminEmail = "user10@example.com";
       const response = await addMember({ name, email, role, adminEmail });
-      // Directly ingest the new member from response
-      if (response && response.item) {
+
+      // Consider either { ok: true, ... } or { item: {...} } as success
+      const isSuccess = !!(response && (response.ok || response.item));
+      if (!isSuccess) {
+        throw new Error("Failed to add member");
+      }
+
+      // Optimistic insert if item is returned
+      if (response.item) {
         setMembers((prev) => [response.item, ...prev]);
-        setSnackbar({ open: true, message: "Member added successfully", variant: "success" });
+      }
+
+      setSnackbar({ open: true, message: "Member added successfully", variant: "success" });
+
+      // Now refetch the current page
+      try {
+        const res: any = await getMembers({
+          only_active: 0,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
+          sort: "added_utc",
+          order: "desc",
+          adminEmail,
+        });
+        if (res && Array.isArray(res.items)) {
+          setMembers(res.items);
+          setTotalCount(Number(res.total_count) || 0);
+        } else if (Array.isArray(res)) {
+          setMembers(res);
+          setTotalCount(res.length);
+        }
+      } finally {
+        // handled in outer finally
       }
     } catch (err: any) {
       const code = err?.code || err?.message;
@@ -246,7 +281,6 @@ const Members: React.FC = () => {
 
 
         {/* Loader and error */}
-  {loading && <Loader />}
         {error && <div className="px-6 py-2 text-red-500 text-center">{error}</div>}
         <Snackbar
           open={snackbar.open}
@@ -270,6 +304,7 @@ const Members: React.FC = () => {
           />
         </div>
       </div>
+      {loading && <Loader message="Loading..." fullscreen />}
     </div>
   );
 };

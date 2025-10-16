@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { FaUsers, FaUserCheck, FaUserTimes, FaUserPlus } from "react-icons/fa";
 import { GoDownload } from "react-icons/go";
 import KpiGrid, { KpiItem } from "./components/KpiGrid";
+import CustomDropdown from "./components/CustomDropdown";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import { getUsers, GetUsersResponse, UserApi } from "../../services/adminDashboardService";
@@ -15,12 +16,12 @@ function getStatus(is_active: number) {
 function StatusBadge({ status }) {
   const styles = {
     Active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    Inactive: "bg-gray-100 text-gray-600 ring-gray-200",
+    Inactive: "bg-red-50 text-red-700 ring-red-200",
     New: "bg-amber-50 text-amber-700 ring-amber-200",
   };
   const dot = {
     Active: "bg-emerald-500",
-    Inactive: "bg-gray-400",
+    Inactive: "bg-red-500",
     New: "bg-amber-400",
   };
   return (
@@ -49,14 +50,14 @@ const usersColumns = [
     key: "id",
     header: "User ID",
     width: "min-w-[140px]",
-    render: (row) => <span className="font-medium text-gray-800">#{row.id}</span>,
+    render: (row) => <span className="font-medium text-gray-600">#{row.id}</span>,
     sortValue: (row) => row.id,
   },
   {
     key: "conversations",
     header: "Conversations",
     width: "min-w-[140px]",
-    render: (row) => <span className="text-gray-900 font-medium">{row.conversations}</span>,
+    render: (row) => <span className="text-gray-600 font-medium">{row.conversations}</span>,
     sortValue: (row) => row.conversations,
     align: "text-left",
   },
@@ -83,6 +84,8 @@ const ICONS = {
     const [loading, setLoading] = useState(false);
     const [page, setPage] = useState(1);
     const pageSize = 20;
+    const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all');
+    const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
     // KPIs
     const [kpis, setKpis] = useState<KpiItem[]>([]);
   
@@ -91,7 +94,7 @@ const ICONS = {
       async function fetchUsers() {
         setLoading(true);
         try {
-          const res = await getUsers({ status: 'active', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'user10@example.com' });
+          const res = await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'SATANTY@tbdir.net' });
           if (ignore) return;
           setUsers(res.items);
           setTotalCount(res.total_count);
@@ -100,7 +103,7 @@ const ICONS = {
             { title: "Total Users", value: String(res.total_count), icon: <FaUsers color="#1B8EA6" /> },
             { title: "Active Users", value: String(res.items.filter(u => u.is_active === 1).length), icon: <FaUserCheck color="#1B8EA6" /> },
             { title: "Inactive Users", value: String(res.items.filter(u => u.is_active !== 1).length), icon: <FaUserTimes color="#1B8EA6" /> },
-            { title: "New Users", value: "-", icon: <FaUserPlus color="#1B8EA6" /> },
+            // { title: "New Users", value: "-", icon: <FaUserPlus color="#1B8EA6" /> },
           ]);
         } catch (e) {
           setUsers([]);
@@ -111,7 +114,7 @@ const ICONS = {
       }
       fetchUsers();
       return () => { ignore = true; };
-    }, [page]);
+    }, [page, status]);
   
     // Pagination logic
     const totalPages = Math.ceil(totalCount / pageSize);
@@ -133,21 +136,35 @@ const ICONS = {
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
             <h3 className="text-xl font-semibold">Users List</h3>
             <div className="flex items-center gap-3">
-              <button className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95">
+              <button
+                className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
+                onClick={async () => {
+                  await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'SATANTY@tbdir.net', exportCsv: true });
+                }}
+              >
                 <GoDownload className="text-base" aria-hidden="true" />
                 Export
               </button>
-              {/* Sort dropdown can be implemented here if needed */}
+
+              {/* Status dropdown */}
               <div className="relative">
-                <select className="appearance-none pr-9 pl-4 py-2 rounded-full border border-gray-300 text-sm text-slate-700">
-                  <option>Sort By</option>
-                  <option value="id">Chat ID</option>
-                  <option value="title">Title</option>
-                  <option value="rating">Rating</option>
-                  <option value="date">Date</option>
-                  <option value="status">Status</option>
-                </select>
-                {/* <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">˅</span> */}
+                <button
+                  type="button"
+                  className="appearance-none pr-9 pl-4 py-2 rounded-full border border-gray-300 text-sm text-slate-700 flex items-center gap-2"
+                  onClick={() => setStatusDropdownOpen(o => !o)}
+                >
+                  <span>Status: {status === 'all' ? 'All' : status === 'active' ? 'Active' : 'Inactive'}</span>
+                </button>
+                <CustomDropdown
+                  open={statusDropdownOpen}
+                  options={[
+                    { value: 'all', label: 'All' },
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                  onSelect={(val) => { setStatus(val as any); setPage(1); }}
+                  onClose={() => setStatusDropdownOpen(false)}
+                />
               </div>
             </div>
           </div>

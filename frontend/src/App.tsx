@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { AuthProvider } from './auth/AuthContext';
@@ -11,6 +11,7 @@ import AdminLayout from './components/AdminLayout';
 import DashboardPage from './pages/admin/Dashboard';
 import Users from './pages/admin/Users';
 import Conversations from './pages/admin/Conversations';
+import ConversationDetail from './pages/admin/ConversationDetail';
 import Members from './pages/admin/Members';
 
 const queryClient = new QueryClient();
@@ -36,7 +37,9 @@ const App = () => (
                 <Route path="dashboard" element={<DashboardPage />} />
                 <Route path="users" element={<Users />} />
                 <Route path="conversations" element={<Conversations />} />
+                <Route path="conversations/:chatId" element={<ConversationDetail />} />
                 <Route path="members" element={<Members />} />
+                <Route path="*" element={<Navigate to="/login" replace />} />
               </Route>
             </Route>
 

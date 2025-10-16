@@ -8,7 +8,7 @@ interface LoaderProps {
 const Loader: React.FC<LoaderProps> = ({ message = "Loading...", fullscreen = true }) => {
   if (fullscreen) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-40">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black bg-opacity-40">
         <div className="flex flex-col items-center">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#0A5A5F]"></div>
           <span className="mt-6 text-lg text-white font-semibold">{message}</span>
