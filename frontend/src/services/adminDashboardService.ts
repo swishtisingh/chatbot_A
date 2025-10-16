@@ -113,6 +113,11 @@ const API_BASE_URL = process.env.NODE_ENV === "development"
   ? "http://127.0.0.1:8000"
   : "/api";
 
+// Some admin endpoints are exposed by a different service on port 8001
+const ADMIN_API2_BASE_URL = process.env.NODE_ENV === "development"
+  ? "http://127.0.0.1:8000"
+  : "/api";
+
 export interface MemberApi {
   id: string;
   name: string;
@@ -212,6 +217,71 @@ export async function exportSessions({ adminEmail }: { adminEmail: string }): Pr
   const a = document.createElement('a');
   a.href = urlObject;
   a.download = 'sessions_export.csv';
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+// Alternate export (admin service on port 8001)
+export async function exportSessionsAdmin2({ adminEmail }: { adminEmail: string }): Promise<void> {
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_sessions`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export sessions: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  a.download = 'sessions_export.csv';
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+// ---- Conversation messages (admin) ----
+export interface GetAllMessagesResponse {
+  page: number;
+  page_size: number;
+  total_pages: number;
+  total_msgs: number;
+  data: Array<{
+    message_text: string;
+    comments: string | null;
+    is_failed: number;
+  }>;
+}
+
+export async function getAllMessages({ chat_id, page = 1, page_size = 10, adminEmail }: { chat_id: string; page?: number; page_size?: number; adminEmail: string }): Promise<GetAllMessagesResponse> {
+  const url = `${ADMIN_API2_BASE_URL}/admin/get_all_messages?chat_id=${encodeURIComponent(chat_id)}&page=${page}&page_size=${page_size}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to fetch messages: ${res.status}`);
+  return await res.json();
+}
+
+export async function exportMessages({ session_id, adminEmail }: { session_id: string; adminEmail: string }): Promise<void> {
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_messages?session_id=${encodeURIComponent(session_id)}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export messages: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  a.download = 'messages_export.csv';
   a.click();
   URL.revokeObjectURL(urlObject);
 }

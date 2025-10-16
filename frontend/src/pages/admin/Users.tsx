@@ -50,14 +50,14 @@ const usersColumns = [
     key: "id",
     header: "User ID",
     width: "min-w-[140px]",
-    render: (row) => <span className="font-medium text-gray-800">#{row.id}</span>,
+    render: (row) => <span className="font-medium text-gray-600">#{row.id}</span>,
     sortValue: (row) => row.id,
   },
   {
     key: "conversations",
     header: "Conversations",
     width: "min-w-[140px]",
-    render: (row) => <span className="text-gray-900 font-medium">{row.conversations}</span>,
+    render: (row) => <span className="text-gray-600 font-medium">{row.conversations}</span>,
     sortValue: (row) => row.conversations,
     align: "text-left",
   },
@@ -103,7 +103,7 @@ const ICONS = {
             { title: "Total Users", value: String(res.total_count), icon: <FaUsers color="#1B8EA6" /> },
             { title: "Active Users", value: String(res.items.filter(u => u.is_active === 1).length), icon: <FaUserCheck color="#1B8EA6" /> },
             { title: "Inactive Users", value: String(res.items.filter(u => u.is_active !== 1).length), icon: <FaUserTimes color="#1B8EA6" /> },
-            { title: "New Users", value: "-", icon: <FaUserPlus color="#1B8EA6" /> },
+            // { title: "New Users", value: "-", icon: <FaUserPlus color="#1B8EA6" /> },
           ]);
         } catch (e) {
           setUsers([]);
@@ -153,7 +153,7 @@ const ICONS = {
                   className="appearance-none pr-9 pl-4 py-2 rounded-full border border-gray-300 text-sm text-slate-700 flex items-center gap-2"
                   onClick={() => setStatusDropdownOpen(o => !o)}
                 >
-                  <span>Filter: {status === 'all' ? 'All' : status === 'active' ? 'Active' : 'Inactive'}</span>
+                  <span>Status: {status === 'all' ? 'All' : status === 'active' ? 'Active' : 'Inactive'}</span>
                 </button>
                 <CustomDropdown
                   open={statusDropdownOpen}
