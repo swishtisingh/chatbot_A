@@ -57,9 +57,13 @@ def get_paginated_all_chats(
         where_sub.append("s.user_id = :uid")
         params["uid"] = user_id
 
-    if from_dt and to_dt:
-        where_outer.append("la.last_activity >= :from_dt AND la.last_activity < :to_dt")
-        params.update({"from_dt": from_dt, "to_dt": to_dt})
+    if from_dt:
+        where_outer.append("la.last_activity >= :from_dt")
+        params["from_dt"] = from_dt
+    if to_dt:
+        where_outer.append("la.last_activity < :to_dt")
+        params["to_dt"] = to_dt
+
 
     where_sid = ""
     if where_sub:
@@ -104,33 +108,61 @@ def get_paginated_all_chats(
         "data": rows,
     }
 
-def export_all_sessions():
-    query = text("""
+def export_all_sessions() -> bytes:
+    """
+    Return CSV (bytes) for sessions export WITHOUT the `session_id` column.
+    Columns: title, session_date, positive_feedback, negative_feedback
+    """
+    # NOTE: keep your existing SQL as-is if you like; we will just not write session_id.
+    sql = text("""
+        WITH last_act AS (
+          SELECT
+            s.session_id,
+            s.title,
+            COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+          FROM sessions s
+          LEFT JOIN messages m ON m.session_id = s.session_id
+          GROUP BY s.session_id, s.title
+        ),
+        fb AS (
+          SELECT
+            f.session_id,
+            SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
+            SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
+          FROM feedback f
+          GROUP BY f.session_id
+        )
         SELECT
-        s.session_id,
-        s.title,
-        DATE(s.started_utc) AS session_date,
-        COALESCE(SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END), 0) AS positive_feedback,
-        COALESCE(SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END), 0) AS negative_feedback
-        FROM sessions s
-        LEFT JOIN feedback f ON f.session_id = s.session_id
-        GROUP BY s.session_id, s.title, session_date
-        ORDER BY session_date DESC;
-        """)
-    with ENGINE.begin() as conn:
-        rows = conn.execute(query).mappings().all()
-    output = io.StringIO()
-    writer = csv.writer(output)
-    # Write header
-    writer.writerow(["session_id", "title", "session_date", "positive_feedback", "negative_feedback"])
-    # Write data rows
-    for row in rows:
-        writer.writerow([row["session_id"], row["title"], row["session_date"], row["positive_feedback"], row["negative_feedback"]])
+          la.session_id,                                -- we SELECT it but won't write it
+          la.title,
+          DATE(la.last_activity) AS session_date,
+          COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+          COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        FROM last_act la
+        LEFT JOIN fb ON fb.session_id = la.session_id
+        ORDER BY la.last_activity DESC
+    """)
 
-    # Move to beginning of stream
-    output.seek(0)
-    csv_data = output.getvalue()
-    return csv_data
+    with ENGINE.begin() as conn:
+        rows = conn.execute(sql).mappings().all()
+
+    # Build CSV without session_id
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    headers = ["title", "session_date", "positive_feedback", "negative_feedback"]
+    writer.writerow(headers)
+
+    for r in rows:
+        writer.writerow([
+            (r.get("title") or ""),
+            (str(r.get("session_date") or "")),
+            int(r.get("positive_feedback") or 0),
+            int(r.get("negative_feedback") or 0),
+        ])
+
+    data = buf.getvalue().encode("utf-8-sig")  # BOM for Excel friendliness
+    buf.close()
+    return data
 
 def export_all_messages(session_id: int):
     query = text("""
