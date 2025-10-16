@@ -841,12 +841,28 @@ def ask(
     # 1) log user message
     insert_message(session_id, user_id, role="user", text_msg=req.question)
 
-    # hooks: non-blocking
-    try:
-        ensure_title_from_first_user_msg(session_id)
-        update_session_activity(session_id)
-    except Exception:
-        pass
+    ln = None
+    if getattr(req, "lang", None):
+        ln = _norm_lang(req.lang)
+
+    with ENGINE.begin() as cx:
+        if not ln:
+            # read any lang set by categories/subcategories/questions
+            ln = cx.execute(
+                text("SELECT lang FROM sessions WHERE session_id=:sid"),
+                {"sid": session_id},
+            ).scalar()
+        if ln:
+            cx.execute(
+                text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
+                {"ln": ln, "sid": session_id},
+            )
+        # hooks: non-blocking
+        try:
+            ensure_title_from_first_user_msg(session_id)
+            update_session_activity(session_id)
+        except Exception:
+            pass
 
     # --- METRICS TIMER START ---
     t0 = time.perf_counter()
@@ -1013,7 +1029,25 @@ def get_categories(
 ):
     print("Categories endpoint hit!")
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
-
+    
+    ln = _norm_lang(lang) if isinstance(lang, str) else None
+    if ln:
+        # make sure the session row exists, then set lang
+        with ENGINE.begin() as cx:
+            # create the session row if not present (no-op if already exists)
+            cx.execute(
+                text("""
+                    INSERT INTO sessions (session_id, user_id, title, started_utc, created_at, updated_at, last_activity_at)
+                    VALUES (:sid, :uid, NULL, NOW(), NOW(), NOW(), NOW())
+                    ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)
+                """),
+                {"sid": session_id, "uid": user_id or "anon_user"},
+            )
+            # force set language for analytics filter
+            cx.execute(
+                text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
+                {"ln": ln, "sid": session_id},
+            )
     
 
     # Fetch categories
@@ -1049,6 +1083,26 @@ def get_subcategories(
 ):
     
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
+    ln = _norm_lang(lang) if isinstance(lang, str) else None
+    if ln:
+        # make sure the session row exists, then set lang
+        with ENGINE.begin() as cx:
+            # create the session row if not present (no-op if already exists)
+            cx.execute(
+                text("""
+                    INSERT INTO sessions (session_id, user_id, title, started_utc, created_at, updated_at, last_activity_at)
+                    VALUES (:sid, :uid, NULL, NOW(), NOW(), NOW(), NOW())
+                    ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)
+                """),
+                {"sid": session_id, "uid": user_id or "anon_user"},
+            )
+            # force set language for analytics filter
+            cx.execute(
+                text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
+                {"ln": ln, "sid": session_id},
+            )
+
+
 
     
 
@@ -1089,6 +1143,24 @@ def get_questions(
     x_session_id: Optional[str] = Header(default=None)
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
+    ln = _norm_lang(lang) if isinstance(lang, str) else None
+    if ln:
+        # make sure the session row exists, then set lang
+        with ENGINE.begin() as cx:
+            # create the session row if not present (no-op if already exists)
+            cx.execute(
+                text("""
+                    INSERT INTO sessions (session_id, user_id, title, started_utc, created_at, updated_at, last_activity_at)
+                    VALUES (:sid, :uid, NULL, NOW(), NOW(), NOW(), NOW())
+                    ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)
+                """),
+                {"sid": session_id, "uid": user_id or "anon_user"},
+            )
+            # force set language for analytics filter
+            cx.execute(
+                text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
+                {"ln": ln, "sid": session_id},
+            )
 
     
 
@@ -1132,6 +1204,24 @@ def get_answer(
 ):
     # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) 
+    ln = _norm_lang(lang) if isinstance(lang, str) else None
+    if ln:
+        # make sure the session row exists, then set lang
+        with ENGINE.begin() as cx:
+            # create the session row if not present (no-op if already exists)
+            cx.execute(
+                text("""
+                    INSERT INTO sessions (session_id, user_id, title, started_utc, created_at, updated_at, last_activity_at)
+                    VALUES (:sid, :uid, NULL, NOW(), NOW(), NOW(), NOW())
+                    ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)
+                """),
+                {"sid": session_id, "uid": user_id or "anon_user"},
+            )
+            # force set language for analytics filter
+            cx.execute(
+                text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
+                {"ln": ln, "sid": session_id},
+            )
 
     # Log user action
     insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
@@ -1517,9 +1607,9 @@ def insights_summary(
     week: Optional[int] = None,
     lang: Optional[str] = Query(None, description="language filter: en | ja"),
     active_window_seconds: int = 120,
+    download: Optional[str] = Query(None, description="top = export Top Queries as Excel"),
     _: str = Depends(admin_guard),
 ):
-    
     # ---- window + common fragments ----
     start_utc, end_utc = _window_for(view, year, month, week)
     s_str = start_utc.strftime("%Y-%m-%d %H:%M:%S")
@@ -1538,15 +1628,10 @@ def insights_summary(
     aw = max(5, min(active_window_seconds, 3600))
 
     def expand_simple(rows: list[dict]) -> list[dict]:
-        # rows like [{"b": 1, "c": 10}, ...] → [{"label":"W1","value":10}, ...]
         by = {int(r["b"]): int(r["c"]) for r in rows}
-        out = []
-        for i, lab in enumerate(labels, start=1):
-            out.append({"label": lab, "value": by.get(i, 0)})
-        return out
+        return [{"label": lab, "value": by.get(i, 0)} for i, lab in enumerate(labels, start=1)]
 
     def expand_um(rows: list[dict]) -> list[dict]:
-        # rows like [{"b":1,"ok":5,"mis":2}, ...] → [{"label":"W1","understood":5,"misunderstood":2}, ...]
         by = {int(r["b"]): (int(r["ok"]), int(r["mis"])) for r in rows}
         out = []
         for i, lab in enumerate(labels, start=1):
@@ -1561,17 +1646,15 @@ def insights_summary(
             text("SELECT COUNT(*) FROM project_members WHERE is_active=1")
         ).scalar() or 0
 
-        # 2) active users (snapshot) = distinct human users in last N seconds
+        # 2) active users (snapshot) = distinct human users in last N seconds (LANG-INDEPENDENT)
         active_users = cx.execute(
-            text(f"""
+            text("""
                 SELECT COUNT(DISTINCT m.user_id)
                 FROM messages m
-                LEFT JOIN sessions s ON s.session_id = m.session_id
-                WHERE m.role='user'
-                  AND m.ts >= (NOW() - INTERVAL :aw SECOND)
-                  {cond_lang}
+                WHERE m.role = 'user'
+                  AND m.created_utc >= (NOW() - INTERVAL :aw SECOND)
             """),
-            {"aw": aw, **bind_lang},
+            {"aw": aw},
         ).scalar() or 0
 
         # 3) chats in the window
@@ -1604,13 +1687,17 @@ def insights_summary(
         bot_cnt = int(row.get("bot_cnt") or 0)
         understood_pct = round((ok_cnt * 100.0 / bot_cnt), 2) if bot_cnt else 0.0
 
-        # 5) positive ratings
+        # 5) positive ratings (NOW WITH LANGUAGE FILTER)
         positive_ratings = cx.execute(
-            text("""
-                SELECT COUNT(*) FROM feedback
-                WHERE rating > 0 AND created_utc >= :s AND created_utc < :e
+            text(f"""
+                SELECT COUNT(*)
+                FROM feedback f
+                LEFT JOIN sessions s ON s.session_id = f.session_id
+                WHERE f.rating > 0
+                  AND f.created_utc >= :s AND f.created_utc < :e
+                  {cond_lang}
             """),
-            {"s": s_str, "e": e_str},
+            {"s": s_str, "e": e_str, **bind_lang},
         ).scalar() or 0
 
         # ===== Series for charts =====
@@ -1674,11 +1761,39 @@ def insights_summary(
                   {cond_lang}
                 GROUP BY label
                 ORDER BY c DESC
-                LIMIT 6
+                LIMIT 10
             """),
             {"s": s_str, "e": e_str, **bind_lang},
         ).mappings().all()
 
+    # ----- OPTIONAL DOWNLOAD (inside the same API) -----
+    if download and download.lower() in {"top", "top_queries"}:
+        from fastapi.responses import StreamingResponse
+        import io, xlsxwriter
+        buf = io.BytesIO()
+        wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+        ws = wb.add_worksheet("Top Queries")
+        hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
+        cell = wb.add_format({"border": 1, "text_wrap": True})
+        ws.write(0, 0, "FAQ", hdr)
+        ws.write(0, 1, "Count", hdr)
+        r = 1
+        for row in rows_top:
+            ws.write(r, 0, (row["label"] or "").strip(), cell)
+            ws.write_number(r, 1, int(row["c"] or 0), cell)
+            r += 1
+        ws.set_column(0, 0, 80)
+        ws.set_column(1, 1, 12)
+        wb.close()
+        buf.seek(0)
+        fname = f"top_queries_{(lang_norm or 'all')}_{view}.xlsx"
+        return StreamingResponse(
+            buf,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+
+    # ----- Normal JSON response -----
     return {
         "window": {
             "view": view,
@@ -1858,18 +1973,19 @@ from user_manage import get_paginated_all_chats, export_all_sessions, export_all
 def get_all_chats(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
+    # NEW (all optional):
+    user_id: str | None = Query(None, description="Filter by users.user_id"),
     from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
-    to_date: date   | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date:   date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
     _: str = Depends(admin_guard),
 ):
-    from_dt = None
-    to_dt   = None
+    from_dt = to_dt = None
     if from_date and to_date:
-        # inclusive end → next-day at 00:00
+        # inclusive end
         from_dt = datetime.combine(from_date, datetime.min.time())
         to_dt   = datetime.combine(to_date + timedelta(days=1), datetime.min.time())
 
-    return get_paginated_all_chats(page, page_size, from_dt=from_dt, to_dt=to_dt)
+    return get_paginated_all_chats(page, page_size, from_dt=from_dt, to_dt=to_dt, user_id=user_id)
 
 @app.get("/admin/export_sessions")
 async def export_sessions_to_csv(_: str = Depends(admin_guard),):
@@ -1889,6 +2005,88 @@ async def export_messages_to_csv(session_id: str, _: str = Depends(admin_guard),
         headers={"Content-Disposition": f"attachment; filename=chats_{title}.csv"}
     )
 
+@app.get("/admin/export_top_queries")
+def export_top_queries_excel(
+    view: Granularity = "weekly",
+    year: int | None = None,
+    month: int | None = None,
+    week: int | None = None,
+    lang: str | None = Query(None, description="en | ja"),
+    limit: int = Query(50, ge=1, le=500),
+    active_window_seconds: int = Query(120, ge=5, le=3600),  # kept for parity with summary
+    _: str = Depends(admin_guard),
+):
+    """
+    Export 'Most Asked Queries' as Excel with 2 columns:
+    - FAQ  (message_text shown in the tile)
+    - Count
+    Matches the Summary tile logic (date window + optional lang).
+    """
+
+    # 1) Time window (same helper you already use)
+    start_dt, end_dt = _window_for(view=view, year=year, month=month, week=week)  # returns datetimes
+
+    # 2) Optional language condition (same semantics as summary)
+    cond_lang = " AND s.lang = :lang" if (lang and _norm_lang(lang)) else ""
+    params = {
+        "start": start_dt,
+        "end": end_dt,
+        "limit": limit,
+    }
+    if cond_lang:
+        params["lang"] = _norm_lang(lang)
+
+    # 3) Query = same as top-queries (role='user' only)
+    sql = text(f"""
+        SELECT
+            m.message_text AS label,
+            COUNT(*)       AS value
+        FROM messages m
+        LEFT JOIN sessions s ON s.session_id = m.session_id
+        WHERE m.role = 'user'
+          AND m.created_utc >= :start
+          AND m.created_utc <  :end
+          {cond_lang}
+        GROUP BY m.message_text
+        ORDER BY value DESC
+        LIMIT :limit
+    """)
+
+    with ENGINE.begin() as cx:
+        rows = cx.execute(sql, params).mappings().all()
+
+    # 4) Build XLSX in-memory (2 columns: FAQ, Count)
+    import io, xlsxwriter
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Most Asked")
+
+    hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
+    cell = wb.add_format({"border": 1, "text_wrap": True})
+
+    ws.write(0, 0, "FAQ", hdr)
+    ws.write(0, 1, "Count", hdr)
+
+    r = 1
+    for row in rows:
+        # keep exactly what the tile shows
+        label = (row["label"] or "").strip()
+        value = int(row["value"] or 0)
+        ws.write(r, 0, label, cell)
+        ws.write_number(r, 1, value, cell)
+        r += 1
+
+    ws.set_column(0, 0, 80)  # FAQ width
+    ws.set_column(1, 1, 12)  # Count width
+
+    wb.close()
+    buf.seek(0)
+    filename = f"top_queries_{( _norm_lang(lang) or 'all')}_{view}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 @app.get("/admin/chats/filter")
 def get_filtered_chats(

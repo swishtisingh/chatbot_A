@@ -10,26 +10,31 @@ import io
 from datetime import datetime
 #----------------------chats-------------------------
 
-def get_paginated_all_chats(page: int = 1, page_size: int = 10,
-                            from_dt: datetime | None = None, to_dt: datetime | None = None):
+def get_paginated_all_chats(
+    page: int = 1,
+    page_size: int = 10,
+    from_dt: datetime | None = None,
+    to_dt: datetime | None = None,
+    user_id: str | None = None,
+):
     page = max(1, int(page))
     page_size = max(1, min(int(page_size), 100))
     offset = (page - 1) * page_size
 
-    # last_activity = last message ts OR session start
-    # (yehi pattern aap app ke dusre parts me already use kar rahe ho)  # ref
-    # COALESCE(MAX(m.created_utc), s.started_utc)                       # :contentReference[oaicite:3]{index=3}
-
+    # Build WHERE clauses
+    # We compute last_activity = MAX(message.ts) fallback to session start (same pattern you already use)
     base_cte = """
         WITH last_act AS (
           SELECT
             s.session_id,
             s.title,
+            s.user_id AS owner_user_id,
             COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
           FROM sessions s
           LEFT JOIN messages m
             ON m.session_id = s.session_id
-          GROUP BY s.session_id, s.title
+          {where_sid}
+          GROUP BY s.session_id, s.title, s.user_id
         ),
         fb AS (
           SELECT
@@ -41,12 +46,31 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10,
         )
     """
 
-    where_window = ""
+    # dynamic filters
+    where_sub = []        # filters applied inside the CTE (on sessions)
+    where_outer = []      # filters applied after CTE (on last_activity)
+
+    params = {"limit": page_size, "offset": offset}
+
+    if user_id:
+        # session owner filter (your schema stores user_id on sessions too)
+        where_sub.append("s.user_id = :uid")
+        params["uid"] = user_id
+
     if from_dt and to_dt:
-        where_window = "WHERE la.last_activity >= :from_dt AND la.last_activity < :to_dt"
+        where_outer.append("la.last_activity >= :from_dt AND la.last_activity < :to_dt")
+        params.update({"from_dt": from_dt, "to_dt": to_dt})
+
+    where_sid = ""
+    if where_sub:
+        where_sid = "WHERE " + " AND ".join(where_sub)
+
+    outer_where = ""
+    if where_outer:
+        outer_where = "WHERE " + " AND ".join(where_outer)
 
     data_sql = text(f"""
-        {base_cte}
+        {base_cte.format(where_sid=where_sid)}
         SELECT
           la.session_id,
           la.title,
@@ -55,32 +79,28 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10,
           COALESCE(fb.negative_feedback, 0) AS negative_feedback
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
-        {where_window}
+        {outer_where}
         ORDER BY la.last_activity DESC
         LIMIT :limit OFFSET :offset
     """)
 
     count_sql = text(f"""
-        {base_cte}
+        {base_cte.format(where_sid=where_sid)}
         SELECT COUNT(*) AS total
         FROM last_act la
-        {where_window}
+        {outer_where}
     """)
-
-    params = {"limit": page_size, "offset": offset}
-    if from_dt and to_dt:
-        params.update({"from_dt": from_dt, "to_dt": to_dt})
 
     with ENGINE.begin() as conn:
         rows = conn.execute(data_sql, params).mappings().all()
-        total_sessions = conn.execute(count_sql, params).mappings().first()["total"]
+        total = conn.execute(count_sql, params).mappings().first()["total"]
 
-    total_pages = math.ceil(total_sessions / page_size) if page_size else 1
+    total_pages = math.ceil(total / page_size) if page_size else 1
     return {
         "page": page,
         "page_size": page_size,
         "total_pages": total_pages,
-        "total_sessions": total_sessions,
+        "total_sessions": total,
         "data": rows,
     }
 
