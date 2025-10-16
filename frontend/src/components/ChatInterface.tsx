@@ -98,6 +98,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     const inputRef = useRef(null);
     const suggestionsRef = useRef(null);
     const debounceTimeoutRef = useRef(null);
+    const hasCalledHistoryUpdateRef = useRef(false);
 
     // Function to convert markdown links to HTML
     const convertMarkdownLinksToHtml = (text) => {
@@ -510,6 +511,8 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         if (debounceTimeoutRef.current) {
           clearTimeout(debounceTimeoutRef.current);
         }
+        // Reset history update flag for new session
+        hasCalledHistoryUpdateRef.current = false;
       },
       loadSessionMessages: (sessionData) => {
         // Check if this is a loading state
@@ -543,6 +546,9 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         setQuestions([]);
         setWelcomeMessage("");
         setFeedbackState({});
+
+        // Mark history as already updated since we're loading an existing session
+        hasCalledHistoryUpdateRef.current = true;
 
         // Initialize feedback state based on ratings from API
         const newFeedbackState = {};
@@ -623,6 +629,12 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
           if (askResponse.success && askResponse.data) {
             const { answer, confidence, source, mode, message_id } = askResponse.data;
+
+            // Trigger history update callback only once for the first message in a new session
+            if (onHistoryUpdate && !hasCalledHistoryUpdateRef.current) {
+              onHistoryUpdate();
+              hasCalledHistoryUpdateRef.current = true;
+            }
 
             // Clean up the answer (remove quotes if they exist at the beginning and end)
             let cleanAnswer = answer;
@@ -978,6 +990,9 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       // Only call API and set up initial state if not already expanded
       if (!isExpanded) {
         setIsExpanded(true);
+
+        // Reset history update flag for new session
+        hasCalledHistoryUpdateRef.current = false;
 
         // Create a new session when user clicks the input box
         try {

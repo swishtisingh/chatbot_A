@@ -217,7 +217,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               <Button
                 variant="ghost"
                 onClick={handleDashboardClick}
-                className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="flex items-center gap-2 px-3 py-2 bg-[#F6F6F6] hover:bg-gray-50 rounded-full transition-colors"
               >
                 <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
                 <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
@@ -227,7 +227,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               <Button
                 variant="ghost"
                 onClick={handleChatbotClick}
-                className="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="flex items-center gap-2 px-3 py-2 bg-[#F6F6F6] hover:bg-gray-100 rounded-full transition-colors"
               >
                 <MessageSquare className="w-4 h-4" style={{ color: '#006F88' }} />
                 <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>HR Chatbot</span>
