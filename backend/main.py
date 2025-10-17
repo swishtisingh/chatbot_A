@@ -1206,7 +1206,7 @@ def get_answer(
 ):
     # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) 
-    insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
+    insert_message(session_id, user_id, role="user", text_msg=f"{question}")
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1695,14 +1695,14 @@ def insights_summary(
             text(f"""
                 SELECT COUNT(*)
                 FROM feedback f
-                LEFT JOIN sessions s ON s.session_id = f.session_id
+                LEFT JOIN messages m ON m.id = f.message_id
+                LEFT JOIN sessions s ON s.session_id = m.session_id
                 WHERE f.rating > 0
-                  AND f.created_utc >= :s AND f.created_utc < :e
-                  {cond_lang}
+                AND f.created_utc >= :s AND f.created_utc < :e
+                {cond_lang}
             """),
             {"s": s_str, "e": e_str, **bind_lang},
         ).scalar() or 0
-
         # ===== Series for charts =====
         # Chats series
         rows_chats = cx.execute(

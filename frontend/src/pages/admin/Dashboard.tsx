@@ -361,7 +361,7 @@ export default function DashboardPage() {
             <div className="text-base text-gray-700 font-medium">Chats</div>
             <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
           </div>
-          <div className="text-2xl font-semibold mb-2">{kpiItems[2]?.value ?? "-"}</div>
+          <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[2]?.value ?? "-"}</div>
           <ResponsiveContainer width="100%" height="70%">
             <AreaChart data={chatsSeries} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
               <defs>
@@ -392,7 +392,7 @@ export default function DashboardPage() {
             <div className="text-base text-gray-700 font-medium">New Users</div>
             <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
           </div>
-          <div className="text-2xl font-semibold mb-2">{kpiItems[0]?.value ?? "-"}</div>
+          <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[0]?.value ?? "-"}</div>
           <ResponsiveContainer width="100%" height="70%">
             <AreaChart data={newUsersSeries} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
               <defs>
@@ -493,7 +493,7 @@ export default function DashboardPage() {
               >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="week" tickLine={false} axisLine={false} />
-                <YAxis tickLine={false} axisLine={false} domain={[0, 80]} ticks={[0, 20, 40, 60, 80]} />
+                <YAxis tickLine={false} axisLine={false} domain={[0, 80]} ticks={[0, 100, 200, 300, 400]} />
                 <Tooltip />
                 <Bar dataKey="understood" stackId="a" fill="#0C6879" radius={[8, 8, 0, 0]} />
                 <Bar dataKey="misunderstood" stackId="a" fill="#9EDBE6" radius={[8, 8, 0, 0]} />
