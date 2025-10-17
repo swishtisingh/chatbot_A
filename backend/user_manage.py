@@ -279,58 +279,78 @@ def get_filtered_chats_(chat_id: str | None,
         "data": rows,
     }
 
-def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status: str = "all"):
+def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, status: str = "all"):
     """
-    status:
-      - 'all'     -> all messages
-      - 'success' -> only bot messages with is_failed = 0
-      - 'failed'  -> only bot messages with is_failed <> 0
+    Returns messages of a conversation with ONLY feedback.comments (if present).
+    status: all | success | failed
     """
     page = max(1, int(page or 1))
-    page_size = max(1, min(int(page_size or 10), 200))
+    page_size = max(1, min(200, int(page_size or 10)))
     offset = (page - 1) * page_size
 
-    where = ["m.session_id = :sid"]
-    params = {"sid": chat_id, "limit": page_size, "offset": offset}
+    # filter
+    status = (status or "all").strip().lower()
+    if status == "success":
+        status_sql = "AND m.role='bot' AND COALESCE(m.is_failed,0)=0"
+    elif status == "failed":
+        status_sql = "AND m.role='bot' AND COALESCE(m.is_failed,0)<>0"
+    else:
+        status_sql = ""
 
-    st = (status or "all").strip().lower()
-    if st == "success":
-        where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) = 0")
-    elif st == "failed":
-        where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) <> 0")
-    # else 'all' -> no extra condition
-
-    where_sql = " AND ".join(where)
-
-    count_sql = text(f"SELECT COUNT(*) FROM messages m WHERE {where_sql}")
-    data_sql = text(f"""
+    # latest feedback per message (by created_utc)
+    sql = text(f"""
+        WITH fb AS (
+          SELECT f.*
+          FROM feedback f
+          JOIN (
+            SELECT message_id, MAX(created_utc) AS max_utc
+            FROM feedback
+            GROUP BY message_id
+          ) x ON x.message_id = f.message_id AND x.max_utc = f.created_utc
+        )
         SELECT
-          m.id, m.session_id, m.role, m.message_text, m.intent,
-          COALESCE(m.is_failed,0) AS is_failed, m.created_utc
+          m.id,
+          m.session_id,
+          m.role,
+          m.message_text,
+          m.message_html,
+          COALESCE(m.is_failed,0) AS is_failed,
+          m.intent,
+          m.created_utc,
+          fb.comments AS feedback_comments
         FROM messages m
-        WHERE {where_sql}
+        LEFT JOIN fb ON fb.message_id = m.id
+        WHERE m.session_id = :sid
+          {status_sql}
         ORDER BY m.created_utc ASC, m.id ASC
         LIMIT :limit OFFSET :offset
     """)
 
-    with ENGINE.begin() as cx:
-        total = cx.execute(count_sql, params).scalar() or 0
-        rows  = cx.execute(data_sql, params).mappings().all()
+    count_sql = text(f"""
+        SELECT COUNT(*)
+        FROM messages m
+        WHERE m.session_id = :sid
+          {status_sql}
+    """)
 
+    with ENGINE.begin() as cx:
+        total = int(cx.execute(count_sql, {"sid": session_id}).scalar() or 0)
+        rows  = cx.execute(sql, {"sid": session_id, "limit": page_size, "offset": offset}).mappings().all()
+
+    # shape: include ONLY comments from feedback
     data = []
     for r in rows:
-        is_failed = int(r["is_failed"] or 0)
-        status_h  = "Success" if (r["role"] == "bot" and is_failed == 0) else (
-                    "Failed"  if (r["role"] == "bot" and is_failed != 0) else "")
         data.append({
-            "id": r["id"],
+            "id": int(r["id"]),
             "session_id": r["session_id"],
             "role": r["role"],
             "message_text": r["message_text"],
+            "message_html": r["message_html"],
+            "is_failed": int(r["is_failed"] or 0),
             "intent": r["intent"],
-            "is_failed": is_failed,
-            "status": status_h,
             "created_utc": r["created_utc"],
+            # only this field from feedback:
+            "comments": (r.get("feedback_comments") or "").strip() if r.get("feedback_comments") else None,
         })
 
     return {

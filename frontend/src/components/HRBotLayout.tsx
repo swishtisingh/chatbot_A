@@ -335,7 +335,7 @@ const HRBotLayout = () => {
           showMobileMenu={isMobile}
         />
 
-        <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
+        <main className="relative flex flex-col overflow-y-auto bg-gray-50" style={{ height: 'calc(100vh - 100px)' }}>
           <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} onHistoryUpdate={handleHistoryUpdate} onSessionCreated={handleSessionCreated} />
         </main>
       </div>
