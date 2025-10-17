@@ -235,11 +235,11 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             )}
           </>
         )}
-        <Button variant="ghost" size="icon" onClick={handleInfoClick}>
+        {/* <Button variant="ghost" size="icon" onClick={handleInfoClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Info className="w-4 h-4 text-blue-600" />
           </div>
-        </Button>
+        </Button> */}
         <Button variant="ghost" size="icon" onClick={handleEmailClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Mail className="w-4 h-4 text-blue-600" />
