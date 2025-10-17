@@ -724,17 +724,14 @@ def sessions_messages(
     """
     Return messages for a session and hydrate bot texts:
     replace '{{input.text}}' (and spaced variants) with the last user message.
-    Compatible with SQLAlchemy 2.x (use Engine.begin()).
     """
-    # NOTE: _resolve_ids is your existing helper; since session_id is provided,
-    # it won't create a NEW session.
     user_id, _sid = _resolve_ids(x_user_id, session_id)
 
-    # defensive clamp
     MAX_LIMIT = 500
     lim = max(1, min(limit, MAX_LIMIT))
 
-    # fetch with SQLAlchemy 2.x pattern
+    # NOTE: extra filter -> hide old audit-style user lines "Get answer for: ...".
+    # This removes the visible duplicate without touching DB data.
     with ENGINE.begin() as cx:
         rows = cx.execute(
             text("""
@@ -757,6 +754,7 @@ def sessions_messages(
                 FROM messages m
                 WHERE m.session_id = :sid
                   AND m.user_id    = :uid
+                  AND NOT (m.role = 'user' AND m.message_text LIKE 'Get answer for:%')
                 ORDER BY m.id ASC
                 LIMIT :lim
             """),
@@ -764,7 +762,6 @@ def sessions_messages(
         ).mappings().all()
 
     # hydrate placeholders in bot messages
-    # Replace any of: {{input.text}}, {{ input.text }}, etc.
     placeholder_re = re.compile(r"\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
 
     hydrated = []
@@ -781,6 +778,7 @@ def sessions_messages(
         hydrated.append(d)
 
     return {"items": hydrated}
+
 
 @app.post("/sessions/{session_id}/end")     # Mark session as ended (optional UX
 def sessions_end(session_id: str, x_user_id: Optional[str] = Header(default=None)):
@@ -1063,7 +1061,7 @@ def get_categories(
     # Log bot response and capture message id
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=f"Available categories: {[b['label'] for b in buttons]}"
+        text_msg=f"{[b['label'] for b in buttons]}"
     )
 
     # Return categories response including message id
@@ -1124,7 +1122,7 @@ def get_subcategories(
     # Log bot response and capture message id
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=f"Available subcategories: {[b['label'] for b in buttons]}"
+        text_msg=f"{[b['label'] for b in buttons]}"
     )
 
     # Return response including message id
@@ -1186,7 +1184,7 @@ def get_questions(
     # Log bot response and capture message_id
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=f"Available questions: {[b['label'] for b in buttons]}"
+        text_msg=f"{[b['label'] for b in buttons]}"
     )
 
     # Return questions response including message_id
@@ -1227,7 +1225,7 @@ def get_answer(
             )
 
     # Log user action
-    insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
+    insert_message(session_id, user_id, role="user", text_msg=f"{question}")
 
     # Fetch answer
     handler = get_handler(lang)
