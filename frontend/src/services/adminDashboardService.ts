@@ -104,6 +104,71 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
   if (!res.ok) throw new Error(`Failed to fetch dashboard summary: ${res.status}`);
   return await res.json();
 }
+
+// --- Admin Insights (port 8010) ---
+interface AdminInsightsParams extends DashboardSummaryParams {
+  adminEmail: string;
+}
+
+// Calls the insights summary on port 8010 (non-download), mainly to mirror provided curl
+export async function getDashboardSummary8010(params: AdminInsightsParams): Promise<DashboardSummaryResponse> {
+  const {
+    view,
+    year,
+    month,
+    lang,
+    week,
+    active_window_seconds = 15,
+    adminEmail,
+  } = params;
+  const weekPart = typeof week === 'number' ? `&week=${week}` : '';
+  const monthPart = typeof month === 'number' ? `&month=${month}` : '';
+  const url = `${API_BASE_URL}/insights/summary?view=${view}&year=${year}${monthPart}${weekPart}&lang=${lang}&active_window_seconds=${active_window_seconds}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to fetch dashboard summary (8010): ${res.status}`);
+  return await res.json();
+}
+
+// Triggers a download of Top Queries from insights summary (port 8010) using download=top
+export async function exportTopQueries8010(params: AdminInsightsParams): Promise<void> {
+  const {
+    view,
+    year,
+    month,
+    lang,
+    week,
+    active_window_seconds = 120,
+    adminEmail,
+  } = params;
+  const weekPart = typeof week === 'number' ? `&week=${week}` : '';
+  const monthPart = typeof month === 'number' ? `&month=${month}` : '';
+  const url = `${API_BASE_URL}/insights/summary?view=${view}&year=${year}${monthPart}${weekPart}&lang=${lang}&active_window_seconds=${active_window_seconds}&download=top`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export top queries (8010): ${res.status}`);
+  const disposition = res.headers.get('content-disposition') || '';
+  const defaultName = 'top_queries.csv';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const fileName = decodeURIComponent(match?.[1] || match?.[2] || defaultName);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
 // Renamed from membersService to adminDashboardService
 // const API_BASE_URL = process.env.NODE_ENV === "development"
 //   ? "http://192.168.100.205:8000"
@@ -189,8 +254,25 @@ export interface GetAllChatsResponse {
   }>;
 }
 
-export async function getAllChats({ page = 1, page_size = 10, adminEmail }: { page?: number; page_size?: number; adminEmail: string }): Promise<GetAllChatsResponse> {
-  const url = `${API_BASE_URL}/admin/allchats?page=${page}&page_size=${page_size}`;
+// export async function getAllChats({ page = 1, page_size = 10, adminEmail }: { page?: number; page_size?: number; adminEmail: string }): Promise<GetAllChatsResponse> {
+//   const url = `${API_BASE_URL}/admin/allchats?page=${page}&page_size=${page_size}`;
+//   const res = await fetch(url, {
+//     method: 'GET',
+//     headers: {
+//       'accept': 'application/json',
+//       'x-admin-email': adminEmail,
+//     },
+//   });
+//   if (!res.ok) throw new Error(`Failed to fetch chats: ${res.status}`);
+//   return await res.json();
+// }
+
+// 8010 variant with user_id and date range
+export async function getAllChats({ page = 1, page_size = 10, adminEmail, user_id, from_date, to_date }: { page?: number; page_size?: number; adminEmail: string; user_id?: string | number; from_date?: string; to_date?: string; }): Promise<GetAllChatsResponse> {
+  const userIdPart = user_id ? `&user_id=${encodeURIComponent(String(user_id))}` : '';
+  const fromPart = from_date ? `&from_date=${encodeURIComponent(from_date)}` : '';
+  const toPart = to_date ? `&to_date=${encodeURIComponent(to_date)}` : '';
+  const url = `${API_BASE_URL}/admin/allchats?page=${page}&page_size=${page_size}${userIdPart}${fromPart}${toPart}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -198,7 +280,7 @@ export async function getAllChats({ page = 1, page_size = 10, adminEmail }: { pa
       'x-admin-email': adminEmail,
     },
   });
-  if (!res.ok) throw new Error(`Failed to fetch chats: ${res.status}`);
+  if (!res.ok) throw new Error(`Failed to fetch chats (8010): ${res.status}`);
   return await res.json();
 }
 
@@ -254,8 +336,9 @@ export interface GetAllMessagesResponse {
   }>;
 }
 
-export async function getAllMessages({ chat_id, page = 1, page_size = 10, adminEmail }: { chat_id: string; page?: number; page_size?: number; adminEmail: string }): Promise<GetAllMessagesResponse> {
-  const url = `${ADMIN_API2_BASE_URL}/admin/get_all_messages?chat_id=${encodeURIComponent(chat_id)}&page=${page}&page_size=${page_size}`;
+export async function getAllMessages({ chat_id, page = 1, page_size = 10, adminEmail, status }: { chat_id: string; page?: number; page_size?: number; adminEmail: string; status?: 'success' | 'failed' }): Promise<GetAllMessagesResponse> {
+  const statusPart = status ? `&status=${status}` : '';
+  const url = `${API_BASE_URL}/admin/get_all_messages?chat_id=${encodeURIComponent(chat_id)}&page=${page}&page_size=${page_size}${statusPart}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {

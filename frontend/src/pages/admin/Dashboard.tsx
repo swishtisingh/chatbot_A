@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { getDashboardSummary } from "../../services/adminDashboardService";
+import { getDashboardSummary, exportTopQueries8010, getDashboardSummary8010 } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
 import {
   ResponsiveContainer,
@@ -18,6 +18,7 @@ import CustomDropdown from "./components/CustomDropdown";
 import { FaUsers, FaUserCheck, FaComments, FaLightbulb, FaThumbsUp } from "react-icons/fa";
 import { FiFilter } from "react-icons/fi";
 import { LayoutGrid, Users, Star, MessageCirclePlus, ChevronDown } from 'lucide-react';
+import { GoDownload } from "react-icons/go";
 // --- API integration ---
 // const API_BASE = "http://127.0.0.1:8000/insights/summary";
 // --- API integration ---
@@ -424,25 +425,50 @@ export default function DashboardPage() {
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4">
           <div className="flex items-center justify-between mb-4">
             <div className="text-lg font-semibold">Most Asked Queries</div>
-            <button className="rounded-md border border-gray-200 px-3 py-1 text-sm text-gray-600 hover:bg-gray-50" aria-label="download">⬇️</button>
+            <button className="rounded-md border border-gray-200 px-3 py-1 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-60 disabled:cursor-not-allowed" aria-label="download" disabled={loading} onClick={async () => {
+              try {
+                setLoading(true);
+                const params = {
+                  view: filterView,
+                  year: filterYear,
+                  month: filterView !== 'yearly' ? filterMonth : (undefined as any),
+                  week: filterView === 'weekly' ? filterWeek : undefined,
+                  lang: filterLang,
+                  active_window_seconds: 120,
+                  adminEmail: 'user10@example.com',
+                } as any;
+                // Optional non-download hit (mirror first curl)
+                await getDashboardSummary8010(params);
+                // Trigger download for top queries (mirror second curl)
+                await exportTopQueries8010(params);
+              } catch (e) {
+                console.error('Export failed', e);
+              } finally {
+                setLoading(false);
+              }
+            }}>
+              <GoDownload className="text-base" aria-hidden="true" />
+            </button>
           </div>
-          <ul className="space-y-4">
-            {queries.length === 0 ? (
-              <li className="text-gray-400 text-sm">No queries found.</li>
-            ) : (
-              queries.map((q: any) => (
-                <li key={q.label} className="space-y-1">
-                  <div className="text-sm text-gray-700">{q.label}</div>
-                  <div className="flex items-center gap-3">
-                    <div className="h-2 flex-1 rounded-full bg-[#ECF8FB]">
-                      <div className="h-2 rounded-full bg-[#1B8EA6]" style={{ width: `${q.value}%` }} />
+          <div className="max-h-[300px] overflow-y-auto scrollbar-hide" style={{ scrollbarWidth: 'none' }}>
+            <ul className="space-y-4">
+              {queries.length === 0 ? (
+                <li className="text-gray-400 text-sm">No queries found.</li>
+              ) : (
+                queries.map((q: any) => (
+                  <li key={q.label} className="space-y-1">
+                    <div className="text-sm text-gray-700">{q.label}</div>
+                    <div className="flex items-center gap-3">
+                      <div className="h-2 flex-1 rounded-full bg-[#ECF8FB]">
+                        <div className="h-2 rounded-full bg-[#1B8EA6]" style={{ width: `${q.value}%` }} />
+                      </div>
+                      <span className="text-sm text-gray-600 w-8 text-right">{q.value}</span>
                     </div>
-                    <span className="text-sm text-gray-600 w-8 text-right">{q.value}</span>
-                  </div>
-                </li>
-              ))
-            )}
-          </ul>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
         </div>
         {/* Understood / Misunderstood stacked bar */}
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4">
