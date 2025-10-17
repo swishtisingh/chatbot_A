@@ -24,12 +24,13 @@ export default function ConversationDetail() {
     if (!chatId) return;
     setLoading(true);
     try {
+      const apiStatus = statusArg === 'all' ? undefined : statusArg;
       const res = await getAllMessages({ 
         chat_id: String(chatId), 
         page: pageArg, 
         page_size: 10, 
         adminEmail: 'user10@example.com',
-        status: statusArg
+        status: apiStatus
       });
       setMessages(res.data || []);
       setTotalPages(res.total_pages || 1);
@@ -55,12 +56,22 @@ export default function ConversationDetail() {
     {
       key: 'conversation',
       header: 'Conversation',
-      width: 'min-w-[420px]'
+      width: 'min-w-[420px]',
+      render: (row: any) => (
+        <span className="font-medium text-gray-600">
+          {row.conversation}
+        </span>
+      )
     },
     {
       key: 'remarks',
       header: 'Remarks',
-      width: 'min-w-[260px]'
+      width: 'min-w-[260px]',
+      render: (row: any) => (
+        <span className="font-medium text-gray-600">
+          {row.remarks}
+        </span>
+      )
     },
     {
       key: 'status',
@@ -105,7 +116,7 @@ export default function ConversationDetail() {
             <button onClick={() => navigate(-1)} className="text-[#083F4B] hover:underline text-lg"><FaArrowLeft />
             </button>
             <h3 className="text-lg font-semibold sm:text-xl">Conversation Detail</h3>
-            <div className="text-xs px-2 py-1 rounded-full bg-sky-50 text-[#083F4B] sm:text-sm sm:px-3 sm:py-2">Chat ID: #{chatId}</div>
+            <div className="text-xs px-2 py-1 rounded-full border border-[#2F99B0] text-[#014554] bg-sky-50 sm:text-sm sm:px-3 sm:py-2">Chat ID: #{chatId}</div>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             <button
