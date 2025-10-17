@@ -10,26 +10,31 @@ import io
 from datetime import datetime
 #----------------------chats-------------------------
 
-def get_paginated_all_chats(page: int = 1, page_size: int = 10,
-                            from_dt: datetime | None = None, to_dt: datetime | None = None):
+def get_paginated_all_chats(
+    page: int = 1,
+    page_size: int = 10,
+    from_dt: datetime | None = None,
+    to_dt: datetime | None = None,
+    user_id: str | None = None,
+):
     page = max(1, int(page))
     page_size = max(1, min(int(page_size), 100))
     offset = (page - 1) * page_size
 
-    # last_activity = last message ts OR session start
-    # (yehi pattern aap app ke dusre parts me already use kar rahe ho)  # ref
-    # COALESCE(MAX(m.created_utc), s.started_utc)                       # :contentReference[oaicite:3]{index=3}
-
+    # Build WHERE clauses
+    # We compute last_activity = MAX(message.ts) fallback to session start (same pattern you already use)
     base_cte = """
         WITH last_act AS (
           SELECT
             s.session_id,
             s.title,
+            s.user_id AS owner_user_id,
             COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
           FROM sessions s
           LEFT JOIN messages m
             ON m.session_id = s.session_id
-          GROUP BY s.session_id, s.title
+          {where_sid}
+          GROUP BY s.session_id, s.title, s.user_id
         ),
         fb AS (
           SELECT
@@ -41,12 +46,35 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10,
         )
     """
 
-    where_window = ""
-    if from_dt and to_dt:
-        where_window = "WHERE la.last_activity >= :from_dt AND la.last_activity < :to_dt"
+    # dynamic filters
+    where_sub = []        # filters applied inside the CTE (on sessions)
+    where_outer = []      # filters applied after CTE (on last_activity)
+
+    params = {"limit": page_size, "offset": offset}
+
+    if user_id:
+        # session owner filter (your schema stores user_id on sessions too)
+        where_sub.append("s.user_id = :uid")
+        params["uid"] = user_id
+
+    if from_dt:
+        where_outer.append("la.last_activity >= :from_dt")
+        params["from_dt"] = from_dt
+    if to_dt:
+        where_outer.append("la.last_activity < :to_dt")
+        params["to_dt"] = to_dt
+
+
+    where_sid = ""
+    if where_sub:
+        where_sid = "WHERE " + " AND ".join(where_sub)
+
+    outer_where = ""
+    if where_outer:
+        outer_where = "WHERE " + " AND ".join(where_outer)
 
     data_sql = text(f"""
-        {base_cte}
+        {base_cte.format(where_sid=where_sid)}
         SELECT
           la.session_id,
           la.title,
@@ -55,62 +83,86 @@ def get_paginated_all_chats(page: int = 1, page_size: int = 10,
           COALESCE(fb.negative_feedback, 0) AS negative_feedback
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
-        {where_window}
+        {outer_where}
         ORDER BY la.last_activity DESC
         LIMIT :limit OFFSET :offset
     """)
 
     count_sql = text(f"""
-        {base_cte}
+        {base_cte.format(where_sid=where_sid)}
         SELECT COUNT(*) AS total
         FROM last_act la
-        {where_window}
+        {outer_where}
     """)
-
-    params = {"limit": page_size, "offset": offset}
-    if from_dt and to_dt:
-        params.update({"from_dt": from_dt, "to_dt": to_dt})
 
     with ENGINE.begin() as conn:
         rows = conn.execute(data_sql, params).mappings().all()
-        total_sessions = conn.execute(count_sql, params).mappings().first()["total"]
+        total = conn.execute(count_sql, params).mappings().first()["total"]
 
-    total_pages = math.ceil(total_sessions / page_size) if page_size else 1
+    total_pages = math.ceil(total / page_size) if page_size else 1
     return {
         "page": page,
         "page_size": page_size,
         "total_pages": total_pages,
-        "total_sessions": total_sessions,
+        "total_sessions": total,
         "data": rows,
     }
 
-def export_all_sessions():
-    query = text("""
+def export_all_sessions() -> bytes:
+    """
+    Return CSV (bytes) for sessions export WITHOUT the `session_id` column.
+    Columns: title, session_date, positive_feedback, negative_feedback
+    """
+    # NOTE: keep your existing SQL as-is if you like; we will just not write session_id.
+    sql = text("""
+        WITH last_act AS (
+          SELECT
+            s.session_id,
+            s.title,
+            COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+          FROM sessions s
+          LEFT JOIN messages m ON m.session_id = s.session_id
+          GROUP BY s.session_id, s.title
+        ),
+        fb AS (
+          SELECT
+            f.session_id,
+            SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
+            SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
+          FROM feedback f
+          GROUP BY f.session_id
+        )
         SELECT
-        s.session_id,
-        s.title,
-        DATE(s.started_utc) AS session_date,
-        COALESCE(SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END), 0) AS positive_feedback,
-        COALESCE(SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END), 0) AS negative_feedback
-        FROM sessions s
-        LEFT JOIN feedback f ON f.session_id = s.session_id
-        GROUP BY s.session_id, s.title, session_date
-        ORDER BY session_date DESC;
-        """)
-    with ENGINE.begin() as conn:
-        rows = conn.execute(query).mappings().all()
-    output = io.StringIO()
-    writer = csv.writer(output)
-    # Write header
-    writer.writerow(["session_id", "title", "session_date", "positive_feedback", "negative_feedback"])
-    # Write data rows
-    for row in rows:
-        writer.writerow([row["session_id"], row["title"], row["session_date"], row["positive_feedback"], row["negative_feedback"]])
+          la.session_id,                                -- we SELECT it but won't write it
+          la.title,
+          DATE(la.last_activity) AS session_date,
+          COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+          COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        FROM last_act la
+        LEFT JOIN fb ON fb.session_id = la.session_id
+        ORDER BY la.last_activity DESC
+    """)
 
-    # Move to beginning of stream
-    output.seek(0)
-    csv_data = output.getvalue()
-    return csv_data
+    with ENGINE.begin() as conn:
+        rows = conn.execute(sql).mappings().all()
+
+    # Build CSV without session_id
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    headers = ["title", "session_date", "positive_feedback", "negative_feedback"]
+    writer.writerow(headers)
+
+    for r in rows:
+        writer.writerow([
+            (r.get("title") or ""),
+            (str(r.get("session_date") or "")),
+            int(r.get("positive_feedback") or 0),
+            int(r.get("negative_feedback") or 0),
+        ])
+
+    data = buf.getvalue().encode("utf-8-sig")  # BOM for Excel friendliness
+    buf.close()
+    return data
 
 def export_all_messages(session_id: int):
     query = text("""
@@ -227,37 +279,67 @@ def get_filtered_chats_(chat_id: str | None,
         "data": rows,
     }
 
-def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10):
-
+def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status: str = "all"):
+    """
+    status:
+      - 'all'     -> all messages
+      - 'success' -> only bot messages with is_failed = 0
+      - 'failed'  -> only bot messages with is_failed <> 0
+    """
+    page = max(1, int(page or 1))
+    page_size = max(1, min(int(page_size or 10), 200))
     offset = (page - 1) * page_size
-    query = text("""
-    SELECT 
-            m.message_text, 
-            f.comments, 
-            m.is_failed  
-        FROM messages m 
-        LEFT JOIN feedback f ON m.id = f.message_id
-        WHERE m.session_id =:session_id limit :limit offset :offset;
+
+    where = ["m.session_id = :sid"]
+    params = {"sid": chat_id, "limit": page_size, "offset": offset}
+
+    st = (status or "all").strip().lower()
+    if st == "success":
+        where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) = 0")
+    elif st == "failed":
+        where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) <> 0")
+    # else 'all' -> no extra condition
+
+    where_sql = " AND ".join(where)
+
+    count_sql = text(f"SELECT COUNT(*) FROM messages m WHERE {where_sql}")
+    data_sql = text(f"""
+        SELECT
+          m.id, m.session_id, m.role, m.message_text, m.intent,
+          COALESCE(m.is_failed,0) AS is_failed, m.created_utc
+        FROM messages m
+        WHERE {where_sql}
+        ORDER BY m.created_utc ASC, m.id ASC
+        LIMIT :limit OFFSET :offset
     """)
-    total_count = text("""SELECT 
-           count(*) as total
-        FROM messages m 
-        LEFT JOIN feedback f ON m.id = f.message_id
-        WHERE m.session_id =:session_id""")
-    with ENGINE.begin() as conn:
-        data = conn.execute(query, {"session_id": session_id, "limit": page_size, "offset": offset}).mappings().all()
-        total_msgs = conn.execute(total_count, {"session_id": session_id}).mappings().first()["total"]
-    
-    total_pages = math.ceil(total_msgs / page_size) if total_msgs else 1
+
+    with ENGINE.begin() as cx:
+        total = cx.execute(count_sql, params).scalar() or 0
+        rows  = cx.execute(data_sql, params).mappings().all()
+
+    data = []
+    for r in rows:
+        is_failed = int(r["is_failed"] or 0)
+        status_h  = "Success" if (r["role"] == "bot" and is_failed == 0) else (
+                    "Failed"  if (r["role"] == "bot" and is_failed != 0) else "")
+        data.append({
+            "id": r["id"],
+            "session_id": r["session_id"],
+            "role": r["role"],
+            "message_text": r["message_text"],
+            "intent": r["intent"],
+            "is_failed": is_failed,
+            "status": status_h,
+            "created_utc": r["created_utc"],
+        })
 
     return {
         "page": page,
         "page_size": page_size,
-        "total_pages": total_pages,
-        "total_msgs": total_msgs,
-        "data": data
+        "total_pages": math.ceil(total / page_size) if page_size else 1,
+        "total": total,
+        "data": data,
     }
-
     
 
     

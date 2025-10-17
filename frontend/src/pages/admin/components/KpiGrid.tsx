@@ -33,6 +33,7 @@ export default function KpiGrid({ items }: Props) {
   const count = list.length || 0;
   const sm = Math.min(2, Math.max(1, count));
   const lg = Math.min(3, Math.max(1, count));
+  // const md = Math.min(1, Math.max(1, count));
   // for xl, keep 5 when 5+ items, otherwise match count (so 4 => 4 cols)
   const xl = count >= 5 ? 5 : Math.max(1, count);
   console.log("count>>>", count);
