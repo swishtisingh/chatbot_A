@@ -1029,7 +1029,7 @@ def get_categories(
 ):
     print("Categories endpoint hit!")
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
-    
+    insert_message(session_id, user_id, role="user", text_msg="show categories")
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1083,6 +1083,7 @@ def get_subcategories(
 ):
     
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
+    insert_message(session_id, user_id, role="user", text_msg=f"{category}")
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1143,6 +1144,7 @@ def get_questions(
     x_session_id: Optional[str] = Header(default=None)
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
+    insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}")
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1204,6 +1206,7 @@ def get_answer(
 ):
     # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) 
+    insert_message(session_id, user_id, role="user", text_msg=f"Get answer for: {question}")
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -2177,14 +2180,12 @@ def list_all_messages(
     chat_id: str,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=200),
-    status: str = Query("all", description="success | failed | all"),
+    status: str = Query("all", description="all | success | failed"),
     _: str = Depends(admin_guard),
 ):
     st = (status or "all").strip().lower()
-    if st not in ("success", "failed", "all"):
-        st = "all"  # fallback
-
-    # pass through; helper will apply filter only for success/failed
+    if st not in ("all", "success", "failed"):
+        st = "all"
     return list_all_messages_(str(chat_id), page=page, page_size=page_size, status=st)
 
 @app.post("/auth/callback", response_model=AuthResponse)
