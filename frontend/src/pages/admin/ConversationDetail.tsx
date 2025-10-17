@@ -7,6 +7,7 @@ import DataTable from "./components/DataTable";
 import { GoDownload } from "react-icons/go";
 import { ChevronDown } from "lucide-react";
 import { FaArrowLeft } from "react-icons/fa6";
+import { all } from "axios";
 
 export default function ConversationDetail() {
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export default function ConversationDetail() {
   const [messages, setMessages] = useState<Array<{ message_text: string; comments: string | null; is_failed: number }>>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | 'all' |undefined>(undefined);
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
 
   // Helper to load messages
@@ -43,7 +44,7 @@ export default function ConversationDetail() {
   }, [chatId, page]);
 
   // Handle status filter change
-  const handleStatusFilter = async (status: 'success' | 'failed' | undefined) => {
+  const handleStatusFilter = async (status: 'success' | 'failed' | 'all' | undefined) => {
     setStatusFilter(status);
     setPage(1);
     await loadMessages(1, status);
@@ -134,7 +135,7 @@ export default function ConversationDetail() {
                   <button
                     className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50"
                     onClick={() => {
-                      handleStatusFilter(undefined);
+                      handleStatusFilter('all');
                       setSortDropdownOpen(false);
                     }}
                   >
