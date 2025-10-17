@@ -705,7 +705,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
               variant="ghost"
               size="icon"
               onClick={onToggle}
-              className="mb-4 hover:bg-gray-200 w-8 h-8"
+              className="mb-4 hover:bg-gray-200 w-12 h-12 rounded-[20px]"
             >
               <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
             </Button>
