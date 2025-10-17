@@ -38,14 +38,14 @@ export default function Conversations() {
   const navigate = useNavigate();
   const [filters, setFilters] = useState({
     userId: "",
-    rating: "",
-    date: "",
-    month: "",
+    fromDate: "",
+    toDate: "",
   });
   const [rows, setRows] = useState<ChatRow[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [filterError, setFilterError] = useState("");
   
   // Columns need access to navigate, so define inside component
   const conversationColumns = [
@@ -114,39 +114,67 @@ export default function Conversations() {
     // },
   ];
 
-  useEffect(() => {
-    let ignore = false;
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await getAllChats({ page, page_size: 8, adminEmail: 'admin1@example.com' });
-        if (ignore) return;
-        const mapped: ChatRow[] = (res.data || []).map((d: any) => ({
-          id: d.session_id,
-          title: d.title ?? `Chat #${d.id}`,
-          positiveRating: Number(d.positive_ratings ?? 0),
-          negativeRating: Number(d.negative_ratings ?? 0),
-          date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
-        }));
-        setRows(mapped);
-        setTotalPages(res.total_pages || 1);
-      } finally {
-        setLoading(false);
-      }
+  // Helper to convert dd-MM-yyyy -> yyyy-MM-dd
+  const toYmd = (d: string) => d ? d.split('-').reverse().join('-') : "";
+
+  // Date validation
+  const validateDates = (): string => {
+    if (filters.fromDate && !filters.toDate) return "Please select To date as well.";
+    if (!filters.fromDate && filters.toDate) return "Please select From date as well.";
+    if (filters.fromDate && filters.toDate) {
+      const from = new Date(toYmd(filters.fromDate));
+      const to = new Date(toYmd(filters.toDate));
+      if (isNaN(from.getTime()) || isNaN(to.getTime())) return "Invalid date format.";
+      if (from > to) return "From date cannot be after To date.";
     }
-    load();
+    return "";
+  };
+
+  // Reusable loader
+  const loadChats = async (pageArg = page) => {
+    let ignore = false;
+    setLoading(true);
+    try {
+      const res = await getAllChats({
+        page: pageArg,
+        page_size: 8,
+        adminEmail: 'user10@example.com',
+        user_id: filters.userId ? filters.userId : undefined,
+        from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+        to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+      });
+      if (ignore) return;
+      const mapped: ChatRow[] = (res.data || []).map((d: any) => ({
+        id: d.session_id,
+        title: d.title ?? `Chat #${d.id}`,
+        positiveRating: Number(d.positive_ratings ?? 0),
+        negativeRating: Number(d.negative_ratings ?? 0),
+        date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
+      }));
+      setRows(mapped);
+      setTotalPages(res.total_pages || 1);
+    } finally {
+      setLoading(false);
+    }
     return () => { ignore = true; };
+  };
+
+  // Initial and page changes
+  useEffect(() => {
+    loadChats(page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
   const resetFilters = () => {
-    setFilters({ userId: "", rating: "", date: "", month: "" });
+    setFilters({ userId: "", fromDate: "", toDate: "" });
+    setFilterError("");
   };
 
   return (
     <div className="p-6 space-y-6 h-full overflow-y-auto bg-white rounded-lg relative" style={{ scrollbarWidth: 'none' }}>
       {/* Filters */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="w-full rounded-lg border bg-white p-4 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap md:items-end md:gap-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <input
             type="text"
             placeholder="Enter user ID"
@@ -154,58 +182,70 @@ export default function Conversations() {
             onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
             className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
           />
-          <select
-            value={filters.rating}
-            onChange={(e) => setFilters({ ...filters, rating: e.target.value })}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
-          >
-            <option value="">Select rating</option>
-            <option value="5">★★★★★</option>
-            <option value="4">★★★★☆</option>
-            <option value="3">★★★☆☆</option>
-            <option value="2">★★☆☆☆</option>
-            <option value="1">★☆☆☆☆</option>
-          </select>
-
-
-        <div className="relative w-full rounded-md border border-gray-300 px-3 py-2 pr-12 focus-within:ring-2 focus-within:ring-[#1B8EA6]">
-          <DatePicker
-            selected={filters.date ? new Date(filters.date.split('-').reverse().join('-')) : null}
-            onChange={(d: Date | null) => {
-              const v = d
-                ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
-                : "";
-              setFilters({ ...filters, date: v });
-            }}
-            placeholderText="dd-mm-yyyy"
-            dateFormat="dd-MM-yyyy"
-            className="w-full bg-transparent outline-none text-base md:text-sm"
-            popperPlacement="bottom-start"
-          />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer">
-            <FaRegCalendarAlt
-              onClick={(e) => {
-                const input = (e.target as Element).closest("div")?.querySelector("input");
-                if (input) input.focus();
+          <div className="relative w-full rounded-md border border-gray-300 px-3 py-2 pr-12 focus-within:ring-2 focus-within:ring-[#1B8EA6]">
+            <DatePicker
+              selected={filters.fromDate ? new Date(filters.fromDate.split('-').reverse().join('-')) : null}
+              onChange={(d: Date | null) => {
+                const v = d
+                  ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                  : "";
+                setFilters({ ...filters, fromDate: v });
               }}
+              placeholderText="From (dd-mm-yyyy)"
+              dateFormat="dd-MM-yyyy"
+              className="w-full bg-transparent outline-none text-base md:text-sm"
+              popperPlacement="bottom-start"
             />
-          </span>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer">
+              <FaRegCalendarAlt
+                onClick={(e) => {
+                  const input = (e.target as Element).closest("div")?.querySelector("input");
+                  if (input) input.focus();
+                }}
+              />
+            </span>
+          </div>
+          <div className="relative w-full rounded-md border border-gray-300 px-3 py-2 pr-12 focus-within:ring-2 focus-within:ring-[#1B8EA6]">
+            <DatePicker
+              selected={filters.toDate ? new Date(filters.toDate.split('-').reverse().join('-')) : null}
+              onChange={(d: Date | null) => {
+                const v = d
+                  ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                  : "";
+                setFilters({ ...filters, toDate: v });
+              }}
+              placeholderText="To (dd-mm-yyyy)"
+              dateFormat="dd-MM-yyyy"
+              className="w-full bg-transparent outline-none text-base md:text-sm"
+              popperPlacement="bottom-start"
+            />
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer">
+              <FaRegCalendarAlt
+                onClick={(e) => {
+                  const input = (e.target as Element).closest("div")?.querySelector("input");
+                  if (input) input.focus();
+                }}
+              />
+            </span>
+          </div>
         </div>
 
-          <select
-            value={filters.month}
-            onChange={(e) => setFilters({ ...filters, month: e.target.value })}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
-          >
-            <option value="">Select month</option>
-            <option value="10">October</option>
-            <option value="09">September</option>
-            <option value="08">August</option>
-          </select>
-        </div>
+        {filterError && (
+          <div className="mt-2 text-sm text-red-600">{filterError}</div>
+        )}
 
         <div className="flex gap-3 mt-4">
-          <button className="rounded-full bg-[#083F4B] text-white px-6 py-2 text-sm hover:opacity-95">
+          <button className="rounded-full bg-[#083F4B] text-white px-6 py-2 text-sm hover:opacity-95" onClick={async () => {
+            const v = validateDates();
+            if (v) {
+              setFilterError(v);
+              return;
+            }
+            setFilterError("");
+            // Always fetch on click
+            await loadChats(1);
+            setPage(1);
+          }}>
             Filter
           </button>
           <button
