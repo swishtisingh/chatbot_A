@@ -279,11 +279,10 @@ def get_filtered_chats_(chat_id: str | None,
         "data": rows,
     }
 
-def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status: str | None = None):
+def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status: str = "all"):
     """
-    List messages for a session with optional Success/Failed filter.
     status:
-      - None/'' -> all messages
+      - 'all'     -> all messages
       - 'success' -> only bot messages with is_failed = 0
       - 'failed'  -> only bot messages with is_failed <> 0
     """
@@ -291,29 +290,23 @@ def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status:
     page_size = max(1, min(int(page_size or 10), 200))
     offset = (page - 1) * page_size
 
-    # build WHERE conditions
     where = ["m.session_id = :sid"]
     params = {"sid": chat_id, "limit": page_size, "offset": offset}
 
-    if status == "success":
+    st = (status or "all").strip().lower()
+    if st == "success":
         where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) = 0")
-    elif status == "failed":
+    elif st == "failed":
         where.append("m.role = 'bot' AND COALESCE(m.is_failed,0) <> 0")
+    # else 'all' -> no extra condition
 
     where_sql = " AND ".join(where)
 
-    # count
     count_sql = text(f"SELECT COUNT(*) FROM messages m WHERE {where_sql}")
-    # data
     data_sql = text(f"""
         SELECT
-          m.id,
-          m.session_id,
-          m.role,
-          m.message_text,
-          m.intent,
-          COALESCE(m.is_failed,0) AS is_failed,
-          m.created_utc
+          m.id, m.session_id, m.role, m.message_text, m.intent,
+          COALESCE(m.is_failed,0) AS is_failed, m.created_utc
         FROM messages m
         WHERE {where_sql}
         ORDER BY m.created_utc ASC, m.id ASC
@@ -324,13 +317,11 @@ def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status:
         total = cx.execute(count_sql, params).scalar() or 0
         rows  = cx.execute(data_sql, params).mappings().all()
 
-    # decorate with human status (only for bot rows)
     data = []
     for r in rows:
         is_failed = int(r["is_failed"] or 0)
-        human = ""
-        if r["role"] == "bot":
-            human = "Success" if is_failed == 0 else "Failed"
+        status_h  = "Success" if (r["role"] == "bot" and is_failed == 0) else (
+                    "Failed"  if (r["role"] == "bot" and is_failed != 0) else "")
         data.append({
             "id": r["id"],
             "session_id": r["session_id"],
@@ -338,7 +329,7 @@ def list_all_messages_(chat_id: str, page: int = 1, page_size: int = 10, status:
             "message_text": r["message_text"],
             "intent": r["intent"],
             "is_failed": is_failed,
-            "status": human,                 # <-- for UI 'Success/Failed'
+            "status": status_h,
             "created_utc": r["created_utc"],
         })
 

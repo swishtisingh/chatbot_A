@@ -2177,16 +2177,15 @@ def list_all_messages(
     chat_id: str,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=200),
-    status: str | None = Query(None, description="success | failed | all (or blank)"),
+    status: str = Query("all", description="success | failed | all"),
     _: str = Depends(admin_guard),
 ):
-    # normalise status
-    st = (status or "").strip().lower()
-    if st not in ("success", "failed"):
-        st = None  # treat anything else as 'all'
+    st = (status or "all").strip().lower()
+    if st not in ("success", "failed", "all"):
+        st = "all"  # fallback
 
+    # pass through; helper will apply filter only for success/failed
     return list_all_messages_(str(chat_id), page=page, page_size=page_size, status=st)
-    
 
 @app.post("/auth/callback", response_model=AuthResponse)
 def auth_callback(ui: UserInfoIn):
