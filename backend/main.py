@@ -2,26 +2,18 @@ import os
 import re
 import uuid
 import json
-import difflib
 import unicodedata
 from typing import Optional, Literal, List
 from pathlib import Path
 from html import escape
-import time
 import base64
-import io
-import csv
 from datetime import datetime, date, timedelta
-import calendar
-import xlsxwriter
-
 from fastapi import FastAPI, Query, HTTPException, Header, Depends
 from fastapi import Response
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
-import io, csv
 
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
@@ -871,13 +863,15 @@ def ask(
     ans_text: Optional[str] = None  # ensure we end up with a string
 
     try:
-        print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, top: {req.top}")
+        # Normalize language: use req.lang if provided, otherwise use ln from session, otherwise default
+        final_lang = _norm_lang(req.lang) if req.lang else (ln if ln else DEFAULT_LANG)
+        print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, normalized: {final_lang}, top: {req.top}")
 
         # Call RAG / QnA
         ans_result = get_answer_rag(
             query=req.question,
             vector_store=vector_store,
-            language=req.lang,
+            language=final_lang,
             top_k_qna=max(req.top, TOP_K),
             top_k_rag=5,
             session_id=session_id,
