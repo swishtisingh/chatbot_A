@@ -113,7 +113,7 @@ AZURE_QNA_PROJECT_EN = os.getenv("AZURE_QNA_PROJECT_EN", "")
 AZURE_QNA_PROJECT_JP = os.getenv("AZURE_QNA_PROJECT_JP", "")
 AZURE_QNA_DEPLOYMENT = os.getenv("AZURE_QNA_DEPLOYMENT", "production")
 
-CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.80"))
+CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.60"))
 TOP_K                = int(os.getenv("TOP_K", "3"))
 ALLOWED_ORIGINS      = os.getenv("ALLOWED_ORIGINS", "*")
 
@@ -238,6 +238,7 @@ class FlowRequest(BaseModel):
     category: Optional[str] = None
     subcategory: Optional[str] = None
     question: Optional[str] = None
+    active_id: Optional[str] = None
 
 # ADMIN models
 
@@ -863,8 +864,8 @@ def ask(
     ans_text: Optional[str] = None  # ensure we end up with a string
 
     try:
-        # Normalize language: use req.lang if provided, otherwise use ln from session, otherwise default
-        final_lang = _norm_lang(req.lang) if req.lang else (ln if ln else DEFAULT_LANG)
+        # Use normalized language from ln (already normalized from req.lang or session)
+        final_lang = ln if ln else DEFAULT_LANG
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, normalized: {final_lang}, top: {req.top}")
 
         # Call RAG / QnA
@@ -1021,7 +1022,7 @@ def get_categories(
 ):
     print("Categories endpoint hit!")
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
-    insert_message(session_id, user_id, role="user", text_msg="show categories")
+
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1040,7 +1041,7 @@ def get_categories(
                 text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
                 {"ln": ln, "sid": session_id},
             )
-    
+
 
     # Fetch categories
     handler = get_handler(lang)
@@ -1052,10 +1053,17 @@ def get_categories(
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    # Log bot response and capture message id
+    # Log user message (requesting categories)
+    insert_message(session_id, user_id, role="user", text_msg="Show categories")
+
+    # Log bot response with description + list of categories
+    global_desc = data.get("global_description", "")
+    categories_list = "\n".join([f"• {b['label']}" for b in buttons])
+    bot_message = f"{global_desc}\n\n{categories_list}"
+
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=f"{[b['label'] for b in buttons]}"
+        text_msg=bot_message
     )
 
     # Return categories response including message id
@@ -1073,9 +1081,9 @@ def get_subcategories(
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None)
 ):
-    
+
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
-    insert_message(session_id, user_id, role="user", text_msg=f"{category}")
+
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1096,9 +1104,6 @@ def get_subcategories(
             )
 
 
-
-    
-
     # Fetch subcategories
     handler = get_handler(lang)
     data = handler.get_subcategories(category)
@@ -1113,10 +1118,17 @@ def get_subcategories(
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    # Log bot response and capture message id
+    # Log user message (selected category)
+    insert_message(session_id, user_id, role="user", text_msg=category)
+
+    # Log bot response with description + list of subcategories
+    sub_desc = data.get("sub_category_description", "")
+    subcategories_list = "\n".join([f"• {b['label']}" for b in buttons])
+    bot_message = f"{sub_desc}\n\n{subcategories_list}"
+
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=f"{[b['label'] for b in buttons]}"
+        text_msg=bot_message
     )
 
     # Return response including message id
@@ -1136,7 +1148,7 @@ def get_questions(
     x_session_id: Optional[str] = Header(default=None)
 ):
     user_id, session_id = _resolve_ids(x_user_id, x_session_id) # Resolve user & session
-    insert_message(session_id, user_id, role="user", text_msg=f"{subcategory}")
+
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1156,7 +1168,6 @@ def get_questions(
                 {"ln": ln, "sid": session_id},
             )
 
-    
 
     # Fetch questions
     handler = get_handler(lang)
@@ -1175,10 +1186,17 @@ def get_questions(
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    # Log bot response and capture message_id
+    # Log user message (selected subcategory)
+    insert_message(session_id, user_id, role="user", text_msg=subcategory)
+
+    # Log bot response with description + list of questions
+    questions_desc = data.get("description", "")
+    questions_list = "\n".join([f"• {b['label']}" for b in buttons])
+    bot_message = f"{questions_desc}\n\n{questions_list}"
+
     bot_mid = insert_message(
         session_id, user_id, role="bot",
-        text_msg=f"{[b['label'] for b in buttons]}"
+        text_msg=bot_message
     )
 
     # Return questions response including message_id
@@ -1197,8 +1215,8 @@ def get_answer(
     x_session_id: Optional[str] = Header(default=None)
 ):
     # Resolve user & session
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id) 
-    insert_message(session_id, user_id, role="user", text_msg=f"{question}")
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         # make sure the session row exists, then set lang
@@ -1218,8 +1236,8 @@ def get_answer(
                 {"ln": ln, "sid": session_id},
             )
 
-    # Log user action
-    insert_message(session_id, user_id, role="user", text_msg=f"{question}")
+    # Log user question
+    insert_message(session_id, user_id, role="user", text_msg=question)
 
     # Fetch answer
     handler = get_handler(lang)
@@ -1245,29 +1263,45 @@ def get_answer(
 
 # =================== Flow (POST wrappers) ===================
 @app.post("/flow/categories", response_model=CategoriesResponse)
-def post_categories(req: FlowRequest):
-    return get_categories(lang=req.lang or "en", active_id=req.active_id)
+def post_categories(
+    req: FlowRequest,
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
+    return get_categories(lang=req.lang or "en", active_id=req.active_id, x_user_id=x_user_id, x_session_id=x_session_id)
 
 
 @app.post("/flow/subcategories", response_model=SubcategoriesResponse)
-def post_subcategories(req: FlowRequest):
+def post_subcategories(
+    req: FlowRequest,
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
     if not req.category:
         raise HTTPException(status_code=400, detail="category is required")
-    return get_subcategories(category=req.category, lang=req.lang or "en", active_id=req.active_id)
+    return get_subcategories(category=req.category, lang=req.lang or "en", active_id=req.active_id, x_user_id=x_user_id, x_session_id=x_session_id)
 
 
 @app.post("/flow/questions", response_model=QuestionsResponse)
-def post_questions(req: FlowRequest):
+def post_questions(
+    req: FlowRequest,
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
     if not req.category or not req.subcategory:
         raise HTTPException(status_code=400, detail="category and subcategory are required")
-    return get_questions(category=req.category, subcategory=req.subcategory, lang=req.lang or "en", active_id=req.active_id)
+    return get_questions(category=req.category, subcategory=req.subcategory, lang=req.lang or "en", active_id=req.active_id, x_user_id=x_user_id, x_session_id=x_session_id)
 
 
 @app.post("/flow/answer", response_model=AnswerResponse)
-def post_answer(req: FlowRequest):
+def post_answer(
+    req: FlowRequest,
+    x_user_id: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None)
+):
     if not req.question:
         raise HTTPException(status_code=400, detail="question is required")
-    return get_answer(question=req.question, lang=req.lang or "en")
+    return get_answer(question=req.question, lang=req.lang or "en", x_user_id=x_user_id, x_session_id=x_session_id)
 
 # =================== Diagnostics ===================
 @app.get("/diag/ping")
