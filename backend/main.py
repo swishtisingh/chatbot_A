@@ -1399,7 +1399,9 @@ def get_history(
     items = list_recent_sessions(uid, limit=limit, offset=offset)
     if len(items) == 1:
         return {
-
+            "items": [],
+            "limit": limit,
+            "offset": offset,
         }
 
     # return shape unchanged (just echoing paging params is harmless)
