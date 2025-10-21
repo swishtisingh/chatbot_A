@@ -4,26 +4,30 @@ import { Button } from '@/components/ui/button';
 import HRLogo from '@/assets/hr_logo.svg';
 import MenuToggle from '@/assets/Menu.svg';
 import { LayoutGrid, Users, Star, MessageCirclePlus  } from 'lucide-react';
+import { useTranslation } from '@/utils/translations';
 
 type Props = {
   isExpanded: boolean;
   onToggle: () => void;
   isMobile?: boolean;
+  selectedLanguage?: string;
+  onLanguageChange?: (language: string) => void;
 };
 
-const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false }) => {
+const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false, selectedLanguage = "English", onLanguageChange }) => {
   // When on mobile, always render the expanded UI (overlay)
   const expanded = isMobile ? true : isExpanded;
+  const { t } = useTranslation(selectedLanguage);
 
   const baseClass = isMobile
     ? 'fixed left-0 top-0 h-full z-50 w-64 border-r border-gray-200 bg-white'
     : `h-full border-r border-gray-200 flex-shrink-0 bg-white transition-all duration-300 ease-in-out ${expanded ? 'w-64' : 'w-20'}`;
 
   const nav = [
-    { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutGrid },
-    { to: '/admin/users', label: 'Users', icon: Users },
-    { to: '/admin/conversations', label: 'Conversations', icon: MessageCirclePlus },
-    { to: '/admin/members', label: 'Members', icon: Star  },
+    { to: '/admin/dashboard', label: t('dashboard'), icon: LayoutGrid },
+    { to: '/admin/users', label: t('users'), icon: Users },
+    { to: '/admin/conversations', label: t('conversations'), icon: MessageCirclePlus },
+    { to: '/admin/members', label: t('members'), icon: Star  },
   ];
 
   function Item({ to, label, Icon, collapsed, onClickNav }) {
@@ -75,6 +79,44 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false 
               ))}
             </div>
           </nav>
+
+          {/* Language Toggle Buttons */}
+          {expanded && onLanguageChange && (
+            <div className="mt-4 pt-4 border-t border-gray-200">
+              <div className="flex bg-gray-200 rounded-full p-1">
+                <button
+                  onClick={() => onLanguageChange("Japanese")}
+                  className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "Japanese"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={
+                    selectedLanguage === "Japanese"
+                      ? { backgroundColor: "#006F88" }
+                      : {}
+                  }
+                >
+                  {t("japanese")}
+                </button>
+                <button
+                  onClick={() => onLanguageChange("English")}
+                  className={`flex-1 py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "English"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={
+                    selectedLanguage === "English"
+                      ? { backgroundColor: "#006F88" }
+                      : {}
+                  }
+                >
+                  {t("english")}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="h-full border-r border-gray-200 w-20 flex flex-col items-center py-4">

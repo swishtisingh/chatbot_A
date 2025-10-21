@@ -92,7 +92,7 @@ export default function ConversationDetail() {
   const rows = messages.map((m, idx) => ({
     id: idx,
     conversation: m.message_text,
-    remarks: m.comments || (m.is_failed ? 'Answer not relatable' : 'Helpful Answer'),
+    remarks: m.comments ? m.comments : "-",
     status: m.is_failed ? 'Failed' : 'Success',
     _is_failed: m.is_failed,
   }));

@@ -21,6 +21,8 @@ export interface GetUsersResponse {
   limit: number;
   offset: number;
   items: UserApi[];
+  total_active_count: number;
+  total_inActive_count: number;
 }
 
 export async function getUsers(params: GetUsersParams): Promise<GetUsersResponse> {

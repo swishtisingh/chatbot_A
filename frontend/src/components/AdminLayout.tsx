@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import AdminSidebar from './AdminSidebar';
 import HRBotHeader from './HRBotHeader';
+import { AdminLanguageProvider, useAdminLanguage } from '../contexts/AdminLanguageContext';
 
-const AdminLayout: React.FC = () => {
+const AdminLayoutContent: React.FC = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
+  const { selectedLanguage, setSelectedLanguage } = useAdminLanguage();
 
   useEffect(() => {
     const checkMobile = () => {
@@ -26,25 +28,50 @@ const AdminLayout: React.FC = () => {
     }
   };
 
+  const handleLanguageChange = (language: string) => {
+    setSelectedLanguage(language);
+  };
+
   return (
     <div className="h-screen bg-white flex">
       {/* Sidebar (overlay on mobile) */}
       {isMobile && isSidebarExpanded && (
         <>
           <div className="fixed inset-0 bg-black bg-opacity-50 z-40" onClick={() => setIsSidebarExpanded(false)} />
-          <AdminSidebar isExpanded={true} onToggle={() => setIsSidebarExpanded(false)} isMobile={true} />
+          <AdminSidebar 
+            isExpanded={true} 
+            onToggle={() => setIsSidebarExpanded(false)} 
+            isMobile={true}
+            selectedLanguage={selectedLanguage}
+            onLanguageChange={handleLanguageChange}
+          />
         </>
       )}
 
-      {!isMobile && <AdminSidebar isExpanded={isSidebarExpanded} onToggle={toggleSidebar} />}
+      {!isMobile && (
+        <AdminSidebar 
+          isExpanded={isSidebarExpanded} 
+          onToggle={toggleSidebar}
+          selectedLanguage={selectedLanguage}
+          onLanguageChange={handleLanguageChange}
+        />
+      )}
 
       <div className="flex-1 flex flex-col h-full min-w-0">
-        <HRBotHeader onMenuClick={toggleSidebar} onLogout={() => {}} selectedLanguage="English" showMobileMenu={isMobile} />
+        <HRBotHeader onMenuClick={toggleSidebar} onLogout={() => {}} selectedLanguage={selectedLanguage} showMobileMenu={isMobile} />
   <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50 p-6 safe-area-bottom">
           <Outlet />
         </main>
       </div>
     </div>
+  );
+};
+
+const AdminLayout: React.FC = () => {
+  return (
+    <AdminLanguageProvider>
+      <AdminLayoutContent />
+    </AdminLanguageProvider>
   );
 };
 
