@@ -1397,6 +1397,10 @@ def get_history(
 
     # use your existing helper (no functional change here)
     items = list_recent_sessions(uid, limit=limit, offset=offset)
+    if len(items) == 1:
+        return {
+
+        }
 
     # return shape unchanged (just echoing paging params is harmless)
     return {
