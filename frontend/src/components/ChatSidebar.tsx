@@ -293,7 +293,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
       `}</style>
       <aside
         className={`h-full bg-gray-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isMobile ? "w-64" : (isExpanded ? "w-60" : "w-20")
+          isMobile ? "w-64" : (isExpanded ? "w-64" : "w-20")
         }`}
       >
         {(isExpanded || isMobile) ? (
@@ -705,7 +705,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
               variant="ghost"
               size="icon"
               onClick={onToggle}
-              className="mb-4 hover:bg-gray-200 w-8 h-8"
+              className="mb-4 hover:bg-gray-200 w-12 h-12 rounded-[20px]"
             >
               <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
             </Button>

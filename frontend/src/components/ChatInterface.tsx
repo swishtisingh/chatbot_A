@@ -1026,11 +1026,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
             // Set categories from API
             setCategories(apiCategories || []);
-
-            // Trigger history update (refresh) after successful categories fetch
-            if (onHistoryUpdate) {
-              onHistoryUpdate();
-            }
           } else {
             // Set fallback message if API fails
             setWelcomeMessage(t("fallbackWelcome"));
