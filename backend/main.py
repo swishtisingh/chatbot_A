@@ -1881,9 +1881,12 @@ def users_list(
         with ENGINE.begin() as cx:
             rows = cx.execute(text(sql_paginated), {**params, "lim": limit, "off": offset}).mappings().all()
             total_count = cx.execute(text(sql_count), params).scalar() or 0
- 
+            total_active_count = cx.execute( text("SELECT COUNT(*) FROM project_members WHERE is_active = 1") ).scalar() or 0
+            total_inActive_count = cx.execute( text("SELECT COUNT(*) FROM project_members WHERE is_active = 0") ).scalar() or 0
         return {
             "total_count": int(total_count),
+            "total_active_count": int(total_active_count),
+            "total_inActive_count": int(total_inActive_count),
             "limit": limit,
             "offset": offset,
             "items": [
