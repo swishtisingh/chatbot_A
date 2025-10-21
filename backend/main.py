@@ -14,7 +14,6 @@ import csv
 from datetime import datetime, date, timedelta
 import calendar
 import xlsxwriter
-
 from fastapi import FastAPI, Query, HTTPException, Header, Depends
 from fastapi import Response
 from fastapi.responses import StreamingResponse
@@ -1221,14 +1220,11 @@ def get_answer(
     # Log bot answer
     bot_mid = insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
 
-    # Return
     return AnswerResponse(
-        answer_html=data["answer"],
+        answer=data["answer"],
         matched_question=data["question"],
         message_id=str(bot_mid)
     )
-
-
 
 # =================== Flow (POST wrappers) ===================
 @app.post("/flow/categories", response_model=CategoriesResponse)
@@ -1287,8 +1283,6 @@ def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int =
         return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
     except Exception as e:
         return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
-
-# =================== Feedback ===================
 
 # =================== Feedback ===================
 @app.post("/feedback")
@@ -1750,8 +1744,6 @@ def insights_summary(
 
     # ----- OPTIONAL DOWNLOAD (inside the same API) -----
     if download and download.lower() in {"top", "top_queries"}:
-        from fastapi.responses import StreamingResponse
-        import io, xlsxwriter
         buf = io.BytesIO()
         wb = xlsxwriter.Workbook(buf, {"in_memory": True})
         ws = wb.add_worksheet("Top Queries")
