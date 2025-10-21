@@ -1230,18 +1230,16 @@ def get_answer(
     data = handler.get_answer(question)
     if data["answer"] == "Not found":
         raise HTTPException(status_code=404, detail="No answer found for the question")
-    
     html_out = (
         data.get("answer_html")
         if isinstance(data, dict) else None
     ) or data["answer"]
-
     # Log bot answer
     bot_mid = insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
 
     return AnswerResponse(
         answer=data["answer"],
-        answer_html=html_out,  
+        answer_html=html_out,
         matched_question=data["question"],
         message_id=str(bot_mid)
     )
@@ -1913,9 +1911,12 @@ def users_list(
         with ENGINE.begin() as cx:
             rows = cx.execute(text(sql_paginated), {**params, "lim": limit, "off": offset}).mappings().all()
             total_count = cx.execute(text(sql_count), params).scalar() or 0
- 
+            total_active_count = cx.execute( text("SELECT COUNT(*) FROM project_members WHERE is_active = 1") ).scalar() or 0
+            total_inActive_count = cx.execute( text("SELECT COUNT(*) FROM project_members WHERE is_active = 0") ).scalar() or 0
         return {
             "total_count": int(total_count),
+            "total_active_count": int(total_active_count),
+            "total_inActive_count": int(total_inActive_count),
             "limit": limit,
             "offset": offset,
             "items": [
