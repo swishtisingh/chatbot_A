@@ -63,11 +63,11 @@ else:
     )
 
     ENGINE = create_engine(
-        url,  # <-- IMPORTANT: pass the URL object you just created
-        pool_size=10,
-        max_overflow=20,
-        pool_timeout=5,
-        pool_recycle=1800,
+        url,
+        pool_size=30,        # 10 → 30
+        max_overflow=100,    # 20 → 100
+        pool_timeout=2,      # 5 → 2 (fail fast; hung nahi hoga)
+        pool_recycle=1200,   # 1800 → 1200
         pool_pre_ping=True,
         pool_use_lifo=True,
         isolation_level="READ COMMITTED",
