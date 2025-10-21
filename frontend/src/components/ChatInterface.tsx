@@ -550,19 +550,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         // Mark history as already updated since we're loading an existing session
         hasCalledHistoryUpdateRef.current = true;
 
-        // Initialize feedback state based on ratings from API
-        const newFeedbackState = {};
-        sessionData.messages.forEach((msg, index) => {
-          // Only set feedback state for bot/assistant messages with ratings
-          if ((msg.role === "bot" || msg.role === "assistant") && msg.rating !== null && msg.rating !== undefined) {
-            if (msg.rating === 1) {
-              newFeedbackState[index] = "up";
-            } else if (msg.rating === -1) {
-              newFeedbackState[index] = "down";
-            }
-          }
-        });
-
         // Transform the session messages to chat messages format
         const transformedMessages = sessionData.messages.map((msg) => {
           // Process the message content to handle HTML, markdown tables, etc.
@@ -580,7 +567,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         });
 
         setChatMessages(transformedMessages);
-        setFeedbackState(newFeedbackState);
       },
     }));
 
@@ -1127,12 +1113,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           );
           if (response.success) {
             console.log("Feedback submitted successfully");
-
-            // Update feedback state only after successful API response
-            setFeedbackState((prev) => ({
-              ...prev,
-              [messageIndex]: rating === 1 ? "up" : "down",
-            }));
 
             // Show success toast
             toast({
