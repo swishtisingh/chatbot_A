@@ -14,11 +14,6 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
-<<<<<<< HEAD
-=======
-import io, csv
-from fastapi import BackgroundTasks
->>>>>>> enhancement
 
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
@@ -884,15 +879,11 @@ def ask(
     src: str = "unknown"
     ans_text: Optional[str] = None
     try:
-<<<<<<< HEAD
         # Use normalized language from ln (already normalized from req.lang or session)
         final_lang = ln if ln else DEFAULT_LANG
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, normalized: {final_lang}, top: {req.top}")
 
         # Call RAG / QnA
-=======
-        logger.info("[ASK] calling get_answer_rag…")
->>>>>>> enhancement
         ans_result = get_answer_rag(
             query=req.question,
             vector_store=vector_store,
@@ -1220,13 +1211,6 @@ def get_answer(
     # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
 
-<<<<<<< HEAD
-=======
-    # ✅ Log ONLY the plain question ONCE (no "Get answer for:" prefix)
-    insert_message(session_id, user_id, role="user", text_msg=question)
-
-    # (optional) set lang only if provided
->>>>>>> enhancement
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
         with ENGINE.begin() as cx:
@@ -1235,12 +1219,9 @@ def get_answer(
                 {"ln": ln, "sid": session_id},
             )
 
-<<<<<<< HEAD
     # Log user question
     insert_message(session_id, user_id, role="user", text_msg=question)
 
-=======
->>>>>>> enhancement
     # Fetch answer
     handler = get_handler(lang)
     data = handler.get_answer(question)
@@ -1250,14 +1231,11 @@ def get_answer(
     # Log bot answer
     bot_mid = insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
 
-    # Return
     return AnswerResponse(
-        answer_html=data["answer"],
+        answer=data["answer"],
         matched_question=data["question"],
         message_id=str(bot_mid)
     )
-
-
 
 # =================== Flow (POST wrappers) ===================
 @app.post("/flow/categories", response_model=CategoriesResponse)
@@ -1332,8 +1310,6 @@ def diag_ping(q: str = "How do I apply for leave?", lang: str = "en", top: int =
         return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
     except Exception as e:
         return {"ok": False, "project_used": "Hybrid QnA + RAG", "error": str(e)}
-
-# =================== Feedback ===================
 
 # =================== Feedback ===================
 @app.post("/feedback")
@@ -1795,8 +1771,6 @@ def insights_summary(
 
     # ----- OPTIONAL DOWNLOAD (inside the same API) -----
     if download and download.lower() in {"top", "top_queries"}:
-        from fastapi.responses import StreamingResponse
-        import io, xlsxwriter
         buf = io.BytesIO()
         wb = xlsxwriter.Workbook(buf, {"in_memory": True})
         ws = wb.add_worksheet("Top Queries")
