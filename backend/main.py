@@ -14,6 +14,11 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
+<<<<<<< HEAD
+=======
+import io, csv
+from fastapi import BackgroundTasks
+>>>>>>> enhancement
 
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
@@ -43,6 +48,26 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("urllib3").setLevel(logging.WARNING)
+logging.getLogger("azure").setLevel(logging.WARNING)
+logging.getLogger("mysql.connector").setLevel(logging.WARNING)
+logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+logging.getLogger("sqlalchemy.pool").setLevel(logging.WARNING)
+
+# (optional) RAG raw dump ko env se control karna chaho to:
+import os
+RAG_DEBUG = os.getenv("RAG_DEBUG", "0") == "1"
+
+def _truncate(obj, maxlen=1200):
+    try:
+        s = str(obj)
+    except Exception:
+        return "<unprintable>"
+    return s if len(s) <= maxlen else s[:maxlen] + f"... <truncated {len(s)-maxlen} chars>"
+
 
 from azure_qna import QnAError  
 from app.utils.azure_search_utils import load_vectorstore
@@ -790,85 +815,84 @@ def sessions_delete(session_id: str, x_user_id: Optional[str] = Header(default=N
     return {"ok": True}
 
 
-# QnA: ask (session-aware)
+
+# QnA: ask (session-aware) — instrumented timing version
 @app.post("/ask", response_model=AskResponse)
 def ask(
     req: AskRequest,
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None),
+    background_tasks: BackgroundTasks = None,
 ):
-    print("question API got hit")
-    import base64
-    import time
+    import base64, time
 
-    # --- helpers ---
+    logger.info("[ASK] hit | lang=%s | top=%s", getattr(req, "lang", None), getattr(req, "top", None))
+
     def _normalize_source(raw: Optional[str], obj: Optional[dict]) -> str:
         if raw:
             v = str(raw).strip().lower()
-            if v in {"azure_cqa", "azure-qna", "azure_qna", "qna"}:
-                return "azure_cqa"
-            if v == "rag":
-                return "rag"
+            if v in {"azure_cqa", "azure-qna", "azure_qna", "qna"}: return "azure_cqa"
+            if v == "rag": return "rag"
         if isinstance(obj, dict):
-            if any(k in obj for k in ("confidenceScore", "qnaId", "metadata", "knowledgeBaseId", "kb")):
-                return "azure_cqa"
-            if any(k in obj for k in ("chunks", "docIds", "retrieved_docs", "passages", "top_docs")):
-                return "rag"
+            if any(k in obj for k in ("confidenceScore","qnaId","metadata","knowledgeBaseId","kb")): return "azure_cqa"
+            if any(k in obj for k in ("chunks","docIds","retrieved_docs","passages","top_docs")):   return "rag"
         return "unknown"
 
     def _coalesce_conf(d: dict) -> float:
         try:
-            if d.get("confidenceScore") is not None:
-                return float(d["confidenceScore"])
-            if d.get("confidence") is not None:
-                return float(d["confidence"])
+            if d.get("confidenceScore") is not None: return float(d["confidenceScore"])
+            if d.get("confidence") is not None:      return float(d["confidence"])
         except Exception:
             pass
         return 0.0
 
-    # ensure user & session rows
-    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
-
-    # 1) log user message
-    insert_message(session_id, user_id, role="user", text_msg=req.question)
-
-    ln = None
-    if getattr(req, "lang", None):
-        ln = _norm_lang(req.lang)
-
-    with ENGINE.begin() as cx:
-        if not ln:
-            # read any lang set by categories/subcategories/questions
-            ln = cx.execute(
-                text("SELECT lang FROM sessions WHERE session_id=:sid"),
-                {"sid": session_id},
-            ).scalar()
-        if ln:
-            cx.execute(
-                text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
-                {"ln": ln, "sid": session_id},
-            )
-        # hooks: non-blocking
-        try:
-            ensure_title_from_first_user_msg(session_id)
-            update_session_activity(session_id)
-        except Exception:
-            pass
-
-    # --- METRICS TIMER START ---
     t0 = time.perf_counter()
 
+    # 0) ensure ids
+    user_id, session_id = _resolve_ids(x_user_id, x_session_id)
+    t_ids = time.perf_counter()
+
+    # 1) log user question
+    insert_message(session_id, user_id, role="user", text_msg=req.question)
+    t_log_user = time.perf_counter()
+
+    # 2) lang update (no extra SELECT)
+    ln = None
+    try:
+        if getattr(req, "lang", None):
+            ln = _norm_lang(req.lang)
+            with ENGINE.begin() as cx:
+                cx.execute(
+                    text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
+                    {"ln": ln, "sid": session_id},
+                )
+        # NOTE: Agar lang request me nahi aayi, toh SELECT skip.
+        # Zarurat padne par downstream code apna default/previous lang use karega.
+    except Exception:
+        # lang fail se request ko break mat karo
+        pass
+
+    # heavy-but-nonessential hooks → background
+    if background_tasks is not None:
+        background_tasks.add_task(ensure_title_from_first_user_msg, session_id)
+        background_tasks.add_task(update_session_activity, session_id)
+    t_lang = time.perf_counter()
+
+    # 3) RAG/QnA
     ans_result = None
     conf: float = 0.0
     src: str = "unknown"
-    ans_text: Optional[str] = None  # ensure we end up with a string
-
+    ans_text: Optional[str] = None
     try:
+<<<<<<< HEAD
         # Use normalized language from ln (already normalized from req.lang or session)
         final_lang = ln if ln else DEFAULT_LANG
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, normalized: {final_lang}, top: {req.top}")
 
         # Call RAG / QnA
+=======
+        logger.info("[ASK] calling get_answer_rag…")
+>>>>>>> enhancement
         ans_result = get_answer_rag(
             query=req.question,
             vector_store=vector_store,
@@ -877,28 +901,36 @@ def ask(
             top_k_rag=5,
             session_id=session_id,
         )
-        print(f"[DEBUG] get_answer_rag returned raw: {ans_result}")
+        # Optional raw dump (guarded)
+        if 'RAG_DEBUG' in globals() and RAG_DEBUG:
+            logger.info("[RAG RAW] %s", _truncate(ans_result))
+    except Exception as e:
+        logger.exception("[ASK] get_answer_rag failed: %s", e)
+        ans_result = None
+        ans_text = None
+        conf = 0.0
+        src = "error"
+    t_rag = time.perf_counter()
 
-        # --- Normalize to a STRING answer in ans_text ---
+    # 4) normalize to string + placeholder fix
+    try:
         if isinstance(ans_result, dict) and "answer" in ans_result:
             raw_answer = ans_result.get("answer") or ""
             if isinstance(raw_answer, str) and raw_answer.startswith("HTML64:"):
                 encoded_part = raw_answer[len("HTML64:"):]
                 try:
-                    decoded_bytes = base64.b64decode(encoded_part)
-                    ans_text = decoded_bytes.decode("utf-8", errors="replace")
+                    ans_text = base64.b64decode(encoded_part).decode("utf-8", errors="replace")
                 except Exception:
                     ans_text = str(raw_answer)
             else:
                 ans_text = str(raw_answer)
-
             conf = _coalesce_conf(ans_result)
-            src = _normalize_source(ans_result.get("source"), ans_result)
+            src  = _normalize_source(ans_result.get("source"), ans_result)
 
         elif isinstance(ans_result, str):
             ans_text = ans_result
             conf = 1.0 if ans_result.strip() and ans_result.strip() != "I do not have enough information." else 0.0
-            src = "rag"
+            src  = "rag"
 
         elif isinstance(ans_result, list) and ans_result:
             try:
@@ -913,86 +945,57 @@ def ask(
                 if isinstance(best, dict):
                     ans_text = str(best.get("answer") or "")
                     conf = _coalesce_conf(best)
-                    src = _normalize_source(best.get("source"), best)
+                    src  = _normalize_source(best.get("source"), best)
                 else:
-                    ans_text = str(best)
-                    conf = 0.0
-                    src = "unknown"
+                    ans_text = str(best); conf = 0.0; src = "unknown"
             except Exception:
-                ans_text = str(ans_result)
-                conf = 0.0
-                src = "unknown"
+                ans_text = str(ans_result); conf = 0.0; src = "unknown"
 
-        # If for any reason it's still not a string, coerce
         if ans_text is None and ans_result is not None:
             ans_text = str(ans_result)
 
-        # Fix unresolved placeholders like {{input.text}}
         if ans_text:
             ans_text = _render_question_placeholders(ans_text, req.question)
-
     except Exception as e:
-        print(f"[ERROR] get_answer_rag failed: {e}", flush=True)
-        ans_result = None
-        ans_text = None
-        conf = 0.0
-        src = "error"
+        logger.exception("[ASK] normalize failed: %s", e)
+    t_norm = time.perf_counter()
 
-    # --- Handle fallback for low confidence or missing answer ---
-    elapsed_ms = int((time.perf_counter() - t0) * 1000)
+    # 5) write bot message + metrics
+    elapsed_ms_total = int((time.perf_counter() - t0) * 1000)
+    if not src: src = "unknown"
+    if conf is None: conf = 0.0
 
-    # make absolutely sure we don't return nulls
-    if not src:
-        src = "unknown"
-    if conf is None:
-        conf = 0.0
-
-    if conf < CONFIDENCE_THRESHOLD or not ans_text:
-        fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
-        bot_mid = insert_message(
-            session_id,
-            user_id,
-            role="bot",
-            text_msg=fb_msg,
-            is_failed=True,
-            answer_source=src,
-            confidence=conf,
-        )
-        _update_msg_metrics(bot_mid, elapsed_ms, 1)
-        try:
-            update_session_activity(session_id)
-        except Exception:
-            pass
-        return AskResponse(
-            mode="fallback",
-            answer=fb_msg,
-            message_id=bot_mid,
-            source=src,
-            confidence=conf,
-        )
-
-    # --- Success path: insert bot answer (always a STRING) ---
-    bot_mid = insert_message(
-        session_id,
-        user_id,
-        role="bot",
-        text_msg=ans_text,
-        answer_source=src,
-        confidence=conf,
-    )
-    _update_msg_metrics(bot_mid, elapsed_ms, 0)
     try:
-        update_session_activity(session_id)
-    except Exception:
-        pass
+        if conf < CONFIDENCE_THRESHOLD or not ans_text:
+            fb_msg = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
+            bot_mid = insert_message(
+                session_id, user_id, role="bot",
+                text_msg=fb_msg, is_failed=True,
+                answer_source=src, confidence=conf,
+            )
+            _update_msg_metrics(bot_mid, int((time.perf_counter() - t_rag) * 1000), 1)
+            t_db = time.perf_counter()
+            logger.info(
+                "[ASK TIMING] ids=%.1fms | log_user=%.1fms | lang=%.1fms | rag=%.1fms | normalize=%.1fms | write=%.1fms | total=%.1fms",
+                (t_ids - t0)*1000, (t_log_user - t_ids)*1000, (t_lang - t_log_user)*1000,
+                (t_rag - t_lang)*1000, (t_norm - t_rag)*1000, (t_db - t_norm)*1000, elapsed_ms_total
+            )
+            return AskResponse(mode="fallback", answer=fb_msg, message_id=bot_mid, source=src, confidence=conf)
 
-    return AskResponse(
-        mode="answer",
-        answer=ans_text,
-        message_id=bot_mid,
-        source=src,
-        confidence=conf,
-    )
+        bot_mid = insert_message(
+            session_id, user_id, role="bot",
+            text_msg=ans_text, answer_source=src, confidence=conf,
+        )
+        _update_msg_metrics(bot_mid, int((time.perf_counter() - t_rag) * 1000), 0)
+        t_db = time.perf_counter()
+    finally:
+        logger.info(
+            "[ASK TIMING] ids=%.1fms | log_user=%.1fms | lang=%.1fms | rag=%.1fms | normalize=%.1fms | write=%.1fms | total=%.1fms",
+            (t_ids - t0)*1000, (t_log_user - t_ids)*1000, (t_lang - t_log_user)*1000,
+            (t_rag - t_lang)*1000, (t_norm - t_rag)*1000, (t_db - t_norm)*1000, elapsed_ms_total
+        )
+
+    return AskResponse(mode="answer", answer=ans_text, message_id=bot_mid, source=src, confidence=conf)
 
 # Suggest
 @app.get("/suggest")
@@ -1217,46 +1220,41 @@ def get_answer(
     # Resolve user & session
     user_id, session_id = _resolve_ids(x_user_id, x_session_id)
 
+<<<<<<< HEAD
+=======
+    # ✅ Log ONLY the plain question ONCE (no "Get answer for:" prefix)
+    insert_message(session_id, user_id, role="user", text_msg=question)
+
+    # (optional) set lang only if provided
+>>>>>>> enhancement
     ln = _norm_lang(lang) if isinstance(lang, str) else None
     if ln:
-        # make sure the session row exists, then set lang
         with ENGINE.begin() as cx:
-            # create the session row if not present (no-op if already exists)
-            cx.execute(
-                text("""
-                    INSERT INTO sessions (session_id, user_id, title, started_utc, created_at, updated_at, last_activity_at)
-                    VALUES (:sid, :uid, NULL, NOW(), NOW(), NOW(), NOW())
-                    ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)
-                """),
-                {"sid": session_id, "uid": user_id or "anon_user"},
-            )
-            # force set language for analytics filter
             cx.execute(
                 text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
                 {"ln": ln, "sid": session_id},
             )
 
+<<<<<<< HEAD
     # Log user question
     insert_message(session_id, user_id, role="user", text_msg=question)
 
+=======
+>>>>>>> enhancement
     # Fetch answer
     handler = get_handler(lang)
     data = handler.get_answer(question)
-
     if data["answer"] == "Not found":
         raise HTTPException(status_code=404, detail="No answer found for the question")
 
-    # Log bot response and capture message_id
-    bot_mid = insert_message(
-        session_id, user_id, role="bot",
-        text_msg=data["answer"]
-    )
+    # Log bot answer
+    bot_mid = insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
 
-    # Return response including message_id
+    # Return
     return AnswerResponse(
         answer_html=data["answer"],
         matched_question=data["question"],
-        message_id=str(bot_mid)  # <-- added message_id, converted to string for consistency
+        message_id=str(bot_mid)
     )
 
 
