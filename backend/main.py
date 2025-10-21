@@ -1216,12 +1216,16 @@ def get_answer(
     data = handler.get_answer(question)
     if data["answer"] == "Not found":
         raise HTTPException(status_code=404, detail="No answer found for the question")
-
+    html_out = (
+        data.get("answer_html")
+        if isinstance(data, dict) else None
+    ) or data["answer"]
     # Log bot answer
     bot_mid = insert_message(session_id, user_id, role="bot", text_msg=data["answer"])
 
     return AnswerResponse(
         answer=data["answer"],
+        answer_html=html_out,
         matched_question=data["question"],
         message_id=str(bot_mid)
     )
