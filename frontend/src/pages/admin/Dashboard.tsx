@@ -28,6 +28,85 @@ import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 // const API_BASE = "http://127.0.0.1:8000/insights/summary";
 const CURRENT_YEAR = new Date().getFullYear();
 
+// Utility function to get 7-day ranges that cover all days in a month
+const getWeekRangesForMonth = (year: number, month: number) => {
+  const firstDay = new Date(year, month - 1, 1);
+  const lastDay = new Date(year, month, 0);
+  const totalDays = lastDay.getDate();
+  const ranges = [];
+  
+  // Create ranges starting from each day, ensuring each range is exactly 7 days
+  for (let startDay = 1; startDay <= totalDays; startDay++) {
+    const endDay = startDay + 6; // Always 7 days (startDay to startDay + 6)
+    
+    // Only create ranges where the end day is within the month
+    if (endDay <= totalDays) {
+      const startDate = new Date(year, month - 1, startDay);
+      const endDate = new Date(year, month - 1, endDay);
+      
+      ranges.push({
+        value: startDay,
+        label: `${startDay}-${endDay}`,
+        startDate: startDate,
+        endDate: endDate,
+        startDay: startDay,
+        endDay: endDay
+      });
+    }
+  }
+  
+  return ranges;
+};
+
+// Utility function to format date for display
+const formatDate = (date: Date) => {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+
+// Utility function to calculate dynamic Y-axis domain
+const calculateYAxisDomain = (data: any[], dataKey: string, padding: number = 0.1) => {
+  if (!data || data.length === 0) return [0, 10];
+  
+  const values = data.map(item => item[dataKey] || 0).filter(val => !isNaN(val));
+  if (values.length === 0) return [0, 10];
+  
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  
+  // If all values are 0, return a small range
+  if (max === 0) return [0, 10];
+  
+  // Add padding to the range
+  const range = max - min;
+  const paddingAmount = range * padding;
+  
+  const domainMin = Math.max(0, min - paddingAmount);
+  const domainMax = max + paddingAmount;
+  
+  // Round up to nice numbers
+  const niceMax = Math.ceil(domainMax / 5) * 5;
+  
+  return [domainMin, niceMax];
+};
+
+// Utility function to calculate Y-axis domain for stacked data
+const calculateStackedYAxisDomain = (data: any[], keys: string[], padding: number = 0.1) => {
+  if (!data || data.length === 0) return [0, 10];
+  
+  let maxTotal = 0;
+  data.forEach(item => {
+    const total = keys.reduce((sum, key) => sum + (item[key] || 0), 0);
+    maxTotal = Math.max(maxTotal, total);
+  });
+  
+  if (maxTotal === 0) return [0, 10];
+  
+  const domainMax = maxTotal * (1 + padding);
+  const niceMax = Math.ceil(domainMax / 10) * 10;
+  
+  return [0, niceMax];
+};
+
 // Use KpiGrid component from ./components/KpiGrid
 
 export default function DashboardPage() {
@@ -54,6 +133,8 @@ export default function DashboardPage() {
     { value: "weekly", label: t("weekly") },
     { value: "yearly", label: t("yearly") },
   ];
+  // Dynamic week ranges will be calculated based on selected month/year
+  const [dynamicWeekRanges, setDynamicWeekRanges] = useState<any[]>([]);
   const WEEKS = [
     { value: 1, label: t("firstWeek") },
     { value: 2, label: t("secondWeek") },
@@ -84,7 +165,7 @@ export default function DashboardPage() {
   const [filterMonth, setFilterMonth] = useState(new Date().getMonth() + 1);
   const [filterYear, setFilterYear] = useState(CURRENT_YEAR);
   const [filterLang, setFilterLang] = useState("en");
-  const [filterWeek, setFilterWeek] = useState<number | undefined>(undefined);
+  const [filterWeekRange, setFilterWeekRange] = useState<any>(undefined);
 
   // Dropdown open states
   const [viewDropdownOpen, setViewDropdownOpen] = useState(false);
@@ -92,6 +173,33 @@ export default function DashboardPage() {
   const [monthDropdownOpen, setMonthDropdownOpen] = useState(false);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const [weekDropdownOpen, setWeekDropdownOpen] = useState(false);
+
+  // Calculate dynamic week ranges when month/year changes
+  React.useEffect(() => {
+    if (filterView === 'weekly') {
+      const ranges = getWeekRangesForMonth(filterYear, filterMonth);
+      setDynamicWeekRanges(ranges);
+      // Reset week range selection if current selection is invalid
+      if (filterWeekRange && !ranges.find(r => r.value === filterWeekRange.value)) {
+        setFilterWeekRange(ranges[0]);
+      } else if (!filterWeekRange && ranges.length > 0) {
+        setFilterWeekRange(ranges[0]);
+      }
+    }
+  }, [filterMonth, filterYear, filterView]);
+
+  // Update KPI titles when language changes (without API call)
+  React.useEffect(() => {
+    if (kpiItems.length > 0) {
+      setKpiItems(prevItems => [
+        { ...prevItems[0], title: t("totalUsers") },
+        { ...prevItems[1], title: t("activeUsers") },
+        { ...prevItems[2], title: t("chats") },
+        { ...prevItems[3], title: t("understoodMessage") },
+        { ...prevItems[4], title: t("possitiveRating") },
+      ]);
+    }
+  }, [selectedLanguage, t]);
 
   // Close dropdowns on outside click
   React.useEffect(() => {
@@ -106,6 +214,7 @@ export default function DashboardPage() {
         setYearDropdownOpen(false);
         setMonthDropdownOpen(false);
         setLangDropdownOpen(false);
+        setWeekDropdownOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClick);
@@ -124,7 +233,7 @@ export default function DashboardPage() {
     })
       .then((data) => {
         setKpiItems([
-          { title:  t("totalUsers"), value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
+          { title: t("totalUsers"), value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
           { title: t("activeUsers"), value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
           { title: t("chats"), value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
           { title: t("understoodMessage"), value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
@@ -162,17 +271,17 @@ export default function DashboardPage() {
       view: filterView,
       year: filterYear,
       month: filterView !== 'yearly' ? filterMonth : (undefined as any),
-      week: filterView === 'weekly' ? filterWeek : undefined,
+      week: filterView === 'weekly' ? filterWeekRange?.value : undefined,
       lang: filterLang,
       active_window_seconds: 15,
     })
       .then((data) => {
         setKpiItems([
-          { title: "Total Users", value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
-          { title: "Active Users", value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
-          { title: "Chats", value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
-          { title: "Understood messages", value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
-          { title: "Positive Ratings", value: String(data.tiles?.positive_ratings ?? "-"), icon: <FaThumbsUp color="#1B8EA6" /> },
+          { title: t("totalUsers"), value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
+          { title: t("activeUsers"), value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
+          { title: t("chats"), value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
+          { title: t("understoodMessage"), value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
+          { title: t("possitiveRating"), value: String(data.tiles?.positive_ratings ?? "-"), icon: <FaThumbsUp color="#1B8EA6" /> },
         ]);
         setChatsSeries(data.series?.chats ?? []);
         setNewUsersSeries(data.series?.new_users ?? []);
@@ -194,10 +303,10 @@ export default function DashboardPage() {
   // Reset filter
   const handleReset = () => {
     setFilterView("monthly");
-    setFilterMonth(10);
+    setFilterMonth(new Date().getMonth() + 1);
     setFilterYear(CURRENT_YEAR);
-    setFilterLang("ja");
-    setFilterWeek(undefined);
+    setFilterLang("en");
+    setFilterWeekRange(undefined);
   };
 
   return (
@@ -286,8 +395,8 @@ export default function DashboardPage() {
 
           {/* Week Dropdown (only for weekly) */}
           {filterView === 'weekly' && (
-            <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
-              <span className="font-medium text-sm text-gray-700 mb-1">Select Week</span>
+            <div className="flex flex-col gap-1 w-full min-w-[140px] flex-1 max-w-xs relative">
+              <span className="font-medium text-sm text-gray-700 mb-1">{t("selectWeek")}</span>
               <button
                 type="button"
                 className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
@@ -299,13 +408,17 @@ export default function DashboardPage() {
                   setLangDropdownOpen(false);
                 }}
               >
-                <span>{WEEKS.find(w => w.value === (filterWeek ?? 1))?.label ?? 'First week'}</span>
+                <span>{filterWeekRange?.label ?? 'Select date range'}</span>
                 <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
               </button>
               <CustomDropdown
                 open={weekDropdownOpen}
-                options={WEEKS.map(w => ({ value: String(w.value), label: w.label }))}
-                onSelect={val => { setFilterWeek(Number(val)); setWeekDropdownOpen(false); }}
+                options={dynamicWeekRanges.map(w => ({ value: String(w.value), label: w.label }))}
+                onSelect={val => { 
+                  const selectedRange = dynamicWeekRanges.find(r => r.value === Number(val));
+                  setFilterWeekRange(selectedRange); 
+                  setWeekDropdownOpen(false); 
+                }}
                 onClose={() => setWeekDropdownOpen(false)}
               />
             </div>
@@ -370,12 +483,12 @@ export default function DashboardPage() {
         {/* Chats Area Chart */}
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4 h-80 min-h-[240px]">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-base text-gray-700 font-medium">Chats</div>
+            <div className="text-base text-gray-700 font-medium">{t("chats")}</div>
             <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
           </div>
           <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[2]?.value ?? "-"}</div>
           <ResponsiveContainer width="100%" height="70%">
-            <AreaChart data={chatsSeries} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+            <AreaChart data={chatsSeries} margin={{ left: 0, right: 20, top: 8, bottom: 0 }}>
               <defs>
                 <linearGradient id="chatsFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#1B8EA6" stopOpacity={0.35} />
@@ -384,7 +497,7 @@ export default function DashboardPage() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} />
-              <YAxis tickLine={false} axisLine={false} />
+              <YAxis tickLine={false} axisLine={false} domain={calculateYAxisDomain(chatsSeries, 'value')} />
               <Tooltip cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }} />
               <Area
                 type="monotone"
@@ -401,12 +514,12 @@ export default function DashboardPage() {
         {/* New Users Area Chart */}
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4 h-80 min-h-[240px]">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-base text-gray-700 font-medium">New Users</div>
+            <div className="text-base text-gray-700 font-medium">{t("newUsers")}</div>
             <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
           </div>
           <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[0]?.value ?? "-"}</div>
           <ResponsiveContainer width="100%" height="70%">
-            <AreaChart data={newUsersSeries} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+            <AreaChart data={newUsersSeries} margin={{ left: 0, right: 20, top: 8, bottom: 0 }}>
               <defs>
                 <linearGradient id="usersFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#1B8EA6" stopOpacity={0.35} />
@@ -415,7 +528,7 @@ export default function DashboardPage() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} />
-              <YAxis tickLine={false} axisLine={false} />
+              <YAxis tickLine={false} axisLine={false} domain={calculateYAxisDomain(newUsersSeries, 'value')} />
               <Tooltip cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }} />
               <Area
                 type="monotone"
@@ -436,7 +549,7 @@ export default function DashboardPage() {
         {/* Most Asked Queries */}
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4">
           <div className="flex items-center justify-between mb-4">
-            <div className="text-lg font-semibold">Most Asked Queries</div>
+            <div className="text-lg font-semibold">{t("mostAskedQueries")}</div>
             <button className="rounded-md border border-gray-200 px-3 py-1 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-60 disabled:cursor-not-allowed" aria-label="download" disabled={loading} onClick={async () => {
               try {
                 setLoading(true);
@@ -444,7 +557,7 @@ export default function DashboardPage() {
                   view: filterView,
                   year: filterYear,
                   month: filterView !== 'yearly' ? filterMonth : (undefined as any),
-                  week: filterView === 'weekly' ? filterWeek : undefined,
+                  week: filterView === 'weekly' ? filterWeekRange?.value : undefined,
                   lang: filterLang,
                   active_window_seconds: 120,
                   adminEmail: 'user10@example.com',
@@ -484,15 +597,15 @@ export default function DashboardPage() {
         </div>
         {/* Understood / Misunderstood stacked bar */}
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4">
-          <div className="text-lg font-semibold mb-1">Understood/Misunderstood Messages</div>
+          <div className="text-lg font-semibold mb-1">{t("understoodMisunderstoodMessages")}</div>
           <div className="text-sm text-gray-600 mb-3">
             <span className="inline-flex items-center mr-4">
               <span className="inline-block h-3 w-3 rounded-sm bg-[#0C6879] mr-2" />
-              Understood Messages
+              {t("understoodMessages")}
             </span>
             <span className="inline-flex items-center">
               <span className="inline-block h-3 w-3 rounded-sm bg-[#9EDBE6] mr-2" />
-              Misunderstood Messages
+              {t("misunderstoodMessages")}
             </span>
           </div>
           <div className="h-72">
@@ -505,7 +618,7 @@ export default function DashboardPage() {
               >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="week" tickLine={false} axisLine={false} />
-                <YAxis tickLine={false} axisLine={false} domain={[0, 80]} ticks={[0, 100, 200, 300, 400]} />
+                <YAxis tickLine={false} axisLine={false} domain={calculateStackedYAxisDomain(understoodVsMisSeries, ['understood', 'misunderstood'])} />
                 <Tooltip />
                 <Bar dataKey="understood" stackId="a" fill="#0C6879" radius={[8, 8, 0, 0]} />
                 <Bar dataKey="misunderstood" stackId="a" fill="#9EDBE6" radius={[8, 8, 0, 0]} />
