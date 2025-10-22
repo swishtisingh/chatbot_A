@@ -17,7 +17,7 @@ import { KpiItem } from "./components/KpiGrid";
 import CustomDropdown from "./components/CustomDropdown";
 import { FaUsers, FaUserCheck, FaComments, FaLightbulb, FaThumbsUp } from "react-icons/fa";
 import { FiFilter } from "react-icons/fi";
-import { LayoutGrid, Users, Star, MessageCirclePlus, ChevronDown } from 'lucide-react';
+import { LayoutGrid, Users, Star, MessageCirclePlus, ChevronDown, Calendar } from 'lucide-react';
 import { GoDownload } from "react-icons/go";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
@@ -36,24 +36,25 @@ const getWeekRangesForMonth = (year: number, month: number) => {
   const totalDays = lastDay.getDate();
   const ranges = [];
   
-  // Create ranges starting from each day, ensuring each range is exactly 7 days
-  for (let startDay = 1; startDay <= totalDays; startDay++) {
-    const endDay = startDay + 6; // Always 7 days (startDay to startDay + 6)
+  // Create ranges ensuring each range is exactly 7 days
+  // For months with 30 days: last range is 24-30
+  // For months with 31 days: last range is 25-31
+  const maxStartDay = totalDays === 30 ? 24 : totalDays === 31 ? 25 : totalDays - 6;
+  
+  for (let startDay = 1; startDay <= maxStartDay; startDay++) {
+    const endDay = Math.min(startDay + 6, totalDays); // Ensure we don't exceed month end
     
-    // Only create ranges where the end day is within the month
-    if (endDay <= totalDays) {
-      const startDate = new Date(year, month - 1, startDay);
-      const endDate = new Date(year, month - 1, endDay);
-      
-      ranges.push({
-        value: startDay,
-        label: `${startDay}-${endDay}`,
-        startDate: startDate,
-        endDate: endDate,
-        startDay: startDay,
-        endDay: endDay
-      });
-    }
+    const startDate = new Date(year, month - 1, startDay);
+    const endDate = new Date(year, month - 1, endDay);
+    
+    ranges.push({
+      value: startDay,
+      label: `${startDay}-${endDay}`,
+      startDate: startDate,
+      endDate: endDate,
+      startDay: startDay,
+      endDay: endDay
+    });
   }
   
   return ranges;
@@ -108,6 +109,155 @@ const calculateStackedYAxisDomain = (data: any[], keys: string[], padding: numbe
   return [0, niceMax];
 };
 
+// Calendar component for weekly view selection
+const WeekCalendar = ({ 
+  year, 
+  month, 
+  selectedWeekRange, 
+  onSelectWeekRange, 
+  isOpen, 
+  onClose 
+}: {
+  year: number;
+  month: number;
+  selectedWeekRange: any;
+  onSelectWeekRange: (range: any) => void;
+  isOpen: boolean;
+  onClose: () => void;
+}) => {
+  if (!isOpen) return null;
+
+  const firstDay = new Date(year, month - 1, 1);
+  const lastDay = new Date(year, month, 0);
+  const totalDays = lastDay.getDate();
+  const firstDayOfWeek = firstDay.getDay(); // 0 = Sunday, 1 = Monday, etc.
+
+  // Generate calendar days
+  const calendarDays = [];
+  
+  // Add empty cells for days before the first day of the month
+  for (let i = 0; i < firstDayOfWeek; i++) {
+    calendarDays.push({ day: null, isCurrentMonth: false });
+  }
+  
+  // Add days of the month
+  for (let day = 1; day <= totalDays; day++) {
+    calendarDays.push({ day, isCurrentMonth: true });
+  }
+
+  // Helper function to check if a day is in the selected range
+  const isDayInSelectedRange = (day: number) => {
+    if (!selectedWeekRange) return false;
+    return day >= selectedWeekRange.startDay && day <= selectedWeekRange.endDay;
+  };
+
+  // Helper function to create a week range from a start day
+  const createWeekRangeFromStartDay = (startDay: number) => {
+    const endDay = Math.min(startDay + 6, totalDays); // Always 7 days, but don't exceed month end
+    const startDate = new Date(year, month - 1, startDay);
+    const endDate = new Date(year, month - 1, endDay);
+    
+    return {
+      value: startDay,
+      label: `${startDay}-${endDay}`,
+      startDate: startDate,
+      endDate: endDate,
+      startDay: startDay,
+      endDay: endDay
+    };
+  };
+
+  return (
+    <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-50 p-4 min-w-[280px] week-calendar-content">
+      <div className="text-center mb-3 font-medium text-gray-700">
+        {new Date(year, month - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+      </div>
+      
+      {/* Calendar header */}
+      <div className="grid grid-cols-7 gap-1 mb-2">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+          <div key={day} className="text-xs text-gray-500 text-center py-1 font-medium">
+            {day}
+          </div>
+        ))}
+      </div>
+      
+      {/* Calendar grid */}
+      <div className="grid grid-cols-7 gap-1">
+        {calendarDays.map((calendarDay, index) => {
+          if (!calendarDay.isCurrentMonth) {
+            return <div key={`empty-${index}`} className="h-8"></div>;
+          }
+
+          const day = calendarDay.day!;
+          const isInSelectedRange = isDayInSelectedRange(day);
+          const isStartDay = selectedWeekRange && day === selectedWeekRange.startDay;
+          const isEndDay = selectedWeekRange && day === selectedWeekRange.endDay;
+          
+          // Check if this day can be a valid start day for a 7-day range
+          const canBeStartDay = day <= (totalDays === 30 ? 24 : totalDays === 31 ? 25 : totalDays - 6);
+          const isValidDay = canBeStartDay;
+
+          return (
+            <button
+              key={`day-${day}-${month}-${year}`}
+              className={`
+                h-8 text-sm rounded-md transition-colors relative
+                ${isInSelectedRange 
+                  ? 'bg-[#0A5A5F] text-white font-semibold' 
+                  : isValidDay 
+                    ? 'hover:bg-gray-100 text-gray-700 cursor-pointer'
+                    : 'text-gray-400 cursor-not-allowed opacity-50'
+                }
+                ${isStartDay ? 'rounded-l-md' : ''}
+                ${isEndDay ? 'rounded-r-md' : ''}
+              `}
+              onClick={(e) => {
+                e.stopPropagation(); // Prevent event bubbling
+                if (isValidDay) {
+                  const weekRange = createWeekRangeFromStartDay(day);
+                  onSelectWeekRange(weekRange);
+                  // Don't close immediately - let user see the selection
+                }
+              }}
+              title={isValidDay ? `Click to select ${day}-${Math.min(day + 6, totalDays)}` : 'Cannot start a 7-day range from this date'}
+              disabled={!isValidDay}
+            >
+              {day}
+            </button>
+          );
+        })}
+      </div>
+      
+      {/* Week range info */}
+      <div className="mt-3 pt-3 border-t border-gray-200 text-center">
+        {selectedWeekRange ? (
+          <>
+            <div className="text-sm text-gray-600">
+              Selected: <span className="font-medium text-[#0A5A5F]">
+                {selectedWeekRange.startDay}-{selectedWeekRange.endDay}
+              </span>
+            </div>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+              className="mt-2 px-4 py-1 bg-[#0A5A5F] text-white text-sm rounded-md hover:bg-[#083F4B]"
+            >
+              Done
+            </button>
+          </>
+        ) : (
+          <div className="text-xs text-gray-500">
+            Click any highlighted date to select 7 days from that date
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // Use KpiGrid component from ./components/KpiGrid
 
 export default function DashboardPage() {
@@ -137,8 +287,6 @@ export default function DashboardPage() {
     { value: "weekly", label: t("weekly") },
     { value: "yearly", label: t("yearly") },
   ];
-  // Dynamic week ranges will be calculated based on selected month/year
-  const [dynamicWeekRanges, setDynamicWeekRanges] = useState<any[]>([]);
   const WEEKS = [
     { value: 1, label: t("firstWeek") },
     { value: 2, label: t("secondWeek") },
@@ -171,26 +319,15 @@ export default function DashboardPage() {
   const [filterLang, setFilterLang] = useState("en");
   const [filterWeekRange, setFilterWeekRange] = useState<any>(undefined);
 
+
   // Dropdown open states
   const [viewDropdownOpen, setViewDropdownOpen] = useState(false);
   const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
   const [monthDropdownOpen, setMonthDropdownOpen] = useState(false);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const [weekDropdownOpen, setWeekDropdownOpen] = useState(false);
+  const [weekCalendarOpen, setWeekCalendarOpen] = useState(false);
 
-  // Calculate dynamic week ranges when month/year changes
-  React.useEffect(() => {
-    if (filterView === 'weekly') {
-      const ranges = getWeekRangesForMonth(filterYear, filterMonth);
-      setDynamicWeekRanges(ranges);
-      // Reset week range selection if current selection is invalid
-      if (filterWeekRange && !ranges.find(r => r.value === filterWeekRange.value)) {
-        setFilterWeekRange(ranges[0]);
-      } else if (!filterWeekRange && ranges.length > 0) {
-        setFilterWeekRange(ranges[0]);
-      }
-    }
-  }, [filterMonth, filterYear, filterView]);
 
   // Update KPI titles when language changes (without API call)
   React.useEffect(() => {
@@ -203,22 +340,37 @@ export default function DashboardPage() {
         { ...prevItems[4], title: t("possitiveRating") },
       ]);
     }
-  }, [selectedLanguage, t]);
+  }, [selectedLanguage]); // Removed 't' from dependencies to prevent infinite loop
 
   // Close dropdowns on outside click
   React.useEffect(() => {
     function handleClick(e: MouseEvent) {
       const dropdowns = document.querySelectorAll('.dashboard-dropdown-trigger');
+      const calendarTrigger = document.querySelector('.week-calendar-trigger');
+      const calendarContent = document.querySelector('.week-calendar-content');
       let clickedDropdown = false;
+      let clickedCalendar = false;
+      
       dropdowns.forEach(el => {
         if (el.contains(e.target as Node)) clickedDropdown = true;
       });
-      if (!clickedDropdown) {
+      
+      if (calendarTrigger && calendarTrigger.contains(e.target as Node)) {
+        clickedCalendar = true;
+      }
+      
+      // Also check if click is inside the calendar content
+      if (calendarContent && calendarContent.contains(e.target as Node)) {
+        clickedCalendar = true;
+      }
+      
+      if (!clickedDropdown && !clickedCalendar) {
         setViewDropdownOpen(false);
         setYearDropdownOpen(false);
         setMonthDropdownOpen(false);
         setLangDropdownOpen(false);
         setWeekDropdownOpen(false);
+        setWeekCalendarOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClick);
@@ -313,6 +465,7 @@ export default function DashboardPage() {
     setFilterYear(CURRENT_YEAR);
     setFilterLang("en");
     setFilterWeekRange(undefined);
+    setWeekCalendarOpen(false);
   };
 
   return (
@@ -399,33 +552,31 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* Week Dropdown (only for weekly) */}
+          {/* Week Calendar (only for weekly) */}
           {filterView === 'weekly' && (
             <div className="flex flex-col gap-1 w-full min-w-[140px] flex-1 max-w-xs relative">
               <span className="font-medium text-sm text-gray-700 mb-1">{t("selectWeek")}</span>
               <button
                 type="button"
-                className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
+                className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between week-calendar-trigger"
                 onClick={() => {
-                  setWeekDropdownOpen((open) => !open);
+                  setWeekCalendarOpen((open) => !open);
                   setMonthDropdownOpen(false);
                   setViewDropdownOpen(false);
                   setYearDropdownOpen(false);
                   setLangDropdownOpen(false);
                 }}
               >
-                <span>{filterWeekRange?.label ?? 'Select date range'}</span>
-                <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
+                <span>{filterWeekRange?.label ?? t('selectWeek')}</span>
+                <Calendar className="w-4 h-4 ml-2 text-gray-500" />
               </button>
-              <CustomDropdown
-                open={weekDropdownOpen}
-                options={dynamicWeekRanges.map(w => ({ value: String(w.value), label: w.label }))}
-                onSelect={val => { 
-                  const selectedRange = dynamicWeekRanges.find(r => r.value === Number(val));
-                  setFilterWeekRange(selectedRange); 
-                  setWeekDropdownOpen(false); 
-                }}
-                onClose={() => setWeekDropdownOpen(false)}
+              <WeekCalendar
+                year={filterYear}
+                month={filterMonth}
+                selectedWeekRange={filterWeekRange}
+                onSelectWeekRange={setFilterWeekRange}
+                isOpen={weekCalendarOpen}
+                onClose={() => setWeekCalendarOpen(false)}
               />
             </div>
           )}

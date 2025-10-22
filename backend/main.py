@@ -700,12 +700,21 @@ def _window_for(
         datetime.combine(start_d, datetime.min.time()),
         datetime.combine(end_d,   datetime.min.time()),
     )
-def _series_labels(view: Granularity) -> list[str]:
+def _series_labels(view: Granularity, year: Optional[int] = None, month: Optional[int] = None) -> list[str]:
     if view == "weekly":  return [f"D{i}" for i in range(1, 8)]           # Mon..Sun
     if view == "yearly":  return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
-    return [f"W{i}" for i in range(1, 5)]                                  # monthly → W1..W4
+    
+    # For monthly view, calculate actual number of weeks needed
+    if view == "monthly" and year and month:
+        import calendar
+        days_in_month = calendar.monthrange(year, month)[1]
+        # Calculate number of weeks needed: ceil(days_in_month / 7)
+        num_weeks = (days_in_month + 6) // 7  # This gives us the ceiling division
+        return [f"W{i}" for i in range(1, num_weeks + 1)]
+    
+    return [f"W{i}" for i in range(1, 5)]                                  # monthly → W1..W4 (fallback)
 
-def _bucket_sql(view: Granularity, dt_expr: str, start_date: Optional[datetime] = None) -> str:
+def _bucket_sql(view: Granularity, dt_expr: str, start_date: Optional[datetime] = None, year: Optional[int] = None, month: Optional[int] = None) -> str:
     # weekly Mon..Sun → 1..7  (MySQL DAYOFWEEK: Sun=1..Sat=7 → shift to Mon=1)
     if view == "weekly":
         if start_date:
@@ -716,7 +725,16 @@ def _bucket_sql(view: Granularity, dt_expr: str, start_date: Optional[datetime] 
             return f"(((DAYOFWEEK({dt_expr}) + 5) % 7) + 1)"
     if view == "yearly":
         return f"MONTH({dt_expr})"  # 1..12
-    # monthly: week-of-month 1..4 (days 29–31 folded into W4)
+    
+    # monthly: dynamic week-of-month based on actual days in month
+    if view == "monthly" and year and month:
+        import calendar
+        days_in_month = calendar.monthrange(year, month)[1]
+        num_weeks = (days_in_month + 6) // 7  # ceiling division
+        # Create buckets: W1=1-7, W2=8-14, W3=15-21, W4=22-28, W5=29-31 (if needed)
+        return f"LEAST(FLOOR((DAY({dt_expr}) - 1)/7) + 1, {num_weeks})"
+    
+    # monthly: week-of-month 1..4 (days 29–31 folded into W4) - fallback
     return f"LEAST(FLOOR((DAY({dt_expr}) - 1)/7) + 1, 4)"
 
 
@@ -1612,9 +1630,9 @@ def insights_summary(
     s_str = start_utc.strftime("%Y-%m-%d %H:%M:%S")
     e_str = end_utc.strftime("%Y-%m-%d %H:%M:%S")
 
-    labels   = _series_labels(view)
+    labels   = _series_labels(view, year, month)
     dt_expr  = "COALESCE(m.created_utc, m.ts)"
-    bucket   = _bucket_sql(view, dt_expr, start_utc)
+    bucket   = _bucket_sql(view, dt_expr, start_utc, year, month)
 
     # language filter (sessions.lang)
     lang_norm  = _norm_lang(lang) if lang else None
@@ -1712,7 +1730,7 @@ def insights_summary(
         ).mappings().all()
 
         # New users series: first-ever message time per user (respecting lang filter)
-        first_bucket = _bucket_sql(view, "t.first_dt", start_utc)
+        first_bucket = _bucket_sql(view, "t.first_dt", start_utc, year, month)
         rows_new_users = cx.execute(
             text(f"""
                 SELECT {first_bucket} AS b, COUNT(*) AS c
