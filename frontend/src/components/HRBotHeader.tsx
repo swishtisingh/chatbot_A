@@ -2,6 +2,8 @@ import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard, MessageSq
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
+import { useSafeNavigate } from "./SafeNavLink";
+import { useLocation } from "react-router-dom";
 // import UnionIcon from "@/assets/Union.svg";
 // import HRIcon from "@/assets/HR Logo.svg";
 import HRIcon from "@/assets/fuso-logo.svg";
@@ -17,6 +19,8 @@ interface HRBotHeaderProps {
 
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
+  const navigate = useSafeNavigate();
+  const location = useLocation();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
@@ -26,23 +30,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   // Check if we're on admin page
   useEffect(() => {
-    const checkPath = () => {
-      setIsAdminPage(window.location.pathname.startsWith('/admin'));
-    };
-    checkPath();
-    // Listen to popstate for browser back/forward
-    window.addEventListener('popstate', checkPath);
-    return () => window.removeEventListener('popstate', checkPath);
-  }, []);
+    setIsAdminPage(location.pathname.startsWith('/admin'));
+  }, [location.pathname]);
 
   const handleDashboardClick = () => {
-    // Navigate to admin page using full page navigation (due to separate BrowserRouter contexts)
-    window.location.href = '/admin';
+    // Navigate to admin page using safe navigation
+    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    navigate('/admin/dashboard');
   };
 
   const handleChatbotClick = () => {
-    // Navigate back to HR chatbot - use '/' which exists in both router contexts
-    window.location.href = '/';
+    // Navigate back to HR chatbot
+    console.log('🎯 Chatbot button clicked - navigating to /hr-bot-en');
+    navigate('/hr-bot-en');
   };
 
   const handleEmailClick = () => {
