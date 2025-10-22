@@ -218,7 +218,7 @@ def rag_answer(
         # High confidence for RAG-generated answers (since LLM generated them)
         return {
             "answer": content,
-            "confidenceScore": 0.85,  # High confidence for RAG answers
+            "confidenceScore": 0.80,  # High confidence for RAG answers
             "source": "rag",
         }
     except Exception as e:
@@ -343,7 +343,7 @@ def get_answer_rag(
 
             # If confidence is moderate (0.60-0.79) and answer is meaningful, still return it
             # but let main.py decide whether to use it based on its own threshold
-            elif confidence >= 0.60 and not no_meaningful_answer:
+            elif confidence >= 0.80 and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
                 print(f"⚠️ QnA confidence {confidence:.2f} below threshold {CONFIDENCE_THRESHOLD}, but returning anyway")
                 return {
