@@ -47,9 +47,10 @@ const HRBotLayout = () => {
     console.log('🔴 User logged out - all session data cleared');
   };
 
-  // Protect against manual URL changes
+  // Protect against manual URL changes (but NOT for admin routes)
+  const isOnAdminRoute = location.pathname.startsWith('/admin');
   const { safeNavigate } = useUrlProtection({
-    isAuthenticated,
+    isAuthenticated: isAuthenticated && !isOnAdminRoute, // Disable URL protection when on admin routes
     onLogout: handleLogoutInternal,
   });
 

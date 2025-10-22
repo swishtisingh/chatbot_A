@@ -52,9 +52,9 @@ export const useUrlProtection = ({
     // Skip if not authenticated or logout in progress
     if (!isAuthenticated || logoutInProgressRef.current) {
       console.log('⏭️ Skipping: not authenticated or logout in progress');
-      // Store current path as authorized when not authenticated
+      // Clear authorized path when not authenticated
       if (!isAuthenticated) {
-        sessionStorage.setItem(AUTHORIZED_PATH_KEY, location.pathname);
+        sessionStorage.removeItem(AUTHORIZED_PATH_KEY);
       }
       return;
     }
