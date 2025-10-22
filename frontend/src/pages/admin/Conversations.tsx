@@ -164,8 +164,8 @@ export default function Conversations() {
       const mapped: ChatRow[] = (res.data || []).map((d: any) => ({
         id: d.session_id,
         title: d.title ?? `Chat #${d.id}`,
-        positiveRating: Number(d.positive_ratings ?? 0),
-        negativeRating: Number(d.negative_ratings ?? 0),
+        positiveRating: Number(d.positive_feedback ?? 0),
+        negativeRating: Number(d.negative_feedback ?? 0),
         date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
       }));
       setRows(mapped);
@@ -316,7 +316,7 @@ export default function Conversations() {
             }}
           >
             <GoDownload className="text-base" aria-hidden="true" />
-            Export
+            {t("export")}
           </button>
           </div>
         </div>

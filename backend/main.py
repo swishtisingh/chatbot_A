@@ -288,9 +288,10 @@ class MemberStatusIn(BaseModel):
 UserStatusFilter = Literal["all", "active", "inactive"]
 UserSort = Literal["active", "inactive", "name", "conversations"]  # we use only active|inactive now
 
-def _weekly_window_in_month(year: int, month: int, week_in_month: int):
-    """Return (start_utc, end_utc) for the Nth 7-day block inside a given month.
-    W1=[1..7], W2=[8..14], W3=[15..21], W4=[22..28], W5=[29..end], W6 (rare overflow).
+def _weekly_window_in_month(year: int, month: int, week_start_day: int):
+    """Return (start_utc, end_utc) for a 7-day period starting from week_start_day.
+    week_start_day represents the starting day of the month (1-31).
+    For example: week_start_day=10 means days 10-16 (7 days total).
     """
     first = date(year, month, 1)
     # first day of next month
@@ -298,8 +299,19 @@ def _weekly_window_in_month(year: int, month: int, week_in_month: int):
         first_next = date(year + 1, 1, 1)
     else:
         first_next = date(year, month + 1, 1)
-
-    start = first + timedelta(days=(week_in_month - 1) * 7)
+    
+    # Calculate the last day of the month
+    last_day_of_month = (first_next - timedelta(days=1)).day
+    
+    # Ensure week_start_day is within the month bounds
+    week_start_day = max(1, min(week_start_day, last_day_of_month))
+    
+    # Start date is the week_start_day of the month
+    start = date(year, month, week_start_day)
+    
+    # End date is start + 7 days, but don't go beyond the month
+    # We want exactly 7 days: if start is 21, we want 21,22,23,24,25,26,27 (7 days)
+    # So end should be start + 7 days (which gives us the day after the 7th day)
     end = min(start + timedelta(days=7), first_next)
 
     # convert to UTC-naive datetimes (same style you use elsewhere)
@@ -670,8 +682,8 @@ def _window_for(
             end_d = date(y, m + 1, 1)
  
     else:  # weekly
-        # 1) Month-based week buckets (W1..W6) when year+month+week supplied
-        if year and month and week and 1 <= int(week) <= 6:
+        # 1) Month-based week ranges when year+month+week supplied
+        if year and month and week:
             return _weekly_window_in_month(int(year), int(month), int(week))
  
         # 2) ISO week-of-year when year+week supplied (month ignored)
@@ -693,10 +705,15 @@ def _series_labels(view: Granularity) -> list[str]:
     if view == "yearly":  return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
     return [f"W{i}" for i in range(1, 5)]                                  # monthly → W1..W4
 
-def _bucket_sql(view: Granularity, dt_expr: str) -> str:
+def _bucket_sql(view: Granularity, dt_expr: str, start_date: Optional[datetime] = None) -> str:
     # weekly Mon..Sun → 1..7  (MySQL DAYOFWEEK: Sun=1..Sat=7 → shift to Mon=1)
     if view == "weekly":
-        return f"(((DAYOFWEEK({dt_expr}) + 5) % 7) + 1)"
+        if start_date:
+            # For weekly view with custom date range, map days sequentially from start date
+            start_day = start_date.day
+            return f"(DAY({dt_expr}) - {start_day} + 1)"
+        else:
+            return f"(((DAYOFWEEK({dt_expr}) + 5) % 7) + 1)"
     if view == "yearly":
         return f"MONTH({dt_expr})"  # 1..12
     # monthly: week-of-month 1..4 (days 29–31 folded into W4)
@@ -1597,7 +1614,7 @@ def insights_summary(
 
     labels   = _series_labels(view)
     dt_expr  = "COALESCE(m.created_utc, m.ts)"
-    bucket   = _bucket_sql(view, dt_expr)
+    bucket   = _bucket_sql(view, dt_expr, start_utc)
 
     # language filter (sessions.lang)
     lang_norm  = _norm_lang(lang) if lang else None
@@ -1695,7 +1712,7 @@ def insights_summary(
         ).mappings().all()
 
         # New users series: first-ever message time per user (respecting lang filter)
-        first_bucket = _bucket_sql(view, "t.first_dt")
+        first_bucket = _bucket_sql(view, "t.first_dt", start_utc)
         rows_new_users = cx.execute(
             text(f"""
                 SELECT {first_bucket} AS b, COUNT(*) AS c

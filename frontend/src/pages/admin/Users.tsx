@@ -121,6 +121,17 @@ const ICONS = {
       fetchUsers();
       return () => { ignore = true; };
     }, [page, status]);
+
+    // Update KPI titles when language changes (without API call)
+    React.useEffect(() => {
+      if (kpis.length > 0) {
+        setKpis(prevItems => [
+          { ...prevItems[0], title: t("totalUsers") },
+          { ...prevItems[1], title: t("activeUsers") },
+          { ...prevItems[2], title: t("inactiveUsers") },
+        ]);
+      }
+    }, [selectedLanguage, t]);
   
     // Pagination logic
     const totalPages = Math.ceil(totalCount / pageSize);

@@ -125,6 +125,14 @@ export const translations = {
     totalUsers: "Total Users",
     activeUsers: "Active Users",
     inactiveUsers: "Inactive Users",
+    chats: "Chats",
+    understoodMessage: "Understood Messages",
+    possitiveRating: "Positive Ratings",
+    newUsers: "New Users",
+    mostAskedQueries: "Most Asked Queries",
+    understoodMisunderstoodMessages: "Understood/Misunderstood Messages",
+    understoodMessages: "Understood Messages",
+    misunderstoodMessages: "Misunderstood Messages",
     loadingUsers: "Loading users...",
 
     // Conversations specific
@@ -279,6 +287,14 @@ export const translations = {
     totalUsers: "総ユーザー数",
     activeUsers: "アクティブユーザー",
     inactiveUsers: "非アクティブユーザー",
+    chats: "チャット",
+    understoodMessage: "理解されたメッセージ",
+    possitiveRating: "ポジティブ評価",
+    newUsers: "新規ユーザー",
+    mostAskedQueries: "最もよく聞かれるクエリ",
+    understoodMisunderstoodMessages: "理解された/理解されなかったメッセージ",
+    understoodMessages: "理解されたメッセージ",
+    misunderstoodMessages: "理解されなかったメッセージ",
     loadingUsers: "ユーザーを読み込み中...",
 
     // Conversations specific
