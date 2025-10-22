@@ -186,7 +186,11 @@ def export_all_messages(session_id: int):
     writer.writerow(["conversation", "remarks", "status"])
     # Write data rows
     for row in rows:
-        writer.writerow([row["MESSAGE_TEXT"], row["comments"], row["is_failed"]])
+        # Strip HTML tags from message text before writing to CSV
+        clean_message_text = strip_html_tags(row["MESSAGE_TEXT"]) if row["MESSAGE_TEXT"] else ""
+        # Convert is_failed (0/1) to success/failed
+        status = "success" if row["is_failed"] == 0 else "failed"
+        writer.writerow([clean_message_text, row["comments"], status])
 
     output.seek(0)
     csv_data = output.getvalue()

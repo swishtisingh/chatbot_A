@@ -20,6 +20,7 @@ import { FiFilter } from "react-icons/fi";
 import { LayoutGrid, Users, Star, MessageCirclePlus, ChevronDown } from 'lucide-react';
 import { GoDownload } from "react-icons/go";
 import { useTranslation } from "@/utils/translations";
+import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 
 // --- API integration ---
@@ -112,6 +113,9 @@ const calculateStackedYAxisDomain = (data: any[], keys: string[], padding: numbe
 export default function DashboardPage() {
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
+  
+  // Get admin email from sessionStorage
+  const adminEmail = getAdminEmail();
 
   // Define arrays inside component to use translations
   const MONTHS = [
@@ -230,6 +234,7 @@ export default function DashboardPage() {
       month: new Date().getMonth() + 1,
       lang: "en",
       active_window_seconds: 15,
+      adminEmail: adminEmail,
     })
       .then((data) => {
         setKpiItems([
@@ -274,6 +279,7 @@ export default function DashboardPage() {
       week: filterView === 'weekly' ? filterWeekRange?.value : undefined,
       lang: filterLang,
       active_window_seconds: 15,
+      adminEmail: adminEmail,
     })
       .then((data) => {
         setKpiItems([
@@ -560,7 +566,7 @@ export default function DashboardPage() {
                   week: filterView === 'weekly' ? filterWeekRange?.value : undefined,
                   lang: filterLang,
                   active_window_seconds: 120,
-                  adminEmail: 'user10@example.com',
+                  adminEmail: adminEmail,
                 } as any;
                 // Optional non-download hit (mirror first curl)
                 await getDashboardSummary8010(params);
@@ -580,17 +586,26 @@ export default function DashboardPage() {
               {queries.length === 0 ? (
                 <li className="text-gray-400 text-sm">No queries found.</li>
               ) : (
-                queries.map((q: any) => (
-                  <li key={q.label} className="space-y-1">
-                    <div className="text-sm text-gray-700">{q.label}</div>
-                    <div className="flex items-center gap-3">
-                      <div className="h-2 flex-1 rounded-full bg-[#ECF8FB]">
-                        <div className="h-2 rounded-full bg-[#1B8EA6]" style={{ width: `${q.value}%` }} />
+                queries.map((q: any) => {
+                  // Calculate the maximum value for percentage calculation
+                  const maxValue = Math.max(...queries.map((query: any) => query.value));
+                  const percentage = maxValue > 0 ? (q.value / maxValue) * 100 : 0;
+                  
+                  return (
+                    <li key={q.label} className="space-y-1">
+                      <div className="text-sm text-gray-700 truncate pr-2">{q.label}</div>
+                      <div className="flex items-center gap-3">
+                        <div className="h-2 flex-1 rounded-full bg-[#ECF8FB] min-w-0">
+                          <div 
+                            className="h-2 rounded-full bg-[#1B8EA6] transition-all duration-300" 
+                            style={{ width: `${Math.min(percentage, 100)}%` }} 
+                          />
+                        </div>
+                        <span className="text-sm text-gray-600 w-12 text-right flex-shrink-0">{q.value}</span>
                       </div>
-                      <span className="text-sm text-gray-600 w-8 text-right">{q.value}</span>
-                    </div>
-                  </li>
-                ))
+                    </li>
+                  );
+                })
               )}
             </ul>
           </div>
