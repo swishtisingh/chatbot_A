@@ -8,6 +8,8 @@ from db import ENGINE
 import csv
 import io
 from datetime import datetime
+import re
+
 #----------------------chats-------------------------
 
 def get_paginated_all_chats(
@@ -279,6 +281,13 @@ def get_filtered_chats_(chat_id: str | None,
         "data": rows,
     }
 
+def strip_html_tags(text: str) -> str:
+    """Remove HTML tags from a string."""
+    if not text:
+        return text
+    clean = re.compile('<.*?>')
+    return re.sub(clean, '', text)
+
 def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, status: str = "all"):
     """
     Returns messages of a conversation with ONLY feedback.comments (if present).
@@ -340,11 +349,12 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
     # shape: include ONLY comments from feedback
     data = []
     for r in rows:
+        clean_text = strip_html_tags(r["message_text"]) if r["message_text"] else None
         data.append({
             "id": int(r["id"]),
             "session_id": r["session_id"],
             "role": r["role"],
-            "message_text": r["message_text"],
+            "message_text": clean_text,
             "message_html": r["message_html"],
             "is_failed": int(r["is_failed"] or 0),
             "intent": r["intent"],

@@ -1989,85 +1989,47 @@ from user_manage import get_paginated_all_chats, export_all_sessions, export_all
 def get_all_chats(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
-    # Accepts:
-    # - Users UI numeric id (#16 / 16) -> project_members.id
-    # - email (user10@example.com)
-    # - canonical users.user_id (e.g., 048b7ad1-88cb-4c0e-a08e-2043b7a8e279)
-    user_id: str | None = Query(None, description="Users UI id (#16/16) OR email OR canonical users.user_id"),
+    user_id: str | None = Query(None, description="User email ID"),
     from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
-    to_date:   date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
     _: str = Depends(admin_guard),
 ):
-    # ---- date range (independent from/to) ----
+    # ---- date range ----
     from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
-    to_dt   = datetime.combine((to_date + timedelta(days=1)), datetime.min.time()) if to_date else None
+    to_dt = datetime.combine((to_date + timedelta(days=1)), datetime.min.time()) if to_date else None
 
-    # ---- resolve to canonical users.user_id ----
     canon_uid: str | None = None
+    print("user_id>>", user_id)
     if user_id:
-        raw = user_id.strip()
-        if raw.startswith("#"):
-            raw = raw[1:].strip()
+        email = user_id.strip()
 
         with ENGINE.begin() as cx:
-            if raw.isdigit():
-                # Case A: Users UI numeric id -> project_members.id -> email
-                pm = cx.execute(
-                    text("SELECT email FROM project_members WHERE id = :id"),
-                    {"id": int(raw)},
-                ).mappings().first()
-                email = (pm.get("email") or "").strip() if pm else ""
+            # Check if the email exists in users table
+            canon_uid = cx.execute(
+                text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
+                {"email": email},
+            ).scalar()
 
-                # email -> users.user_id
-                if email:
-                    canon_uid = cx.execute(
-                        text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
-                        {"email": email},
-                    ).scalar()
+            # If not found, throw error
+            if not canon_uid:
+                return {
+                    "page": page,
+                    "page_size": page_size,
+                    "total_pages": 0,
+                    "total_sessions": 0,
+                    "data": [],
+                }
 
-                    # soft fallback: if users row missing, but sessions use email as user_id
-                    if not canon_uid:
-                        exists = cx.execute(
-                            text("SELECT 1 FROM sessions WHERE user_id = :uid LIMIT 1"),
-                            {"uid": email},
-                        ).scalar()
-                        canon_uid = email if exists else None
+    # Debug log
+    print("Resolved user_id (canonical):", canon_uid)
 
-            elif "@" in raw:
-                # Case B: email directly
-                canon_uid = cx.execute(
-                    text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
-                    {"email": raw},
-                ).scalar()
-                if not canon_uid:
-                    # fallback: use as-is if sessions have it as user_id
-                    exists = cx.execute(
-                        text("SELECT 1 FROM sessions WHERE user_id = :uid LIMIT 1"),
-                        {"uid": raw},
-                    ).scalar()
-                    canon_uid = raw if exists else None
-
-            else:
-                # Case C: assume already canonical users.user_id; verify it exists
-                exists = cx.execute(
-                    text("SELECT 1 FROM users WHERE user_id = :uid LIMIT 1"),
-                    {"uid": raw},
-                ).scalar()
-                if not exists:
-                    # also allow direct session id usage if some envs used email-as-user_id
-                    exists = cx.execute(
-                        text("SELECT 1 FROM sessions WHERE user_id = :uid LIMIT 1"),
-                        {"uid": raw},
-                    ).scalar()
-                canon_uid = raw if exists else None
-
-    # ---- delegate to manager (filters by sessions.user_id) ----
+    # ---- delegate to manager ----
     return get_paginated_all_chats(
         page=page,
         page_size=page_size,
         from_dt=from_dt,
         to_dt=to_dt,
-        user_id=canon_uid,   # None => no user filter
+        user_id=canon_uid,  # None => no user filter
     )
 
 

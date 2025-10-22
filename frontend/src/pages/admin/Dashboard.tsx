@@ -19,40 +19,52 @@ import { FaUsers, FaUserCheck, FaComments, FaLightbulb, FaThumbsUp } from "react
 import { FiFilter } from "react-icons/fi";
 import { LayoutGrid, Users, Star, MessageCirclePlus, ChevronDown } from 'lucide-react';
 import { GoDownload } from "react-icons/go";
+import { useTranslation } from "@/utils/translations";
+import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
+
 // --- API integration ---
 // const API_BASE = "http://127.0.0.1:8000/insights/summary";
 // --- API integration ---
 // const API_BASE = "http://127.0.0.1:8000/insights/summary";
 const CURRENT_YEAR = new Date().getFullYear();
-const MONTHS = [
-  { value: 1, label: "January" },
-  { value: 2, label: "February" },
-  { value: 3, label: "March" },
-  { value: 4, label: "April" },
-  { value: 5, label: "May" },
-  { value: 6, label: "June" },
-  { value: 7, label: "July" },
-  { value: 8, label: "August" },
-  { value: 9, label: "September" },
-  { value: 10, label: "October" },
-  { value: 11, label: "November" },
-  { value: 12, label: "December" },
-];
-const VIEWS = ["monthly", "weekly", "yearly"];
-const WEEKS = [
-  { value: 1, label: "First week" },
-  { value: 2, label: "Second week" },
-  { value: 3, label: "Third week" },
-  { value: 4, label: "Fourth week" },
-];
-const LANGUAGES = [
-  { value: "en", label: "English" },
-  { value: "ja", label: "Japanese" },
-];
 
 // Use KpiGrid component from ./components/KpiGrid
 
 export default function DashboardPage() {
+  const { selectedLanguage } = useAdminLanguage();
+  const { t } = useTranslation(selectedLanguage);
+
+  // Define arrays inside component to use translations
+  const MONTHS = [
+    { value: 1, label: t("january") },
+    { value: 2, label: t("february") },
+    { value: 3, label: t("march") },
+    { value: 4, label: t("april") },
+    { value: 5, label: t("may") },
+    { value: 6, label: t("june") },
+    { value: 7, label: t("july") },
+    { value: 8, label: t("august") },
+    { value: 9, label: t("september") },
+    { value: 10, label: t("october") },
+    { value: 11, label: t("november") },
+    { value: 12, label: t("december") },
+  ];
+  const VIEWS = [
+    { value: "monthly", label: t("monthly") },
+    { value: "weekly", label: t("weekly") },
+    { value: "yearly", label: t("yearly") },
+  ];
+  const WEEKS = [
+    { value: 1, label: t("firstWeek") },
+    { value: 2, label: t("secondWeek") },
+    { value: 3, label: t("thirdWeek") },
+    { value: 4, label: t("fourthWeek") },
+  ];
+  const LANGUAGES = [
+    { value: "en", label: t("english") },
+    { value: "ja", label: t("japanese") },
+  ];
+
   // State for filters
   const [view, setView] = useState("monthly");
   const [month, setMonth] = useState(new Date().getMonth() + 1); // current month (1-based)
@@ -112,11 +124,11 @@ export default function DashboardPage() {
     })
       .then((data) => {
         setKpiItems([
-          { title: "Total Users", value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
-          { title: "Active Users", value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
-          { title: "Chats", value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
-          { title: "Understood messages", value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
-          { title: "Positive Ratings", value: String(data.tiles?.positive_ratings ?? "-"), icon: <FaThumbsUp color="#1B8EA6" /> },
+          { title:  t("totalUsers"), value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
+          { title: t("activeUsers"), value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
+          { title: t("chats"), value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
+          { title: t("understoodMessage"), value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
+          { title: t("possitiveRating"), value: String(data.tiles?.positive_ratings ?? "-"), icon: <FaThumbsUp color="#1B8EA6" /> },
         ]);
         setChatsSeries(data.series?.chats ?? []);
         setNewUsersSeries(data.series?.new_users ?? []);
@@ -197,12 +209,12 @@ export default function DashboardPage() {
     >
       {/* Header + Filters */}
       <div className="flex flex-col gap-4 md:items-center md:justify-between ">
-        <div className="text-2xl font-semibold text-left w-full">Dashboard</div>
+        <div className="text-2xl font-semibold text-left w-full">{t("dashboard")} </div>
 
   <div className="w-full rounded-lg border bg-white p-4 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap md:items-end md:gap-4 gap-6">
           {/* View Option Dropdown */}
           <div className="flex flex-col gap-1 w-full min-w-[140px] flex-1 max-w-xs relative">
-            <span className="font-medium text-sm text-gray-700 mb-1">Select View Option</span>
+            <span className="font-medium text-sm text-gray-700 mb-1">{t("selectViewOption")}</span>
             <button
               type="button"
               className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
@@ -213,19 +225,19 @@ export default function DashboardPage() {
                 setLangDropdownOpen(false);
               }}
             >
-              <span>{VIEWS.find(v => v === filterView)?.charAt(0).toUpperCase() + filterView.slice(1)}</span>
+              <span>{VIEWS.find(v => v.value === filterView)?.label}</span>
               <ChevronDown className="w-4 h-4 ml-2 text-gray-500" />
             </button>
             <CustomDropdown
               open={viewDropdownOpen}
-              options={VIEWS.map(v => ({ value: v, label: v.charAt(0).toUpperCase() + v.slice(1) }))}
+              options={VIEWS}
               onSelect={val => setFilterView(val)}
               onClose={() => setViewDropdownOpen(false)}
             />
           </div>
           {/* Year Dropdown */}
           <div className="flex flex-col gap-1 w-full min-w-[100px] flex-1 max-w-xs relative">
-            <span className="font-medium text-sm text-gray-700 mb-1">Select Year</span>
+            <span className="font-medium text-sm text-gray-700 mb-1">{t("selectYear")}</span>
             <button
               type="button"
               className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
@@ -249,7 +261,7 @@ export default function DashboardPage() {
           {/* Month Dropdown (only for monthly/weekly) */}
           {(filterView === 'monthly' || filterView === 'weekly') && (
             <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
-              <span className="font-medium text-sm text-gray-700 mb-1">Select Month</span>
+              <span className="font-medium text-sm text-gray-700 mb-1">{t("selectMonth")}</span>
               <button
                 type="button"
                 className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
@@ -300,7 +312,7 @@ export default function DashboardPage() {
           )}
           {/* Language Dropdown */}
           <div className="flex flex-col gap-1 w-full min-w-[120px] flex-1 max-w-xs relative">
-            <span className="font-medium text-sm text-gray-700 mb-1">Select Language</span>
+            <span className="font-medium text-sm text-gray-700 mb-1">{t("selectLanguage")}</span>
             <button
               type="button"
               className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0A5A5F] text-left w-full flex items-center justify-between dashboard-dropdown-trigger"
@@ -326,13 +338,13 @@ export default function DashboardPage() {
               className="px-5 py-2 rounded-full bg-[#0A5A5F] text-white text-sm font-semibold flex items-center gap-2 hover:bg-[#083F4B]"
               onClick={handleFilter}
             >
-              <FiFilter className="text-base" /> Filter
+              <FiFilter className="text-base" /> {t("filter")}
             </button>
             <button
               className="px-5 py-2 rounded-full border border-[#0A5A5F] text-[#0A5A5F] text-sm font-semibold flex items-center gap-2 hover:bg-gray-100"
               onClick={handleReset}
             >
-              <span className="text-base">&#8635;</span> Reset
+              <span className="text-base">&#8635;</span> {t("reset")}
             </button>
           </div>
         </div>

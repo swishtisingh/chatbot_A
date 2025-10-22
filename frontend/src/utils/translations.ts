@@ -76,7 +76,81 @@ export const translations = {
     past7Days : "Past 7 Days",
     past30Days : "Past 30 Days",
     older : "Older",
-    loading : "Loading..."
+    loading : "Loading...",
+
+    // Admin Navigation
+    dashboard: "Dashboard",
+    users: "Users",
+    conversations: "Conversations",
+    members: "Members",
+
+    // Dashboard specific
+    selectViewOption: "Select View Option",
+    selectMonth: "Select Month",
+    selectYear: "Select Year",
+    selectLanguage: "Select Language",
+    selectWeek: "Select Week",
+    filter: "Filter",
+    reset: "Reset",
+    export: "Export",
+    monthly: "Monthly",
+    weekly: "Weekly",
+    yearly: "Yearly",
+    january: "January",
+    february: "February",
+    march: "March",
+    april: "April",
+    may: "May",
+    june: "June",
+    july: "July",
+    august: "August",
+    september: "September",
+    october: "October",
+    november: "November",
+    december: "December",
+    firstWeek: "First week",
+    secondWeek: "Second week",
+    thirdWeek: "Third week",
+    fourthWeek: "Fourth week",
+
+    
+    // Users specific
+    usersList: "Users List",
+    profile: "Profile",
+    userId: "User ID",
+    status: "Status",
+    active: "Active",
+    inactive: "Inactive",
+    all: "All",
+    totalUsers: "Total Users",
+    activeUsers: "Active Users",
+    inactiveUsers: "Inactive Users",
+    loadingUsers: "Loading users...",
+
+    // Conversations specific
+    chatTitle: "Chat Title",
+    date: "Date",
+    positiveRatings: "Positive Ratings",
+    negativeRating: "Negative Rating",
+    userIdFilter: "User ID",
+    fromDate: "From (dd-mm-yyyy)",
+    toDate: "To (dd-mm-yyyy)",
+    filterConversations: "Filter",
+    clearFilters: "Clear Filters",
+    exportConversations: "Export",
+
+    // Members specific
+    membersName: "Member's Name",
+    emailId: "Email ID",
+    role: "Role",
+    action: "Action",
+    addNewMember: "Add New Member",
+    superAdmin: "Super Admin",
+    admin: "Admin",
+    member: "Member",
+
+    // Common
+    exportButton: "Export",
 
   },
 
@@ -157,9 +231,80 @@ export const translations = {
     past7Days : "過去7日間",
     past30Days : "過去30日間",
     older : "以前",
-    loading : "読み込み中..."
+    loading : "読み込み中...",
 
+    // Admin Navigation
+    dashboard: "ダッシュボード",
+    users: "ユーザー",
+    conversations: "会話",
+    members: "メンバー",
 
+    // Dashboard specific
+    selectViewOption: "表示オプションを選択",
+    selectMonth: "月を選択",
+    selectYear: "年を選択",
+    selectLanguage: "言語を選択",
+    selectWeek: "週を選択",
+    filter: "フィルター",
+    reset: "リセット",
+    export: "エクスポート",
+    monthly: "月次",
+    weekly: "週次",
+    yearly: "年次",
+    january: "1月",
+    february: "2月",
+    march: "3月",
+    april: "4月",
+    may: "5月",
+    june: "6月",
+    july: "7月",
+    august: "8月",
+    september: "9月",
+    october: "10月",
+    november: "11月",
+    december: "12月",
+    firstWeek: "第1週",
+    secondWeek: "第2週",
+    thirdWeek: "第3週",
+    fourthWeek: "第4週",
+
+    // Users specific
+    usersList: "ユーザー一覧",
+    profile: "プロフィール",
+    userId: "ユーザーID",
+    status: "ステータス",
+    active: "アクティブ",
+    inactive: "非アクティブ",
+    all: "すべて",
+    totalUsers: "総ユーザー数",
+    activeUsers: "アクティブユーザー",
+    inactiveUsers: "非アクティブユーザー",
+    loadingUsers: "ユーザーを読み込み中...",
+
+    // Conversations specific
+    chatTitle: "チャットタイトル",
+    date: "日付",
+    positiveRatings: "ポジティブ評価",
+    negativeRating: "ネガティブ評価",
+    userIdFilter: "ユーザーID",
+    fromDate: "開始日 (dd-mm-yyyy)",
+    toDate: "終了日 (dd-mm-yyyy)",
+    filterConversations: "フィルター",
+    clearFilters: "フィルターをクリア",
+    exportConversations: "エクスポート",
+
+    // Members specific
+    membersName: "メンバー名",
+    emailId: "メールID",
+    role: "役割",
+    action: "アクション",
+    addNewMember: "新しいメンバーを追加",
+    superAdmin: "スーパー管理者",
+    admin: "管理者",
+    member: "メンバー",
+
+    // Common
+    exportButton: "エクスポート"
   }
 };
 

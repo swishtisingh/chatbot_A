@@ -5,10 +5,14 @@ import Loader from "./components/Loader";
 import MembersModal from "../../features/members/MembersModal";
 import Snackbar from "./components/Snackbar";
 import { getMembers, addMember, MemberApi, updateMemberStatus } from "../../services/adminDashboardService";
+import { useTranslation } from "@/utils/translations";
+import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 
 type Member = MemberApi;
 
 const Members: React.FC = () => {
+  const { selectedLanguage } = useAdminLanguage();
+  const { t } = useTranslation(selectedLanguage);
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +150,7 @@ const Members: React.FC = () => {
   const columns = [
     {
       key: "name",
-      header: "Member’s Name",
+      header: t("membersName"),
       width: "min-w-[240px]",
 
       render: (row: Member) => (
@@ -159,7 +163,7 @@ const Members: React.FC = () => {
     },
     {
       key: "email",
-      header: "Email ID",
+      header: t("emailId"),
       width: "min-w-[280px]",
       render: (row: Member) => (
         <a className="text-gray-800 hover:underline">
@@ -170,7 +174,7 @@ const Members: React.FC = () => {
     },
     {
       key: "is_active",
-      header: "Status",
+      header: t("status"),
       width: "min-w-[120px]",
       render: (row: Member) => (
         <span
@@ -187,19 +191,19 @@ const Members: React.FC = () => {
               (row.is_active ? "bg-emerald-500" : "bg-red-500")
             }
           ></span>
-          {row.is_active ? "Active" : "Inactive"}
+          {row.is_active ? t("active") : t("inactive")}
         </span>
       )
     },
     {
       key: "role",
-      header: "Role",
+      header: t("role"),
       width: "min-w-[120px]",
       render: (row: Member) => {
         const roleMap: Record<string, string> = {
-          super_admin: "Super Admin",
-          admin: "Admin",
-          member: "Member",
+          super_admin: t("superAdmin"),
+          admin: t("admin"),
+          member: t("member"),
         };
 
       return (
@@ -213,7 +217,7 @@ const Members: React.FC = () => {
     },
     {
       key: "action",
-      header: "Action",
+      header: t("action"),
       width: "min-w-[120px]",
       align: "text-right",
       render: (row: Member) => {
@@ -266,7 +270,7 @@ const Members: React.FC = () => {
       type="button"
       className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-5 py-2.5 text-sm hover:opacity-95"
     >
-      <span className="text-base leading-none">＋</span> Add New Member
+      <span className="text-base leading-none">＋</span> {t("addNewMember")}
     </button>
   );
 
@@ -275,7 +279,7 @@ const Members: React.FC = () => {
       <div className="rounded-2xl border border-gray-200 bg-white">
         {/* Header row */}
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-5">
-          <h2 className="text-2xl font-semibold">Members</h2>
+          <h2 className="text-2xl font-semibold">{t("members")}</h2>
           <MembersModal trigger={trigger} onAdd={handleAdd} />
         </div>
 
@@ -304,7 +308,7 @@ const Members: React.FC = () => {
           />
         </div>
       </div>
-      {loading && <Loader message="Loading..." fullscreen />}
+      {loading && <Loader message={t("loading")} fullscreen />}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React from "react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { useSafeNavigate } from "@/components/SafeNavLink";
 import { getAllMessages, exportMessages } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
 import DataTable from "./components/DataTable";
@@ -10,7 +11,7 @@ import { FaArrowLeft } from "react-icons/fa6";
 import { all } from "axios";
 
 export default function ConversationDetail() {
-  const navigate = useNavigate();
+  const navigate = useSafeNavigate();
   const { chatId } = useParams();
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<Array<{ message_text: string; comments: string | null; is_failed: number }>>([]);
@@ -92,7 +93,7 @@ export default function ConversationDetail() {
   const rows = messages.map((m, idx) => ({
     id: idx,
     conversation: m.message_text,
-    remarks: m.comments || (m.is_failed ? 'Answer not relatable' : 'Helpful Answer'),
+    remarks: m.comments ? m.comments : "-",
     status: m.is_failed ? 'Failed' : 'Success',
     _is_failed: m.is_failed,
   }));
