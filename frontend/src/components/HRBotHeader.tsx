@@ -9,6 +9,7 @@ import { useLocation } from "react-router-dom";
 import HRIcon from "@/assets/fuso-logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
+import { apiService } from "@/services/apiService";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
@@ -140,6 +141,26 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 sessionStorage.setItem('userEmail', userId);
                 console.log("HRBotHeader: Set userEmail to:", userId);
               }
+            }
+
+            // Call create_user API after successfully fetching userinfo
+            try {
+              const createUserResponse = await apiService.createUser(
+                response.data.user || response.data.sub || '',
+                response.data.email || '',
+                response.data.preferredUsername || ''
+              );
+
+              // Store role in session storage (even if null)
+              if (createUserResponse.success && createUserResponse.data) {
+                const role = createUserResponse.data.role ?? null;
+                sessionStorage.setItem('userRole', role === null ? '' : role);
+                setUserRole(role === null ? '' : role);
+                console.log('HRBotHeader: User role stored in session storage:', role);
+              }
+            } catch (createUserError) {
+              console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
+              // Continue even if create_user fails
             }
           }
         } catch (error) {
