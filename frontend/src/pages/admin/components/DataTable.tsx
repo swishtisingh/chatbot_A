@@ -120,9 +120,24 @@ export default function DataTable({
             aria-label="Prev"
           >‹</button>
 
-          {Array.from({ length: totalPages }).slice(0, 5).map((_, i) => {
-            const n = i + 1;
-            return (
+          {(() => {
+            const maxVisible = 5;
+            const halfVisible = Math.floor(maxVisible / 2);
+            
+            let startPage = Math.max(1, page - halfVisible);
+            let endPage = Math.min(totalPages, startPage + maxVisible - 1);
+            
+            // Adjust start if we're near the end
+            if (endPage - startPage + 1 < maxVisible) {
+              startPage = Math.max(1, endPage - maxVisible + 1);
+            }
+            
+            const pages = [];
+            for (let i = startPage; i <= endPage; i++) {
+              pages.push(i);
+            }
+            
+            return pages.map((n) => (
               <button
                 key={n}
                 onClick={() => setPage(n)}
@@ -130,8 +145,8 @@ export default function DataTable({
               >
                 {n}
               </button>
-            );
-          })}
+            ));
+          })()}
 
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}

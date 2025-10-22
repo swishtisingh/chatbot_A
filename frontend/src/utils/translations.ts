@@ -144,7 +144,7 @@ export const translations = {
     fromDate: "From (dd-mm-yyyy)",
     toDate: "To (dd-mm-yyyy)",
     filterConversations: "Filter",
-    clearFilters: "Clear Filters",
+    clearFilters: "Reset",
     exportConversations: "Export",
 
     // Members specific
