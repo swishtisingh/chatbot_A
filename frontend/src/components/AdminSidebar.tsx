@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import SafeNavLink from './SafeNavLink';
 import { Button } from '@/components/ui/button';
 import HRLogo from '@/assets/hr_logo.svg';
@@ -18,6 +19,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
   // When on mobile, always render the expanded UI (overlay)
   const expanded = isMobile ? true : isExpanded;
   const { t } = useTranslation(selectedLanguage);
+  const navigate = useNavigate();
 
   const baseClass = isMobile
     ? 'fixed left-0 top-0 h-full z-50 w-64 border-r border-gray-200 bg-white'
@@ -66,7 +68,12 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
 
           {expanded && (
             <div className="flex justify-left mb-4">
-              <img src={HRLogo} alt="Admin" className="h-[42px]" />
+              <img 
+                src={HRLogo} 
+                alt="Admin" 
+                className="h-[42px] cursor-pointer hover:opacity-80 transition-opacity" 
+                onClick={() => navigate('/hr-bot-en')}
+              />
             </div>
           )}
 

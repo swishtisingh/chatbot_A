@@ -305,11 +305,11 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             <Info className="w-4 h-4 text-blue-600" />
           </div>
         </Button> */}
-        <Button variant="ghost" size="icon" onClick={handleEmailClick}>
+        {/* <Button variant="ghost" size="icon" onClick={handleEmailClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Mail className="w-4 h-4 text-blue-600" />
           </div>
-        </Button>
+        </Button> */}
 
         {/* Profile Section with Image and Name */}
         <div className="relative profileImg" ref={dropdownRef} style={{backgroundColor: '#F6F6F6', borderRadius:'30px'}}>
