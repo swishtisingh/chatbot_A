@@ -53,7 +53,7 @@ try:
         api_key=os.getenv("AZURE_OPENAI_API_KEY"),
         deployment_name=os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT"),
         api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-        temperature=0,
+        temperature=0.3,
         request_timeout=30,
     )
     logger.info("✅ Azure OpenAI LLM initialized successfully.")
