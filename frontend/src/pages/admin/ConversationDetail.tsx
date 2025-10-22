@@ -9,6 +9,7 @@ import { GoDownload } from "react-icons/go";
 import { ChevronDown } from "lucide-react";
 import { FaArrowLeft } from "react-icons/fa6";
 import { all } from "axios";
+import { getAdminEmail } from "@/utils/sessionStorage";
 
 export default function ConversationDetail() {
   const navigate = useSafeNavigate();
@@ -20,6 +21,9 @@ export default function ConversationDetail() {
   const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | 'all' |undefined>(undefined);
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
 
+  // Get admin email from sessionStorage
+  const adminEmail = getAdminEmail();
+
   // Helper to load messages
   const loadMessages = async (pageArg = page, statusArg = statusFilter) => {
     if (!chatId) return;
@@ -30,7 +34,7 @@ export default function ConversationDetail() {
         chat_id: String(chatId), 
         page: pageArg, 
         page_size: 10, 
-        adminEmail: 'user10@example.com',
+        adminEmail: adminEmail,
         status: apiStatus
       });
       setMessages(res.data || []);
@@ -112,21 +116,23 @@ export default function ConversationDetail() {
   return (
     <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
       <div className="border border-gray-200 bg-white relative rounded-2xl">
-        <div className="flex flex-col gap-4 px-4 py-4 border-b border-gray-200 md:px-6 md:flex-row md:items-center md:justify-between md:gap-6">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button onClick={() => navigate(-1)} className="text-[#083F4B] hover:underline text-lg"><FaArrowLeft />
-            </button>
-            <h3 className="text-lg font-semibold sm:text-xl">Conversation Detail</h3>
-            <div className="text-xs px-2 py-1 rounded-full border border-[#2F99B0] text-[#014554] bg-sky-50 sm:text-sm sm:px-3 sm:py-2">Chat ID: #{chatId}</div>
+        <div className="flex flex-col gap-4 px-4 py-4 border-b border-gray-200 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button onClick={() => navigate('/admin/conversations')} className="text-[#083F4B] hover:underline text-lg"><FaArrowLeft />
+              </button>
+              <h3 className="text-lg font-semibold sm:text-xl">Conversation Detail</h3>
+            </div>
+            <div className="text-xs px-2 py-1 rounded-full border border-[#2F99B0] text-[#014554] bg-sky-50 sm:text-sm sm:px-3 sm:py-2 self-start">Chat ID: #{chatId}</div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 lg:flex-shrink-0">
             <button
               className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
               onClick={async () => {
                 if (!chatId) return;
                 setLoading(true);
                 try {
-                  await exportMessages({ session_id: String(chatId), adminEmail: 'user10@example.com' });
+                  await exportMessages({ session_id: String(chatId), adminEmail: adminEmail });
                 } finally {
                   setLoading(false);
                 }

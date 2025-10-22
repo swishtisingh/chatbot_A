@@ -7,6 +7,7 @@ import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import { getUsers, GetUsersResponse, UserApi } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
+import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 
 // Helper to map is_active to status string
@@ -57,6 +58,9 @@ const ICONS = {
     // KPIs
     const [kpis, setKpis] = useState<KpiItem[]>([]);
 
+    // Get admin email from sessionStorage
+    const adminEmail = getAdminEmail();
+
     // Define columns inside component to use translations
     const usersColumns = [
       {
@@ -100,7 +104,7 @@ const ICONS = {
       async function fetchUsers() {
         setLoading(true);
         try {
-          const res = await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'SATANTY@tbdir.net' });
+          const res = await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: adminEmail });
           if (ignore) return;
           setUsers(res.items);
           setTotalCount(res.total_count);
@@ -156,7 +160,7 @@ const ICONS = {
               <button
                 className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
                 onClick={async () => {
-                  await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: 'SATANTY@tbdir.net', exportCsv: true });
+                  await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: adminEmail, exportCsv: true });
                 }}
               >
                 <GoDownload className="text-base" aria-hidden="true" />

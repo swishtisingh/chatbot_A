@@ -65,6 +65,7 @@ export interface DashboardSummaryParams {
   lang: string;
   week?: number;
   active_window_seconds?: number;
+  adminEmail?: string;
 }
 
 export interface DashboardSummaryResponse {
@@ -92,6 +93,7 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
     lang,
     week,
     active_window_seconds = 15,
+    adminEmail = 'user10@example.com', // fallback for backward compatibility
   } = params;
   const weekPart = typeof week === 'number' ? `&week=${week}` : '';
   const monthPart = typeof month === 'number' ? `&month=${month}` : '';
@@ -100,7 +102,7 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
     method: 'GET',
     headers: {
       'accept': 'application/json',
-      'x-admin-email': 'user10@example.com',
+      'x-admin-email': adminEmail,
     },
   });
   if (!res.ok) throw new Error(`Failed to fetch dashboard summary: ${res.status}`);

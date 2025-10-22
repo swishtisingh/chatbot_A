@@ -58,12 +58,63 @@ const HRBotLayout = () => {
   useEffect(() => {
     const checkOAuthAuthentication = async () => {
       try {
+        // Check if running on localhost
+        const isLocalDev = window.location.hostname === 'localhost' ||
+                          window.location.hostname === '127.0.0.1';
+
         // Only check userinfo if localStorage indicates we were authenticated
         const wasAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
 
         if (!wasAuthenticated) {
           // Not previously authenticated, don't check (will get 401)
           setIsAuthenticated(false);
+          setIsCheckingAuth(false);
+          return;
+        }
+
+        // If localhost, skip userinfo API but still call create_user with local data
+        if (isLocalDev) {
+          console.log("HRBotLayout: Localhost detected - bypassing userinfo API, using local data");
+
+          // Use cached data if available, otherwise set fallback
+          let userData = null;
+          const storedUserData = sessionStorage.getItem('userData');
+
+          if (storedUserData) {
+            console.log("HRBotLayout: Using cached userData");
+            userData = JSON.parse(storedUserData);
+          } else {
+            console.log("HRBotLayout: Setting fallback userData for local dev");
+            userData = {
+              user: 'local-dev-user',
+              email: 'local-dev-user-id',
+              preferredUsername: 'admin@localhost'
+            };
+            sessionStorage.setItem('userEmail', 'local-dev-user-id');
+            sessionStorage.setItem('userinfo', 'admin@localhost');
+            sessionStorage.setItem('userData', JSON.stringify(userData));
+          }
+
+          // Call create_user API with local data
+          try {
+            const createUserResponse = await apiService.createUser(
+              userData.user || userData.sub || '',
+              userData.email || '',
+              userData.preferredUsername || ''
+            );
+
+            // Store role in session storage (even if null)
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? null;
+              sessionStorage.setItem('userRole', role === null ? '' : role);
+              console.log('HRBotLayout: User role stored in session storage:', role);
+            }
+          } catch (createUserError) {
+            console.error("HRBotLayout: Failed to create user, but continuing with authentication:", createUserError);
+          }
+
+          setIsAuthenticated(true);
+          localStorage.setItem('isAuthenticated', 'true');
           setIsCheckingAuth(false);
           return;
         }
@@ -118,26 +169,10 @@ const HRBotLayout = () => {
             localStorage.removeItem('isAuthenticated');
           }
         } catch (oauthError) {
-          // OAuth not available, check if we're on localhost for fallback
-          const isLocalDev = window.location.hostname === 'localhost' ||
-                            window.location.hostname === '127.0.0.1';
-
-          if (isLocalDev) {
-            console.log("OAuth not available on localhost, using fallback");
-            // In local dev, only set fallback if no userEmail exists
-            const currentUserEmail = sessionStorage.getItem('userEmail');
-            if (!currentUserEmail) {
-              console.log("HRBotLayout: Setting fallback userEmail for local dev");
-              sessionStorage.setItem('userEmail', 'local-dev-user-id');
-            } else {
-              console.log("HRBotLayout: Keeping existing userEmail:", currentUserEmail);
-            }
-          } else {
-            // Not local dev and OAuth failed, clear auth
-            setIsAuthenticated(false);
-            localStorage.removeItem('isAuthenticated');
-            sessionStorage.removeItem('authCompleted');
-          }
+          // Not local dev and OAuth failed, clear auth
+          setIsAuthenticated(false);
+          localStorage.removeItem('isAuthenticated');
+          sessionStorage.removeItem('authCompleted');
         }
       } catch (error) {
         // User not authenticated via OAuth or session expired

@@ -114,6 +114,68 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
       // If no stored data, try to fetch from API (for page refresh scenarios)
       if (localStorage.getItem('isAuthenticated') === 'true') {
+        // Check if running on localhost
+        const isLocalDev = window.location.hostname === 'localhost' ||
+                          window.location.hostname === '127.0.0.1';
+
+        // If localhost, skip userinfo API but still call create_user with local data
+        if (isLocalDev) {
+          console.log("HRBotHeader: Localhost detected - bypassing userinfo API, using local data");
+
+          // Use cached data if available, otherwise set fallback
+          let userData = null;
+          const storedUserData = sessionStorage.getItem('userData');
+
+          if (storedUserData) {
+            console.log("HRBotHeader: Using cached userData");
+            try {
+              userData = JSON.parse(storedUserData);
+              if (userData.preferredUsername) {
+                setUserName(userData.preferredUsername.split('@')[0].toUpperCase());
+                setUserEmail(userData.preferredUsername);
+              }
+            } catch (e) {
+              console.log("Failed to parse cached userData");
+              userData = null;
+            }
+          }
+
+          if (!userData) {
+            console.log("HRBotHeader: Setting fallback userData for local dev");
+            userData = {
+              user: 'local-dev-user',
+              email: 'local-dev-user-id',
+              preferredUsername: 'admin@localhost'
+            };
+            sessionStorage.setItem('userEmail', 'local-dev-user-id');
+            sessionStorage.setItem('userinfo', 'admin@localhost');
+            sessionStorage.setItem('userData', JSON.stringify(userData));
+            setUserName('LOCAL ADMIN');
+            setUserEmail('admin@localhost');
+          }
+
+          // Call create_user API with local data
+          try {
+            const createUserResponse = await apiService.createUser(
+              userData.user || userData.sub || '',
+              userData.email || '',
+              userData.preferredUsername || ''
+            );
+
+            // Store role in session storage (even if null)
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? null;
+              sessionStorage.setItem('userRole', role === null ? '' : role);
+              setUserRole(role === null ? '' : role);
+              console.log('HRBotHeader: User role stored in session storage:', role);
+            }
+          } catch (createUserError) {
+            console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
+          }
+
+          return;
+        }
+
         try {
           const response = await axios.get('/oauth2/userinfo', {
             withCredentials: true
@@ -165,24 +227,6 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           }
         } catch (error) {
           console.error("Failed to fetch user info:", error);
-
-          // OAuth failed, check if we're on localhost for fallback
-          const isLocalDev = window.location.hostname === 'localhost' ||
-                            window.location.hostname === '127.0.0.1';
-
-          if (isLocalDev) {
-            setUserName('LOCAL ADMIN');
-            setUserEmail('admin@localhost');
-            sessionStorage.setItem('userinfo', 'admin@localhost');
-            // Only set fallback if no userEmail exists
-            const currentUserEmail = sessionStorage.getItem('userEmail');
-            if (!currentUserEmail) {
-              console.log("HRBotHeader: Setting fallback userEmail for local dev");
-              sessionStorage.setItem('userEmail', 'local-dev-user-id');
-            } else {
-              console.log("HRBotHeader: Keeping existing userEmail:", currentUserEmail);
-            }
-          }
         }
       }
     };

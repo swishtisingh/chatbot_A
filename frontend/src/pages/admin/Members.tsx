@@ -6,6 +6,7 @@ import MembersModal from "../../features/members/MembersModal";
 import Snackbar from "./components/Snackbar";
 import { getMembers, addMember, MemberApi, updateMemberStatus } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
+import { getAdminEmail, getUserRole } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 
 type Member = MemberApi;
@@ -24,6 +25,10 @@ const Members: React.FC = () => {
   // ✅ Track which row's action menu is open (at most one)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
+  // Get admin email and user role from sessionStorage
+  const adminEmail = getAdminEmail();
+  const userRole = getUserRole();
+
   // Fetch members with pagination
   useEffect(() => {
     let ignore = false;
@@ -36,7 +41,7 @@ const Members: React.FC = () => {
           offset: (page - 1) * pageSize,
           sort: "added_utc",
           order: "desc",
-          adminEmail: "user10@example.com", // TODO: replace with actual admin email
+          adminEmail: adminEmail,
         });
         if (ignore) return;
         // Expecting shape: { items, total_count }
@@ -83,7 +88,6 @@ const Members: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const adminEmail = "user10@example.com";
       const response = await addMember({ name, email, role, adminEmail });
 
       // Consider either { ok: true, ... } or { item: {...} } as success
@@ -136,7 +140,6 @@ const Members: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const adminEmail = "user10@example.com";
       const is_active = currentActive ? 0 : 1;
       const updated = await updateMemberStatus({ id, is_active, adminEmail });
       setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)));
@@ -221,6 +224,11 @@ const Members: React.FC = () => {
       width: "min-w-[120px]",
       align: "text-right",
       render: (row: Member) => {
+        // Only show action button for super_admin users
+        if (userRole !== 'super_admin') {
+          return <span className="text-gray-400 text-sm">-</span>;
+        }
+        
         const isOpen = openMenuId === row.id;
         return (
           <div className="relative inline-block text-left" onClick={(e) => e.stopPropagation()}>
@@ -265,14 +273,14 @@ const Members: React.FC = () => {
     },
   ];
 
-  const trigger = (
+  const trigger = userRole === 'super_admin' ? (
     <button
       type="button"
       className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-5 py-2.5 text-sm hover:opacity-95"
     >
       <span className="text-base leading-none">＋</span> {t("addNewMember")}
     </button>
-  );
+  ) : null;
 
   return (
     <div className="p-6 h-full overflow-y-auto bg-white rounded-lg" style={{ scrollbarWidth: "none" }}>
@@ -280,7 +288,7 @@ const Members: React.FC = () => {
         {/* Header row */}
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-5">
           <h2 className="text-2xl font-semibold">{t("members")}</h2>
-          <MembersModal trigger={trigger} onAdd={handleAdd} />
+          {trigger && <MembersModal trigger={trigger} onAdd={handleAdd} />}
         </div>
 
 

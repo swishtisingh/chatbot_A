@@ -55,9 +55,14 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
     <aside className={baseClass}>
       {expanded ? (
         <div className="p-4 h-full flex flex-col">
-          <Button variant="ghost" size="icon" onClick={onToggle} className="mb-4 hover:bg-gray-200 self-start ">
-            <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
-          </Button>
+          <div className="flex items-center gap-3 mb-4">
+            <Button variant="ghost" size="icon" onClick={onToggle} className="hover:bg-gray-200">
+              <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
+            </Button>
+            {expanded && (
+              <h1 className="text-xl font-semibold text-[#006f88]">Jinji-san</h1>
+            )}
+          </div>
 
           {expanded && (
             <div className="flex justify-left mb-4">

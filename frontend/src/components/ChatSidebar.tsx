@@ -314,7 +314,19 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
 
             {/* HR Chatbot Logo */}
             <div className="flex justify-left mb-4">
-              <img src={HRLogo} alt="HR Chatbot" className=" h-[42px]" />
+              <img
+                src={HRLogo}
+                alt="HR Chatbot"
+                className="h-[42px] cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => {
+                  // Clear selected session
+                  setSelectedSessionId(null);
+                  // Reset the welcome screen
+                  if (window.resetWelcomeScreen) {
+                    window.resetWelcomeScreen();
+                  }
+                }}
+              />
             </div>
 
             {/* New Chat Button */}
