@@ -2,11 +2,11 @@ import React, { useEffect, useState } from "react";
 import DataTable from "./components/DataTable";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import { FaRegCalendarAlt, FaThumbsUp, FaThumbsDown } from "react-icons/fa"; 
+import { FaRegCalendarAlt, FaThumbsUp, FaThumbsDown } from "react-icons/fa";
 import { GoDownload } from "react-icons/go";
 import { getAllChats, exportSessionsAdmin2 } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
-import { useNavigate } from "react-router-dom";
+import { useSafeNavigate } from "@/components/SafeNavLink";
 import { useTranslation } from "@/utils/translations";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 // ---- Server data ----
@@ -37,7 +37,7 @@ function ActionButton() {
 }
 
 export default function Conversations() {
-  const navigate = useNavigate();
+  const navigate = useSafeNavigate();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
   const [filters, setFilters] = useState({

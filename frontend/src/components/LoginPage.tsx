@@ -9,9 +9,12 @@ import { apiService } from '@/services/apiService';
 const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const { t } = useTranslation(selectedLanguage || 'English');
 
-  // Set page title
+  // Set page title and clear any authorized path
   useEffect(() => {
     document.title = 'Jinji-san HR Chatbot';
+    // Clear authorized path when on login page
+    sessionStorage.removeItem('hr_authorized_path');
+    console.log('🔴 LoginPage mounted - cleared authorized path');
   }, []);
 
   // Handle OAuth callback - redirect to /oauth2/callback for oauth2-proxy to process

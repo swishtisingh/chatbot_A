@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import SafeNavLink from './SafeNavLink';
 import { Button } from '@/components/ui/button';
 import HRLogo from '@/assets/hr_logo.svg';
 import MenuToggle from '@/assets/Menu.svg';
@@ -32,7 +32,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
 
   function Item({ to, label, Icon, collapsed, onClickNav }) {
     return (
-      <NavLink
+      <SafeNavLink
         to={to}
         className={({ isActive }) =>
           [
@@ -47,7 +47,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
       >
         <Icon className="w-5 h-5" />
         {!collapsed && <span className="text-sm">{label}</span>}
-      </NavLink>
+      </SafeNavLink>
     );
   }
 

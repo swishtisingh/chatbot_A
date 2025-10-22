@@ -6,6 +6,7 @@ import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
 import { createNewSession, setCurrentSessionId } from "@/services/apiService";
+import { useUrlProtection } from "@/hooks/useUrlProtection";
 
 interface WelcomeScreenRef {
   loadSessionMessages: (sessionData: any) => void;
@@ -34,6 +35,23 @@ const HRBotLayout = () => {
   const [activeSessionId, setActiveSessionId] = useState(null);
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
+
+  // Handle logout
+  const handleLogoutInternal = () => {
+    setIsAuthenticated(false);
+    // Clear all storage including authorized path
+    localStorage.clear();
+    sessionStorage.clear();
+    setActiveSessionId(null);
+    setCurrentSessionId('');
+    console.log('🔴 User logged out - all session data cleared');
+  };
+
+  // Protect against manual URL changes
+  const { safeNavigate } = useUrlProtection({
+    isAuthenticated,
+    onLogout: handleLogoutInternal,
+  });
 
   // Check OAuth authentication on mount only if localStorage says we're authenticated
   useEffect(() => {
@@ -119,23 +137,10 @@ const HRBotLayout = () => {
     }
   }, [isAuthenticated, isCheckingAuth]);
 
-  // Set language based on URL and protect against manual URL changes
+  // Set language based on URL - NOTE: Manual URL changes are blocked by useUrlProtection hook
   useEffect(() => {
-    // If authenticated and URL changes manually (not to allowed paths), logout
     if (isAuthenticated) {
-      const allowedPaths = ["/", "/hr-bot-ja", "/hr-bot-en", "/admin", "/login"];
-
-      if (!allowedPaths.includes(location.pathname)) {
-        // User manually changed URL to unauthorized path, logout
-        setIsAuthenticated(false);
-        localStorage.removeItem('isAuthenticated');
-        setActiveSessionId(null);
-        setCurrentSessionId('');
-        navigate("/login");
-        return;
-      }
-
-      // Set language based on valid URL and update page title
+      // Set language based on URL and update page title
       if (location.pathname === "/hr-bot-ja") {
         setSelectedLanguage("Japanese");
         document.title = 'じんじさん - HRチャットボット';
@@ -144,13 +149,10 @@ const HRBotLayout = () => {
         document.title = 'Jinji-san - HR Chatbot';
       } else if (location.pathname === "/") {
         // Redirect root path to default English chatbot
-        navigate("/hr-bot-en", { replace: true });
+        safeNavigate("/hr-bot-en", { replace: true });
       }
-    } else if (location.pathname !== "/login" && location.pathname !== "/") {
-      // If not authenticated and trying to access protected routes, redirect to login
-      navigate("/login");
     }
-  }, [location.pathname, isAuthenticated, navigate]);
+  }, [location.pathname, isAuthenticated, safeNavigate]);
 
   // Check if device is mobile
   useEffect(() => {
@@ -192,22 +194,25 @@ const HRBotLayout = () => {
 
     // Update URL based on language
     if (language === "Japanese") {
-      navigate("/hr-bot-ja");
+      safeNavigate("/hr-bot-ja");
     } else {
-      navigate("/hr-bot-en");
+      safeNavigate("/hr-bot-en");
     }
   };
 
   const handleLogin = () => {
+    // Clear any old session data from previous sessions
+    sessionStorage.removeItem('hr_authorized_path');
+    console.log('🟢 Login - cleared old authorized path');
+
     setIsAuthenticated(true);
     // Route to home page after login (default English)
-    navigate("/hr-bot-en");
+    safeNavigate("/hr-bot-en");
   };
 
   const handleLogout = () => {
-    setIsAuthenticated(false);
-    localStorage.removeItem('isAuthenticated');
-    navigate("/login");
+    handleLogoutInternal();
+    safeNavigate("/login");
   };
 
   const handleChatSelect = (sessionData) => {

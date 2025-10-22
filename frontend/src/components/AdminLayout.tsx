@@ -1,13 +1,33 @@
 import React, { useEffect, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useNavigate } from 'react-router-dom';
 import AdminSidebar from './AdminSidebar';
 import HRBotHeader from './HRBotHeader';
 import { AdminLanguageProvider, useAdminLanguage } from '../contexts/AdminLanguageContext';
+import { useUrlProtection } from '@/hooks/useUrlProtection';
 
 const AdminLayoutContent: React.FC = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const { selectedLanguage, setSelectedLanguage } = useAdminLanguage();
+  const navigate = useNavigate();
+
+  // Get authentication status
+  const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
+  const userRole = sessionStorage.getItem('userRole');
+  const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
+
+  // Handle logout
+  const handleLogout = () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    window.location.href = '/login';
+  };
+
+  // Protect against manual URL changes
+  const { safeNavigate } = useUrlProtection({
+    isAuthenticated: isAuthenticated && isAuthorized,
+    onLogout: handleLogout,
+  });
 
   useEffect(() => {
     const checkMobile = () => {
@@ -58,7 +78,7 @@ const AdminLayoutContent: React.FC = () => {
       )}
 
       <div className="flex-1 flex flex-col h-full min-w-0">
-        <HRBotHeader onMenuClick={toggleSidebar} onLogout={() => {}} selectedLanguage={selectedLanguage} showMobileMenu={isMobile} />
+        <HRBotHeader onMenuClick={toggleSidebar} onLogout={handleLogout} selectedLanguage={selectedLanguage} showMobileMenu={isMobile} />
   <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50 p-6 safe-area-bottom">
           <Outlet />
         </main>

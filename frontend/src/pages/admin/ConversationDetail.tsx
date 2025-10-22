@@ -1,6 +1,7 @@
 import React from "react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { useSafeNavigate } from "@/components/SafeNavLink";
 import { getAllMessages, exportMessages } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
 import DataTable from "./components/DataTable";
@@ -10,7 +11,7 @@ import { FaArrowLeft } from "react-icons/fa6";
 import { all } from "axios";
 
 export default function ConversationDetail() {
-  const navigate = useNavigate();
+  const navigate = useSafeNavigate();
   const { chatId } = useParams();
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<Array<{ message_text: string; comments: string | null; is_failed: number }>>([]);
