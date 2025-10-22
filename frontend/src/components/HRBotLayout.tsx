@@ -5,7 +5,7 @@ import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
-import { createNewSession, setCurrentSessionId } from "@/services/apiService";
+import { createNewSession, setCurrentSessionId, apiService } from "@/services/apiService";
 import { useUrlProtection } from "@/hooks/useUrlProtection";
 
 interface WelcomeScreenRef {
@@ -86,6 +86,28 @@ const HRBotLayout = () => {
             if (userId) {
               sessionStorage.setItem('userEmail', userId);
               console.log("Setting userEmail to:", userId);
+            }
+
+            // Store full user data
+            sessionStorage.setItem('userData', JSON.stringify(response.data));
+
+            // Call create_user API after successfully fetching userinfo
+            try {
+              const createUserResponse = await apiService.createUser(
+                response.data.user || response.data.sub || '',
+                response.data.email || '',
+                response.data.preferredUsername || ''
+              );
+
+              // Store role in session storage (even if null)
+              if (createUserResponse.success && createUserResponse.data) {
+                const role = createUserResponse.data.role ?? null;
+                sessionStorage.setItem('userRole', role === null ? '' : role);
+                console.log('User role stored in session storage:', role);
+              }
+            } catch (createUserError) {
+              console.error("Failed to create user, but continuing with authentication:", createUserError);
+              // Continue with authentication even if create_user fails
             }
 
             setIsAuthenticated(true);
