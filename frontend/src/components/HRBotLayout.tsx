@@ -5,7 +5,8 @@ import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
-import { createNewSession, setCurrentSessionId } from "@/services/apiService";
+import { createNewSession, setCurrentSessionId, apiService } from "@/services/apiService";
+import { useUrlProtection } from "@/hooks/useUrlProtection";
 
 interface WelcomeScreenRef {
   loadSessionMessages: (sessionData: any) => void;
@@ -35,16 +36,86 @@ const HRBotLayout = () => {
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
+  // Handle logout
+  const handleLogoutInternal = () => {
+    setIsAuthenticated(false);
+    // Clear all storage including authorized path
+    localStorage.clear();
+    sessionStorage.clear();
+    setActiveSessionId(null);
+    setCurrentSessionId('');
+    console.log('🔴 User logged out - all session data cleared');
+  };
+
+  // Protect against manual URL changes (but NOT for admin routes)
+  const isOnAdminRoute = location.pathname.startsWith('/admin');
+  const { safeNavigate } = useUrlProtection({
+    isAuthenticated: isAuthenticated && !isOnAdminRoute, // Disable URL protection when on admin routes
+    onLogout: handleLogoutInternal,
+  });
+
   // Check OAuth authentication on mount only if localStorage says we're authenticated
   useEffect(() => {
     const checkOAuthAuthentication = async () => {
       try {
+        // Check if running on localhost
+        const isLocalDev = window.location.hostname === 'localhost' ||
+                          window.location.hostname === '127.0.0.1';
+
         // Only check userinfo if localStorage indicates we were authenticated
         const wasAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
 
         if (!wasAuthenticated) {
           // Not previously authenticated, don't check (will get 401)
           setIsAuthenticated(false);
+          setIsCheckingAuth(false);
+          return;
+        }
+
+        // If localhost, skip userinfo API but still call create_user with local data
+        if (isLocalDev) {
+          console.log("HRBotLayout: Localhost detected - bypassing userinfo API, using local data");
+
+          // Use cached data if available, otherwise set fallback
+          let userData = null;
+          const storedUserData = sessionStorage.getItem('userData');
+
+          if (storedUserData) {
+            console.log("HRBotLayout: Using cached userData");
+            userData = JSON.parse(storedUserData);
+          } else {
+            console.log("HRBotLayout: Setting fallback userData for local dev");
+            userData = {
+              user: 'local-dev-user',
+              email: 'local-dev-user-id',
+              preferredUsername: 'admin@localhost'
+            };
+            sessionStorage.setItem('userEmail', 'local-dev-user-id');
+            sessionStorage.setItem('userinfo', 'admin@localhost');
+            sessionStorage.setItem('userData', JSON.stringify(userData));
+          }
+
+          // Call create_user API with local data
+          try {
+            const createUserResponse = await apiService.createUser(
+              userData.user || userData.sub || '',
+              userData.email || '',
+              userData.preferredUsername || ''
+            );
+
+            // For localhost, always assign super_admin role
+            const role = 'super_admin';
+            sessionStorage.setItem('userRole', role);
+            console.log('HRBotLayout: Local dev - User role set to super_admin');
+          } catch (createUserError) {
+            console.error("HRBotLayout: Failed to create user, but continuing with authentication:", createUserError);
+            // Even if API fails, set super_admin role for local dev
+            sessionStorage.setItem('userRole', 'super_admin');
+            console.log('HRBotLayout: Local dev - User role set to super_admin (fallback)');
+          }
+
+          setIsAuthenticated(true);
+          localStorage.setItem('isAuthenticated', 'true');
           setIsCheckingAuth(false);
           return;
         }
@@ -69,6 +140,28 @@ const HRBotLayout = () => {
               console.log("Setting userEmail to:", userId);
             }
 
+            // Store full user data
+            sessionStorage.setItem('userData', JSON.stringify(response.data));
+
+            // Call create_user API after successfully fetching userinfo
+            try {
+              const createUserResponse = await apiService.createUser(
+                response.data.user || response.data.sub || '',
+                response.data.email || '',
+                response.data.preferredUsername || ''
+              );
+
+              // Store role in session storage (even if null)
+              if (createUserResponse.success && createUserResponse.data) {
+                const role = createUserResponse.data.role ?? null;
+                sessionStorage.setItem('userRole', role === null ? '' : role);
+                console.log('User role stored in session storage:', role);
+              }
+            } catch (createUserError) {
+              console.error("Failed to create user, but continuing with authentication:", createUserError);
+              // Continue with authentication even if create_user fails
+            }
+
             setIsAuthenticated(true);
             localStorage.setItem('isAuthenticated', 'true');
           } else {
@@ -77,26 +170,10 @@ const HRBotLayout = () => {
             localStorage.removeItem('isAuthenticated');
           }
         } catch (oauthError) {
-          // OAuth not available, check if we're on localhost for fallback
-          const isLocalDev = window.location.hostname === 'localhost' ||
-                            window.location.hostname === '127.0.0.1';
-
-          if (isLocalDev) {
-            console.log("OAuth not available on localhost, using fallback");
-            // In local dev, only set fallback if no userEmail exists
-            const currentUserEmail = sessionStorage.getItem('userEmail');
-            if (!currentUserEmail) {
-              console.log("HRBotLayout: Setting fallback userEmail for local dev");
-              sessionStorage.setItem('userEmail', 'local-dev-user-id');
-            } else {
-              console.log("HRBotLayout: Keeping existing userEmail:", currentUserEmail);
-            }
-          } else {
-            // Not local dev and OAuth failed, clear auth
-            setIsAuthenticated(false);
-            localStorage.removeItem('isAuthenticated');
-            sessionStorage.removeItem('authCompleted');
-          }
+          // Not local dev and OAuth failed, clear auth
+          setIsAuthenticated(false);
+          localStorage.removeItem('isAuthenticated');
+          sessionStorage.removeItem('authCompleted');
         }
       } catch (error) {
         // User not authenticated via OAuth or session expired
@@ -119,23 +196,10 @@ const HRBotLayout = () => {
     }
   }, [isAuthenticated, isCheckingAuth]);
 
-  // Set language based on URL and protect against manual URL changes
+  // Set language based on URL - NOTE: Manual URL changes are blocked by useUrlProtection hook
   useEffect(() => {
-    // If authenticated and URL changes manually (not to allowed paths), logout
     if (isAuthenticated) {
-      const allowedPaths = ["/", "/hr-bot-ja", "/hr-bot-en", "/admin", "/login"];
-
-      if (!allowedPaths.includes(location.pathname)) {
-        // User manually changed URL to unauthorized path, logout
-        setIsAuthenticated(false);
-        localStorage.removeItem('isAuthenticated');
-        setActiveSessionId(null);
-        setCurrentSessionId('');
-        navigate("/login");
-        return;
-      }
-
-      // Set language based on valid URL and update page title
+      // Set language based on URL and update page title
       if (location.pathname === "/hr-bot-ja") {
         setSelectedLanguage("Japanese");
         document.title = 'じんじさん - HRチャットボット';
@@ -144,13 +208,10 @@ const HRBotLayout = () => {
         document.title = 'Jinji-san - HR Chatbot';
       } else if (location.pathname === "/") {
         // Redirect root path to default English chatbot
-        navigate("/hr-bot-en", { replace: true });
+        safeNavigate("/hr-bot-en", { replace: true });
       }
-    } else if (location.pathname !== "/login" && location.pathname !== "/") {
-      // If not authenticated and trying to access protected routes, redirect to login
-      navigate("/login");
     }
-  }, [location.pathname, isAuthenticated, navigate]);
+  }, [location.pathname, isAuthenticated, safeNavigate]);
 
   // Check if device is mobile
   useEffect(() => {
@@ -192,22 +253,25 @@ const HRBotLayout = () => {
 
     // Update URL based on language
     if (language === "Japanese") {
-      navigate("/hr-bot-ja");
+      safeNavigate("/hr-bot-ja");
     } else {
-      navigate("/hr-bot-en");
+      safeNavigate("/hr-bot-en");
     }
   };
 
   const handleLogin = () => {
+    // Clear any old session data from previous sessions
+    sessionStorage.removeItem('hr_authorized_path');
+    console.log('🟢 Login - cleared old authorized path');
+
     setIsAuthenticated(true);
     // Route to home page after login (default English)
-    navigate("/hr-bot-en");
+    safeNavigate("/hr-bot-en");
   };
 
   const handleLogout = () => {
-    setIsAuthenticated(false);
-    localStorage.removeItem('isAuthenticated');
-    navigate("/login");
+    handleLogoutInternal();
+    safeNavigate("/login");
   };
 
   const handleChatSelect = (sessionData) => {
@@ -335,7 +399,7 @@ const HRBotLayout = () => {
           showMobileMenu={isMobile}
         />
 
-        <main className="flex-1 relative flex flex-col overflow-hidden bg-gray-50">
+        <main className="relative flex flex-col overflow-y-auto bg-gray-50" style={{ height: 'calc(100vh - 64px)' }}>
           <WelcomeScreen ref={welcomeScreenRef} selectedLanguage={selectedLanguage} onHistoryUpdate={handleHistoryUpdate} onSessionCreated={handleSessionCreated} />
         </main>
       </div>

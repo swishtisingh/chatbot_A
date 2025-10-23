@@ -220,7 +220,7 @@ if __name__ == "__main__":
     # Pick the first category button for testing
     if cat_data["buttons"]:
         cat_btn = cat_data["buttons"][0]
-        cat_label = cat_btn["label"]
+        cat_label = "Evaluation/ Development"
         print("\nChosen category:", cat_label)
 
         # --- Subcategories ---
@@ -247,7 +247,7 @@ if __name__ == "__main__":
                 print("\nChosen question:", q_label, f"(id={q_id})")
 
                 # --- Answer ---
-                ans_data = handler.get_answer(cat_label, sub_label, q_id)
+                ans_data = handler.get_answer(q_label)
                 print("\nAnswer for:", ans_data["question"])
                 print("Matched id:", ans_data["selected"])
                 print("Answer (HTML snippet):\n", ans_data["answer"][:400])

@@ -7,12 +7,12 @@ This backend connects to **Azure Custom Q&A** and exposes only what's needed by 
 - `/suggest/reload` to refresh suggestions when TSVs change
 
 ## Quickstart
-```bash
-python -m venv .venv
-source .venv/bin/activate
+``` bash
+
+# activate environment: ./venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # fill endpoint, key, project names, TSV paths
-uvicorn main:app --reload --port ${PORT:-8000}
+# to rum main.py: python -m uvicorn main:app --host 0.0.0.0 --port 8080 --reload
 ```
 
 ### ENV

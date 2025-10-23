@@ -2,11 +2,14 @@ import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard, MessageSq
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
+import { useSafeNavigate } from "./SafeNavLink";
+import { useLocation } from "react-router-dom";
 // import UnionIcon from "@/assets/Union.svg";
 // import HRIcon from "@/assets/HR Logo.svg";
 import HRIcon from "@/assets/fuso-logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
+import { apiService } from "@/services/apiService";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
@@ -17,6 +20,8 @@ interface HRBotHeaderProps {
 
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
+  const navigate = useSafeNavigate();
+  const location = useLocation();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
@@ -26,23 +31,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   // Check if we're on admin page
   useEffect(() => {
-    const checkPath = () => {
-      setIsAdminPage(window.location.pathname.startsWith('/admin'));
-    };
-    checkPath();
-    // Listen to popstate for browser back/forward
-    window.addEventListener('popstate', checkPath);
-    return () => window.removeEventListener('popstate', checkPath);
-  }, []);
+    setIsAdminPage(location.pathname.startsWith('/admin'));
+  }, [location.pathname]);
 
   const handleDashboardClick = () => {
-    // Navigate to admin page using full page navigation (due to separate BrowserRouter contexts)
-    window.location.href = '/admin';
+    // Navigate to admin page using safe navigation
+    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    navigate('/admin/dashboard');
   };
 
   const handleChatbotClick = () => {
-    // Navigate back to HR chatbot - use '/' which exists in both router contexts
-    window.location.href = '/';
+    // Navigate back to HR chatbot
+    console.log('🎯 Chatbot button clicked - navigating to /hr-bot-en');
+    navigate('/hr-bot-en');
   };
 
   const handleEmailClick = () => {
@@ -113,6 +114,70 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
       // If no stored data, try to fetch from API (for page refresh scenarios)
       if (localStorage.getItem('isAuthenticated') === 'true') {
+        // Check if running on localhost
+        const isLocalDev = window.location.hostname === 'localhost' ||
+                          window.location.hostname === '127.0.0.1';
+
+        // If localhost, skip userinfo API but still call create_user with local data
+        if (isLocalDev) {
+          console.log("HRBotHeader: Localhost detected - bypassing userinfo API, using local data");
+
+          // Use cached data if available, otherwise set fallback
+          let userData = null;
+          const storedUserData = sessionStorage.getItem('userData');
+
+          if (storedUserData) {
+            console.log("HRBotHeader: Using cached userData");
+            try {
+              userData = JSON.parse(storedUserData);
+              if (userData.preferredUsername) {
+                setUserName(userData.preferredUsername.split('@')[0].toUpperCase());
+                setUserEmail(userData.preferredUsername);
+              }
+            } catch (e) {
+              console.log("Failed to parse cached userData");
+              userData = null;
+            }
+          }
+
+          if (!userData) {
+            console.log("HRBotHeader: Setting fallback userData for local dev");
+            userData = {
+              user: 'local-dev-user',
+              email: 'local-dev-user-id',
+              preferredUsername: 'admin@localhost'
+            };
+            sessionStorage.setItem('userEmail', 'local-dev-user-id');
+            sessionStorage.setItem('userinfo', 'admin@localhost');
+            sessionStorage.setItem('userData', JSON.stringify(userData));
+            setUserName('LOCAL ADMIN');
+            setUserEmail('admin@localhost');
+          }
+
+          // Call create_user API with local data
+          try {
+            const createUserResponse = await apiService.createUser(
+              userData.user || userData.sub || '',
+              userData.email || '',
+              userData.preferredUsername || ''
+            );
+
+            // For localhost, always assign super_admin role
+            const role = 'super_admin';
+            sessionStorage.setItem('userRole', role);
+            setUserRole(role);
+            console.log('HRBotHeader: Local dev - User role set to super_admin');
+          } catch (createUserError) {
+            console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
+            // Even if API fails, set super_admin role for local dev
+            sessionStorage.setItem('userRole', 'super_admin');
+            setUserRole('super_admin');
+            console.log('HRBotHeader: Local dev - User role set to super_admin (fallback)');
+          }
+
+          return;
+        }
+
         try {
           const response = await axios.get('/oauth2/userinfo', {
             withCredentials: true
@@ -141,27 +206,29 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 console.log("HRBotHeader: Set userEmail to:", userId);
               }
             }
+
+            // Call create_user API after successfully fetching userinfo
+            try {
+              const createUserResponse = await apiService.createUser(
+                response.data.user || response.data.sub || '',
+                response.data.email || '',
+                response.data.preferredUsername || ''
+              );
+
+              // Store role in session storage (even if null)
+              if (createUserResponse.success && createUserResponse.data) {
+                const role = createUserResponse.data.role ?? null;
+                sessionStorage.setItem('userRole', role === null ? '' : role);
+                setUserRole(role === null ? '' : role);
+                console.log('HRBotHeader: User role stored in session storage:', role);
+              }
+            } catch (createUserError) {
+              console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
+              // Continue even if create_user fails
+            }
           }
         } catch (error) {
           console.error("Failed to fetch user info:", error);
-
-          // OAuth failed, check if we're on localhost for fallback
-          const isLocalDev = window.location.hostname === 'localhost' ||
-                            window.location.hostname === '127.0.0.1';
-
-          if (isLocalDev) {
-            setUserName('LOCAL ADMIN');
-            setUserEmail('admin@localhost');
-            sessionStorage.setItem('userinfo', 'admin@localhost');
-            // Only set fallback if no userEmail exists
-            const currentUserEmail = sessionStorage.getItem('userEmail');
-            if (!currentUserEmail) {
-              console.log("HRBotHeader: Setting fallback userEmail for local dev");
-              sessionStorage.setItem('userEmail', 'local-dev-user-id');
-            } else {
-              console.log("HRBotHeader: Keeping existing userEmail:", currentUserEmail);
-            }
-          }
         }
       }
     };
@@ -235,16 +302,16 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             )}
           </>
         )}
-        <Button variant="ghost" size="icon" onClick={handleInfoClick}>
+        {/* <Button variant="ghost" size="icon" onClick={handleInfoClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Info className="w-4 h-4 text-blue-600" />
           </div>
-        </Button>
-        <Button variant="ghost" size="icon" onClick={handleEmailClick}>
+        </Button> */}
+        {/* <Button variant="ghost" size="icon" onClick={handleEmailClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Mail className="w-4 h-4 text-blue-600" />
           </div>
-        </Button>
+        </Button> */}
 
         {/* Profile Section with Image and Name */}
         <div className="relative profileImg" ref={dropdownRef} style={{backgroundColor: '#F6F6F6', borderRadius:'30px'}}>

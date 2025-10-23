@@ -2,11 +2,14 @@ import React, { useEffect, useState } from "react";
 import DataTable from "./components/DataTable";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import { FaRegCalendarAlt, FaThumbsUp, FaThumbsDown } from "react-icons/fa"; 
+import { FaRegCalendarAlt, FaThumbsUp, FaThumbsDown } from "react-icons/fa";
 import { GoDownload } from "react-icons/go";
 import { getAllChats, exportSessionsAdmin2 } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
-import { useNavigate } from "react-router-dom";
+import { useSafeNavigate } from "@/components/SafeNavLink";
+import { useTranslation } from "@/utils/translations";
+import { getAdminEmail } from "@/utils/sessionStorage";
+import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 // ---- Server data ----
 type ChatRow = { id: string | number; title: string; positiveRating: number; negativeRating: number; date: string };
 
@@ -35,23 +38,28 @@ function ActionButton() {
 }
 
 export default function Conversations() {
-  const navigate = useNavigate();
+  const navigate = useSafeNavigate();
+  const { selectedLanguage } = useAdminLanguage();
+  const { t } = useTranslation(selectedLanguage);
+  
+  // Get admin email from sessionStorage
+  const adminEmail = getAdminEmail();
   const [filters, setFilters] = useState({
     userId: "",
-    rating: "",
-    date: "",
-    month: "",
+    fromDate: "",
+    toDate: "",
   });
   const [rows, setRows] = useState<ChatRow[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [filterError, setFilterError] = useState("");
   
   // Columns need access to navigate, so define inside component
   const conversationColumns = [
     {
       key: "title",
-      header: "Chat Title",
+      header: t("chatTitle"),
       width: "min-w-[300px]",
       render: (row: any) => (
         <button
@@ -66,7 +74,7 @@ export default function Conversations() {
     },
     {
       key: "date",
-      header: "Date",
+      header: t("date"),
       width: "min-w-[120px]",
       align: "text-left",
       render: (row: any) => (
@@ -76,31 +84,44 @@ export default function Conversations() {
     },
     {
       key: "positiveRating",
-      header: "Positive Ratings",
+      header: t("positiveRatings"),
       width: "min-w-[140px]",
       align: "text-left",
       render: (row: any) => (
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <FaThumbsUp style={{ color: 'green', fontSize: '20px' }} />
-        <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>
-          {row.positiveRating}
-        </span>
+        {row.positiveRating !== 0 ? (
+          <>
+            <FaThumbsUp style={{ color: 'green', fontSize: '20px' }} />
+            <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>
+              {row.positiveRating}
+            </span>
+          </>
+        ) : (
+          <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>-</span>
+        )}
       </div>
       ),
       sortValue: (row: any) => row.positiveRating,
     },
     {
       key: "negativeRating",
-      header: "Negative Rating",
+      header: t("negativeRating"),
       width: "min-w-[140px]",
       align: "text-left",
       render: (row: any) => (
       <div className="flex items-center space-x-2">
-        <FaThumbsDown style={{ color: 'red', fontSize: '20px' }} />
-        <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>
-          {row.negativeRating}
-        </span>
+        {row.negativeRating !== 0 ? (
+          <>
+            <FaThumbsDown style={{ color: 'red', fontSize: '20px' }} />
+            <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>
+              {row.negativeRating}
+            </span>
+          </>
+        ) : (
+          <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>-</span>
+        )}
       </div>
+
       ),
       sortValue: (row: any) => row.negativeRating,
     }
@@ -114,108 +135,279 @@ export default function Conversations() {
     // },
   ];
 
-  useEffect(() => {
-    let ignore = false;
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await getAllChats({ page, page_size: 8, adminEmail: 'admin1@example.com' });
-        if (ignore) return;
-        const mapped: ChatRow[] = (res.data || []).map((d: any) => ({
-          id: d.session_id,
-          title: d.title ?? `Chat #${d.id}`,
-          positiveRating: Number(d.positive_ratings ?? 0),
-          negativeRating: Number(d.negative_ratings ?? 0),
-          date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
-        }));
-        setRows(mapped);
-        setTotalPages(res.total_pages || 1);
-      } finally {
-        setLoading(false);
-      }
+  // Helper to convert dd-MM-yyyy -> yyyy-MM-dd
+  const toYmd = (d: string) => d ? d.split('-').reverse().join('-') : "";
+
+  // Date validation
+  const validateDates = (): string => {
+    if (filters.fromDate && !filters.toDate) return "Please select To date as well.";
+    if (!filters.fromDate && filters.toDate) return "Please select From date as well.";
+    if (filters.fromDate && filters.toDate) {
+      const from = new Date(toYmd(filters.fromDate));
+      const to = new Date(toYmd(filters.toDate));
+      if (isNaN(from.getTime()) || isNaN(to.getTime())) return "Invalid date format.";
+      if (from > to) return "From date cannot be after To date.";
     }
-    load();
+    return "";
+  };
+
+  // Reusable loader
+  const loadChats = async (pageArg = page) => {
+    let ignore = false;
+    setLoading(true);
+    try {
+      const res = await getAllChats({
+        page: pageArg,
+        page_size: 20,
+        adminEmail: adminEmail,
+        user_id: filters.userId ? filters.userId : undefined,
+        from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+        to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+      });
+      if (ignore) return;
+      const mapped: ChatRow[] = (res.data || []).map((d: any) => ({
+        id: d.session_id,
+        title: d.title ?? `Chat #${d.id}`,
+        positiveRating: Number(d.positive_feedback ?? 0),
+        negativeRating: Number(d.negative_feedback ?? 0),
+        date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
+      }));
+      setRows(mapped);
+      setTotalPages(res.total_pages || 1);
+    } finally {
+      setLoading(false);
+    }
     return () => { ignore = true; };
+  };
+
+  // Initial and page changes
+  useEffect(() => {
+    loadChats(page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
   const resetFilters = () => {
-    setFilters({ userId: "", rating: "", date: "", month: "" });
+    setFilters({ userId: "", fromDate: "", toDate: "" });
+    setFilterError("");
   };
 
   return (
     <div className="p-6 space-y-6 h-full overflow-y-auto bg-white rounded-lg relative" style={{ scrollbarWidth: 'none' }}>
       {/* Filters */}
-      <div className="rounded-xl border border-gray-200 bg-white p-6">
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-          <input
-            type="text"
-            placeholder="Enter user ID"
-            value={filters.userId}
-            onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
-          />
-          <select
-            value={filters.rating}
-            onChange={(e) => setFilters({ ...filters, rating: e.target.value })}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
-          >
-            <option value="">Select rating</option>
-            <option value="5">★★★★★</option>
-            <option value="4">★★★★☆</option>
-            <option value="3">★★★☆☆</option>
-            <option value="2">★★☆☆☆</option>
-            <option value="1">★☆☆☆☆</option>
-          </select>
-
-
-        <div className="relative w-full rounded-md border border-gray-300 px-3 py-2 pr-12 focus-within:ring-2 focus-within:ring-[#1B8EA6]">
-          <DatePicker
-            selected={filters.date ? new Date(filters.date.split('-').reverse().join('-')) : null}
-            onChange={(d: Date | null) => {
-              const v = d
-                ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
-                : "";
-              setFilters({ ...filters, date: v });
-            }}
-            placeholderText="dd-mm-yyyy"
-            dateFormat="dd-MM-yyyy"
-            className="w-full bg-transparent outline-none text-base md:text-sm"
-            popperPlacement="bottom-start"
-          />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 cursor-pointer">
-            <FaRegCalendarAlt
-              onClick={(e) => {
-                const input = (e.target as Element).closest("div")?.querySelector("input");
-                if (input) input.focus();
-              }}
+      <div className="w-full rounded-lg border bg-white p-4">
+        {/* Mobile Layout (vertical stack) */}
+        <div className="lg:hidden space-y-4">
+          {/* User ID Filter */}
+          <div className="w-full">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              {t("userIdFilter")}
+            </label>
+            <input
+              type="text"
+              placeholder="Enter user ID"
+              value={filters.userId}
+              onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
+              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] focus:border-transparent"
+              aria-label="Filter by user ID"
             />
-          </span>
+          </div>
+
+          {/* Separator */}
+          <div className="flex items-center justify-center text-gray-500 text-xs font-medium">
+            <div className="h-px flex-1 bg-gray-300" />
+            <span className="mx-4 whitespace-nowrap">OR</span>
+            <div className="h-px flex-1 bg-gray-300" />
+          </div>
+
+          {/* Date Range Filters */}
+          <div className="w-full">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Date Range
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="relative rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
+                <DatePicker
+                  selected={filters.fromDate ? new Date(filters.fromDate.split('-').reverse().join('-')) : null}
+                  onChange={(d: Date | null) => {
+                    const v = d
+                      ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                      : "";
+                    setFilters({ ...filters, fromDate: v });
+                  }}
+                  placeholderText={t("fromDate")}
+                  dateFormat="dd-MM-yyyy"
+                  className="w-full px-3 py-2 pr-8 text-sm bg-transparent outline-none border-none"
+                  popperPlacement="bottom-start"
+                  showPopperArrow={false}
+                  autoComplete="off"
+                  isClearable={false}
+                  readOnly={false}
+                />
+                <span className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none z-10">
+                  <FaRegCalendarAlt className="w-4 h-4" />
+                </span>
+              </div>
+
+              <div className="relative rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
+                <DatePicker
+                  selected={filters.toDate ? new Date(filters.toDate.split('-').reverse().join('-')) : null}
+                  onChange={(d: Date | null) => {
+                    const v = d
+                      ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                      : "";
+                    setFilters({ ...filters, toDate: v });
+                  }}
+                  placeholderText={t("toDate")}
+                  dateFormat="dd-MM-yyyy"
+                  className="w-full px-3 py-2 pr-8 text-sm bg-transparent outline-none border-none"
+                  popperPlacement="bottom-start"
+                  showPopperArrow={false}
+                  autoComplete="off"
+                  isClearable={false}
+                  readOnly={false}
+                />
+                <span className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none z-10">
+                  <FaRegCalendarAlt className="w-4 h-4" />
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <button
+              className="flex-1 sm:flex-none rounded-full bg-[#083F4B] text-white px-6 py-2 text-sm hover:opacity-95 transition-opacity"
+              onClick={async () => {
+                const v = validateDates();
+                if (v) {
+                  setFilterError(v);
+                  return;
+                }
+                setFilterError("");
+                await loadChats(1);
+                setPage(1);
+              }}
+            >
+              {t("filterConversations")}
+            </button>
+            <button
+              onClick={resetFilters}
+              className="flex-1 sm:flex-none rounded-full border border-gray-300 text-slate-700 px-6 py-2 text-sm hover:bg-gray-50 transition-colors"
+            >
+              {t("clearFilters")}
+            </button>
+          </div>
         </div>
 
-          <select
-            value={filters.month}
-            onChange={(e) => setFilters({ ...filters, month: e.target.value })}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6]"
-          >
-            <option value="">Select month</option>
-            <option value="10">October</option>
-            <option value="09">September</option>
-            <option value="08">August</option>
-          </select>
-        </div>
+        {/* Desktop Layout (single line) */}
+        <div className="hidden lg:flex items-end gap-4">
+          {/* User ID Filter */}
+          <div className="flex-1">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              {t("userIdFilter")}
+            </label>
+            <input
+              type="text"
+              placeholder="Enter user ID"
+              value={filters.userId}
+              onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
+              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] focus:border-transparent"
+              aria-label="Filter by user ID"
+            />
+          </div>
 
-        <div className="flex gap-3 mt-4">
-          <button className="rounded-full bg-[#083F4B] text-white px-6 py-2 text-sm hover:opacity-95">
-            Filter
-          </button>
-          <button
-            onClick={resetFilters}
-            className="rounded-full border border-gray-300 text-slate-700 px-6 py-2 text-sm hover:bg-gray-50"
-          >
-            Reset
-          </button>
+          {/* Separator */}
+          <div className="flex items-center justify-center text-gray-500 text-xs font-medium py-3">
+            <div className="h-px w-8 bg-gray-300" />
+            <span className="mx-2 whitespace-nowrap">OR</span>
+            <div className="h-px w-8 bg-gray-300" />
+          </div>
+
+          {/* Date Range Filters */}
+          <div className="flex-1">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Date Range
+            </label>
+            <div className="flex gap-2">
+              <div className="relative flex-1 rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
+                <DatePicker
+                  selected={filters.fromDate ? new Date(filters.fromDate.split('-').reverse().join('-')) : null}
+                  onChange={(d: Date | null) => {
+                    const v = d
+                      ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                      : "";
+                    setFilters({ ...filters, fromDate: v });
+                  }}
+                  placeholderText={t("fromDate")}
+                  dateFormat="dd-MM-yyyy"
+                  className="w-full px-3 py-2 pr-8 text-sm bg-transparent outline-none border-none"
+                  popperPlacement="bottom-start"
+                  showPopperArrow={false}
+                  autoComplete="off"
+                  isClearable={false}
+                  readOnly={false}
+                />
+                <span className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none z-10">
+                  <FaRegCalendarAlt className="w-4 h-4" />
+                </span>
+              </div>
+
+              <div className="relative flex-1 rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
+                <DatePicker
+                  selected={filters.toDate ? new Date(filters.toDate.split('-').reverse().join('-')) : null}
+                  onChange={(d: Date | null) => {
+                    const v = d
+                      ? `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
+                      : "";
+                    setFilters({ ...filters, toDate: v });
+                  }}
+                  placeholderText={t("toDate")}
+                  dateFormat="dd-MM-yyyy"
+                  className="w-full px-3 py-2 pr-8 text-sm bg-transparent outline-none border-none"
+                  popperPlacement="bottom-start"
+                  showPopperArrow={false}
+                  autoComplete="off"
+                  isClearable={false}
+                  readOnly={false}
+                />
+                <span className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none z-10">
+                  <FaRegCalendarAlt className="w-4 h-4" />
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-3">
+            <button
+              className="rounded-full bg-[#083F4B] text-white px-6 py-2 text-sm hover:opacity-95 transition-opacity"
+              onClick={async () => {
+                const v = validateDates();
+                if (v) {
+                  setFilterError(v);
+                  return;
+                }
+                setFilterError("");
+                await loadChats(1);
+                setPage(1);
+              }}
+            >
+              {t("filterConversations")}
+            </button>
+            <button
+              onClick={resetFilters}
+              className="rounded-full border border-gray-300 text-slate-700 px-6 py-2 text-sm hover:bg-gray-50 transition-colors"
+            >
+              {t("clearFilters")}
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Error message below all filters */}
+      {filterError && (
+        <div className="mt-2 text-sm text-red-600">{filterError}</div>
+      )}
 
       {/* Conversations List */}
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -227,14 +419,14 @@ export default function Conversations() {
             onClick={async () => {
               setLoading(true);
               try {
-                await exportSessionsAdmin2({ adminEmail: 'admin1@example.com' });
+                await exportSessionsAdmin2({ adminEmail: adminEmail });
               } finally {
                 setLoading(false);
               }
             }}
           >
             <GoDownload className="text-base" aria-hidden="true" />
-            Export
+            {t("export")}
           </button>
           </div>
         </div>
@@ -244,11 +436,11 @@ export default function Conversations() {
             columns={conversationColumns}
             rows={rows}
             initialSort={{ key: "date", dir: "desc" }}
-            defaultPageSize={8}
+            defaultPageSize={20}
             onExport={async () => {
               setLoading(true);
               try {
-                await exportSessionsAdmin2({ adminEmail: 'admin1@example.com' });
+                await exportSessionsAdmin2({ adminEmail: adminEmail });
               } finally {
                 setLoading(false);
               }
