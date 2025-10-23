@@ -38,7 +38,12 @@ export default function ConversationDetail() {
         status: apiStatus
       });
       setMessages(res.data || []);
-      setTotalPages(res.total_pages || 1);
+      setTotalPages(res.total_pages);
+      if (pageArg > res.total_pages && res.total_pages > 0) {
+        setPage(res.total_pages);
+      } else if (res.total_pages === 0) {
+        setPage(1);
+      }
     } finally {
       setLoading(false);
     }
