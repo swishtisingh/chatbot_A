@@ -426,7 +426,7 @@ export default function Conversations() {
             }}
           >
             <GoDownload className="text-base" aria-hidden="true" />
-            {t("export")}
+            {t("exportButton")}
           </button>
           </div>
         </div>
