@@ -151,6 +151,45 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
               ))}
             </div>
           </nav>
+          {/* Language Toggle Buttons for collapsed state */}
+          {onLanguageChange && (
+            <div className="mt-auto mb-4">
+              <div className="flex flex-col bg-gray-200 rounded-full p-1">
+                <button
+                  onClick={() => onLanguageChange("Japanese")}
+                  className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "Japanese"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={{
+                    lineHeight: "2rem",
+                    ...(selectedLanguage === "Japanese"
+                      ? { backgroundColor: "#006F88" }
+                      : {}),
+                  }}
+                >
+                  JP
+                </button>
+                <button
+                  onClick={() => onLanguageChange("English")}
+                  className={`py-2 px-3 text-xs font-medium rounded-full transition-all duration-200 ${
+                    selectedLanguage === "English"
+                      ? "text-white shadow-sm"
+                      : "text-gray-600 bg-transparent hover:bg-gray-300"
+                  }`}
+                  style={{
+                    lineHeight: "2rem",
+                    ...(selectedLanguage === "English"
+                      ? { backgroundColor: "#006F88" }
+                      : {}),
+                  }}
+                >
+                  EN
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </aside>
