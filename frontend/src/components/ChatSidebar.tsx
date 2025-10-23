@@ -297,7 +297,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
         }`}
       >
         {(isExpanded || isMobile) ? (
-          <div className="p-4 h-full flex flex-col">
+          <div className="p-4 h-full flex flex-col bg-white">
             {/* Toggle Button and Jinji-san Name */}
             <div className="flex items-center gap-3 mb-4">
               <Button
