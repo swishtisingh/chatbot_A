@@ -162,15 +162,17 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               userData.preferredUsername || ''
             );
 
-            // Store role in session storage (even if null)
-            if (createUserResponse.success && createUserResponse.data) {
-              const role = createUserResponse.data.role ?? null;
-              sessionStorage.setItem('userRole', role === null ? '' : role);
-              setUserRole(role === null ? '' : role);
-              console.log('HRBotHeader: User role stored in session storage:', role);
-            }
+            // For localhost, always assign super_admin role
+            const role = 'super_admin';
+            sessionStorage.setItem('userRole', role);
+            setUserRole(role);
+            console.log('HRBotHeader: Local dev - User role set to super_admin');
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
+            // Even if API fails, set super_admin role for local dev
+            sessionStorage.setItem('userRole', 'super_admin');
+            setUserRole('super_admin');
+            console.log('HRBotHeader: Local dev - User role set to super_admin (fallback)');
           }
 
           return;
@@ -305,11 +307,11 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             <Info className="w-4 h-4 text-blue-600" />
           </div>
         </Button> */}
-        <Button variant="ghost" size="icon" onClick={handleEmailClick}>
+        {/* <Button variant="ghost" size="icon" onClick={handleEmailClick}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#C7F5FF' }}>
             <Mail className="w-4 h-4 text-blue-600" />
           </div>
-        </Button>
+        </Button> */}
 
         {/* Profile Section with Image and Name */}
         <div className="relative profileImg" ref={dropdownRef} style={{backgroundColor: '#F6F6F6', borderRadius:'30px'}}>

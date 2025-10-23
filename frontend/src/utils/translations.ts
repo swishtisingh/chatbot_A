@@ -1,7 +1,8 @@
 export const translations = {
   English: {
     // Welcome Screen
-    welcomeTitle: "Welcome to HR Connect",
+    jinji: "HR Q&A bot “Jinji-san”",
+    welcomeTitle: "Welcome to HR Q&A bot “Jinji-san”",
     welcomeSubtitle: "Your personal HR assistant for leave requests, payslips, and more.",
 
     // Chat Interface
@@ -25,7 +26,7 @@ export const translations = {
     logout: "Logout",
 
     // Login Page
-    loginTitle: "Welcome to HR Connect",
+    loginTitle: "Welcome to HR Q&A bot “Jinji-san”",
     loginSubtitle: "Please sign in to access your HR assistant",
     loginButton: "Login Via Microsoft Account",
     secureAuth: "Secure authentication powered by Microsoft",
@@ -164,7 +165,8 @@ export const translations = {
 
   Japanese: {
     // Welcome Screen
-    welcomeTitle: "HR Connectへようこそ",
+    jinji : "HR Q&Aボット “人事さん”",
+    welcomeTitle: "HR Q&Aボット “人事さん”へようこそ",
     welcomeSubtitle: "休暇申請、給与明細などのための個人HRアシスタント。",
 
     // Chat Interface
@@ -188,7 +190,7 @@ export const translations = {
     logout: "ログアウト",
 
     // Login Page
-    loginTitle: "HR Connectへようこそ",
+    loginTitle: "HR Q&Aボット “人事さん”へようこそ",
     loginSubtitle: "HRアシスタントにアクセスするにはサインインしてください",
     loginButton: "Microsoftアカウントでログイン",
     secureAuth: "Microsoftによる安全な認証",
