@@ -10,27 +10,17 @@ import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 
-// Helper to map is_active to status string
-function getStatus(is_active: number, t: (key: string) => string) {
-  return is_active === 1 ? t("active") : t("inactive");
-}
-
 // small shared badge (kept here per your ask)
-function StatusBadge({ status }) {
-  const styles = {
-    Active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    Inactive: "bg-red-50 text-red-700 ring-red-200",
-    New: "bg-amber-50 text-amber-700 ring-amber-200",
-  };
-  const dot = {
-    Active: "bg-emerald-500",
-    Inactive: "bg-red-500",
-    New: "bg-amber-400",
-  };
+function StatusBadge({ isActive, t }) {
+  const statusText = isActive ? t("active") : t("inactive");
+  const bgColor = isActive ? "bg-emerald-50" : "bg-red-50";
+  const textColor = isActive ? "text-emerald-700" : "text-red-700";
+  const ringColor = isActive ? "ring-emerald-200" : "ring-red-200";
+  const dotColor = isActive ? "bg-emerald-500" : "bg-red-500";
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm ring-1 ${styles[status] || styles.Active}`}>
-      <span className={`h-2 w-2 rounded-full ${dot[status] || dot.Active}`} />
-      {status}
+    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm ring-1 ${bgColor} ${textColor} ${ringColor}`}>
+      <span className={`h-2 w-2 rounded-full ${dotColor}`} />
+      {statusText}
     </span>
   );
 }
@@ -94,7 +84,7 @@ const ICONS = {
         key: "status",
         header: t("status"),
         width: "min-w-[140px]",
-        render: (row) => <StatusBadge status={row.status} />,
+        render: (row) => <StatusBadge isActive={row.is_active === 1} t={t} />,
         sortValue: (row) => row.status,
       },
     ];
@@ -135,7 +125,7 @@ const ICONS = {
           { ...prevItems[2], title: t("inactiveUsers") },
         ]);
       }
-    }, [selectedLanguage, t]);
+    }, [selectedLanguage]);
   
     // Pagination logic
     const totalPages = Math.ceil(totalCount / pageSize);
@@ -143,7 +133,7 @@ const ICONS = {
     // Map API users to table rows
     const rows = users.map(u => ({
       ...u,
-      status: getStatus(u.is_active, t),
+      status: u.is_active === 1 ? t("active") : t("inactive"),
       avatar: `https://i.pravatar.cc/48?u=${u.email}`,
     }));
   
