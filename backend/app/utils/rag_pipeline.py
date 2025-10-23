@@ -53,7 +53,7 @@ try:
         api_key=os.getenv("AZURE_OPENAI_API_KEY"),
         deployment_name=os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT"),
         api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-        temperature=0,
+        temperature=0.3,
         request_timeout=30,
     )
     logger.info("✅ Azure OpenAI LLM initialized successfully.")
@@ -67,11 +67,10 @@ except Exception as e:
 PROMPT_TEMPLATE = """
 You are a highly reliable assistant. 
 Answer the user's question **only** using the information from the retrieved documents.
-Use the same language as the user's question.
 
 If the answer is not found in the provided context:
-- Say exactly "I do not have enough information." if the question is in English.
-- Say exactly "十分な情報がありません。" if the question is in Japanese.
+- Say exactly "I do not have enough information." if {user_lang} = "en".
+- Say exactly "十分な情報を持っていません。" if {user_lang} = "ja/jp".
 
 Question:
 {question}
@@ -82,7 +81,7 @@ Documents:
 Answer:
 """
 prompt_template = PromptTemplate(
-    template=PROMPT_TEMPLATE, input_variables=["question", "context"]
+    template=PROMPT_TEMPLATE, input_variables=["question", "context", "user_lang"]
 )
 
 # ------------------------------------------------------------------
@@ -141,9 +140,12 @@ def rag_answer(
     vector_store: AzureSearch,
     top_k: int = 5,
     conversation_context: str | None = None,
-) -> str:
-    """Generate an answer using RAG (Azure Search + Azure OpenAI)."""
-    logger.info(f"[RAG] Starting retrieval for query: {question}")
+    language: str = "en",
+):
+    """Generate an answer using RAG (Azure Search + Azure OpenAI).
+    Returns a dict with answer, confidence, and source for consistency with QnA responses.
+    """
+    logger.info(f"[RAG] Starting retrieval for query: {question} (language: {language})")
 
     retrieval_query = question
     trimmed_for_retrieval = _trim_text(conversation_context, limit=512) if conversation_context else ""
@@ -180,7 +182,25 @@ def rag_answer(
     context_sections.append(f"Knowledge base documents:\n{kb_context}")
 
     prompt_context = "\n\n".join(context_sections)
-    prompt = prompt_template.format(question=question, context=prompt_context)
+
+    language = language.lower()
+    prompt = prompt_template.format(
+        question=question,
+        context=conversation_context or "",
+        user_lang=language
+    )
+
+    # 🔒 Enforce response language based on frontend 'lang'
+    if language == "en":
+        enforce_lang = "Respond ONLY in English, even if the question is in another language."
+    elif language in {"jp", "ja"}:
+        enforce_lang = "入力が英語でも、日本語でのみ答えてください。"
+    else:
+        enforce_lang = f"Respond only in {language}."
+
+    # Prepend instruction to the existing prompt
+    prompt = enforce_lang + "\n\n" + prompt
+
 
     # 🧠 Step 4: Invoke LLM
     try:
@@ -188,10 +208,34 @@ def rag_answer(
         content = result.content if hasattr(result, "content") else str(result)
         logger.info("✅ RAG answer generated successfully.")
         logger.debug(f"[RAG] LLM raw output: {content}")
-        return content
+
+        # Check if the response indicates no information
+        no_info_messages = {
+            "I do not have enough information.",
+            "十分な情報がありません。",
+        }
+
+        # Return structured response for consistency with QnA
+        if content.strip() in no_info_messages:
+            return {
+                "answer": content,
+                "confidenceScore": 0.0,
+                "source": "rag",
+            }
+
+        # High confidence for RAG-generated answers (since LLM generated them)
+        return {
+            "answer": content,
+            "confidenceScore": 0.80,  # High confidence for RAG answers
+            "source": "rag",
+        }
     except Exception as e:
         logger.exception("❌ LLM failed to generate response.")
-        return "An error occurred while generating the RAG response."
+        return {
+            "answer": "An error occurred while generating the RAG response.",
+            "confidenceScore": 0.0,
+            "source": "rag",
+        }
 
 # ------------------------------------------------------------------
 # ✅ Hybrid QnA + RAG Answer Logic
@@ -254,8 +298,17 @@ def get_answer_rag(
     - language: manually set ('en' or 'ja')
     """
 
+    # Normalize language - handle None and variants
+    if not language or not isinstance(language, str):
+        language = "en"
     language = language.lower().strip()
-    project_name = AZURE_QNA_PROJECT_JP if language in {"ja", "jp"} else AZURE_QNA_PROJECT_EN
+    # Normalize jp variants to ja
+    if language in {"jp", "jpn", "ja-jp"}:
+        language = "ja"
+    elif not language.startswith("en") and language != "ja":
+        language = "en"
+
+    project_name = AZURE_QNA_PROJECT_JP if language == "ja" else AZURE_QNA_PROJECT_EN
 
     print(f"🌐 Language: {language}")
     print(f"🤖 Using QnA project: {project_name}")
@@ -284,13 +337,29 @@ def get_answer_rag(
                 or "please choose from menu" in answer_text.lower()
             )
 
-            if confidence >= CONFIDENCE_THRESHOLD and not no_meaningful_answer:
-                # Keep your HTML64 handling, but return a STRUCTURED payload
+
+            # If confidence is high (>0.80), return QnA answer directly
+            if confidence > 0.80 and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
                 return {
                     "answer": cleaned,
                     "confidenceScore": confidence,
                     "source": "azure_cqa",
+                    "qnaId": qna_id,
+                    "metadata": metadata,
+                }
+
+            # If confidence is low (<=0.80), fallback to RAG v2
+            else:
+                from app.utils.rag_pipeline_v2 import get_answer_rag
+                ans_result = get_answer_rag(
+                    query=query,
+                    language=language,
+                    session_id=session_id
+                )
+                return {
+                    "answer": ans_result.get("answer"),
+                    "confidenceScore": confidence,
                     "qnaId": qna_id,
                     "metadata": metadata,
                 }
@@ -328,10 +397,16 @@ def get_answer_rag(
             vector_store=vector_store,
             top_k=top_k_rag,
             conversation_context=conversation_context or None,
+            language=language,
         )
 
 
-    return "I do not have enough information."
+    # No vector store available - return structured response with low confidence
+    return {
+        "answer": "I do not have enough information.",
+        "confidenceScore": 0.0,
+        "source": "fallback",
+    }
 
 # ------------------------------------------------------------------
 # ✅ Main Test (Standalone Mode)

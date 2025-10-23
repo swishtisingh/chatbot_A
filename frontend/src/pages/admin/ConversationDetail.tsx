@@ -1,49 +1,82 @@
 import React from "react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { useSafeNavigate } from "@/components/SafeNavLink";
 import { getAllMessages, exportMessages } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
 import DataTable from "./components/DataTable";
 import { GoDownload } from "react-icons/go";
 import { ChevronDown } from "lucide-react";
+import { FaArrowLeft } from "react-icons/fa6";
+import { all } from "axios";
+import { getAdminEmail } from "@/utils/sessionStorage";
 
 export default function ConversationDetail() {
-  const navigate = useNavigate();
+  const navigate = useSafeNavigate();
   const { chatId } = useParams();
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<Array<{ message_text: string; comments: string | null; is_failed: number }>>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | 'all' |undefined>(undefined);
+  const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
+
+  // Get admin email from sessionStorage
+  const adminEmail = getAdminEmail();
+
+  // Helper to load messages
+  const loadMessages = async (pageArg = page, statusArg = statusFilter) => {
+    if (!chatId) return;
+    setLoading(true);
+    try {
+      const apiStatus = statusArg === 'all' ? undefined : statusArg;
+      const res = await getAllMessages({ 
+        chat_id: String(chatId), 
+        page: pageArg, 
+        page_size: 10, 
+        adminEmail: adminEmail,
+        status: apiStatus
+      });
+      setMessages(res.data || []);
+      setTotalPages(res.total_pages || 1);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    let ignore = false;
-    async function load() {
-      if (!chatId) return;
-      setLoading(true);
-      try {
-        const res = await getAllMessages({ chat_id: String(chatId), page, page_size: 10, adminEmail: 'admin1@example.com' });
-        if (ignore) return;
-        setMessages(res.data || []);
-        setTotalPages(res.total_pages || 1);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-    return () => { ignore = true; };
+    loadMessages();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId, page]);
+
+  // Handle status filter change
+  const handleStatusFilter = async (status: 'success' | 'failed' | 'all' | undefined) => {
+    setStatusFilter(status);
+    setPage(1);
+    await loadMessages(1, status);
+  };
 
   // Table columns (Conversation, Remarks, Status)
   const columns = [
     {
       key: 'conversation',
       header: 'Conversation',
-      width: 'min-w-[420px]'
+      width: 'min-w-[420px]',
+      render: (row: any) => (
+        <span className="font-medium text-gray-600">
+          {row.conversation}
+        </span>
+      )
     },
     {
       key: 'remarks',
       header: 'Remarks',
-      width: 'min-w-[260px]'
+      width: 'min-w-[260px]',
+      render: (row: any) => (
+        <span className="font-medium text-gray-600">
+          {row.remarks}
+        </span>
+      )
     },
     {
       key: 'status',
@@ -64,28 +97,42 @@ export default function ConversationDetail() {
   const rows = messages.map((m, idx) => ({
     id: idx,
     conversation: m.message_text,
-    remarks: m.comments || (m.is_failed ? 'Answer not relatable' : 'Helpful Answer'),
+    remarks: m.comments ? m.comments : "-",
     status: m.is_failed ? 'Failed' : 'Success',
     _is_failed: m.is_failed,
   }));
 
+  // Close dropdown on outside click
+  React.useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (!(e.target as Element).closest('.sort-dropdown')) {
+        setSortDropdownOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
+
   return (
     <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
       <div className="border border-gray-200 bg-white relative rounded-2xl">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
-          <div className="flex items-center gap-3">
-            <button onClick={() => navigate(-1)} className="text-[#083F4B] hover:underline">←</button>
-            <h3 className="text-xl font-semibold">Conversation Detail</h3>
-            <div className="text-sm px-3 py-1 rounded-full bg-sky-50 text-[#083F4B]">Chat ID: #{chatId}</div>
+        <div className="flex flex-col gap-4 px-4 py-4 border-b border-gray-200 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button onClick={() => navigate('/admin/conversations')} className="text-[#083F4B] hover:underline text-lg"><FaArrowLeft />
+              </button>
+              <h3 className="text-lg font-semibold sm:text-xl">Conversation Detail</h3>
+            </div>
+            <div className="text-xs px-2 py-1 rounded-full border border-[#2F99B0] text-[#014554] bg-sky-50 sm:text-sm sm:px-3 sm:py-2 self-start">Chat ID: #{chatId}</div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 lg:flex-shrink-0">
             <button
-              className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
               onClick={async () => {
                 if (!chatId) return;
                 setLoading(true);
                 try {
-                  await exportMessages({ session_id: String(chatId), adminEmail: 'admin1@example.com' });
+                  await exportMessages({ session_id: String(chatId), adminEmail: adminEmail });
                 } finally {
                   setLoading(false);
                 }
@@ -94,9 +141,45 @@ export default function ConversationDetail() {
               <GoDownload className="text-base" aria-hidden="true" />
               Export
             </button>
-            <button className="inline-flex items-center gap-2 rounded-full border border-gray-200 text-slate-700 px-4 py-2 text-sm hover:bg-gray-50">
-              Sort By <ChevronDown className="w-4 h-4" />
-            </button>
+            <div className="relative sort-dropdown">
+              <button 
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-gray-200 text-slate-700 px-4 py-2 text-sm hover:bg-gray-50 w-full sm:w-auto"
+                onClick={() => setSortDropdownOpen(!sortDropdownOpen)}
+              >
+                Sort By <ChevronDown className="w-4 h-4" />
+              </button>
+              {sortDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1 w-full bg-white border border-gray-200 rounded-md shadow-lg z-10 sm:w-48">
+                  <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50"
+                    onClick={() => {
+                      handleStatusFilter('all');
+                      setSortDropdownOpen(false);
+                    }}
+                  >
+                    All Messages
+                  </button>
+                  <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50"
+                    onClick={() => {
+                      handleStatusFilter('success');
+                      setSortDropdownOpen(false);
+                    }}
+                  >
+                    Success
+                  </button>
+                  <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50"
+                    onClick={() => {
+                      handleStatusFilter('failed');
+                      setSortDropdownOpen(false);
+                    }}
+                  >
+                    Failed
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
         <div>

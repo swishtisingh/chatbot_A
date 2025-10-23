@@ -550,19 +550,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         // Mark history as already updated since we're loading an existing session
         hasCalledHistoryUpdateRef.current = true;
 
-        // Initialize feedback state based on ratings from API
-        const newFeedbackState = {};
-        sessionData.messages.forEach((msg, index) => {
-          // Only set feedback state for bot/assistant messages with ratings
-          if ((msg.role === "bot" || msg.role === "assistant") && msg.rating !== null && msg.rating !== undefined) {
-            if (msg.rating === 1) {
-              newFeedbackState[index] = "up";
-            } else if (msg.rating === -1) {
-              newFeedbackState[index] = "down";
-            }
-          }
-        });
-
         // Transform the session messages to chat messages format
         const transformedMessages = sessionData.messages.map((msg) => {
           // Process the message content to handle HTML, markdown tables, etc.
@@ -580,7 +567,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         });
 
         setChatMessages(transformedMessages);
-        setFeedbackState(newFeedbackState);
       },
     }));
 
@@ -1026,11 +1012,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
             // Set categories from API
             setCategories(apiCategories || []);
-
-            // Trigger history update (refresh) after successful categories fetch
-            if (onHistoryUpdate) {
-              onHistoryUpdate();
-            }
           } else {
             // Set fallback message if API fails
             setWelcomeMessage(t("fallbackWelcome"));
@@ -1132,12 +1113,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           );
           if (response.success) {
             console.log("Feedback submitted successfully");
-
-            // Update feedback state only after successful API response
-            setFeedbackState((prev) => ({
-              ...prev,
-              [messageIndex]: rating === 1 ? "up" : "down",
-            }));
 
             // Show success toast
             toast({
@@ -1268,7 +1243,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           className={`transition-all duration-300 ease-in-out ${
             isExpanded
               ? "absolute left-6 right-6 bottom-6 flex flex-col max-h-[calc(100vh-6rem)]"
-              : "mx-auto w-[65%]"
+              : "absolute left-6 right-6 bottom-6"
           }`}
         >
           {/* Chat Messages Section - Only visible when expanded */}
@@ -1623,7 +1598,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                 ref={suggestionsRef}
                 className="absolute z-50 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto"
                 style={{
-                  bottom: isExpanded ? "72px" : "48px", // Position above the input
+                  bottom: "72px", // Position above the input
                   left: 0,
                 }}
               >
@@ -1675,44 +1650,38 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               placeholder={t("askHRBot")}
               style={{
                 background: isExpanded ? "white" : "#F6F6F6",
-                boxShadow: isExpanded ? "0px 0px 2px 0px #00000040" : "none",
+                boxShadow: "0px 0px 2px 0px #00000040",
               }}
-              className={`pr-24 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 ${
-                isExpanded ? "h-16 w-full text-lg" : "h-10 w-full"
-              }`}
+              className={`pr-24 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 h-16 w-full text-lg`}
               disabled={isLoadingUserQuery}
               autoComplete="off"
             />
 
-            {/* Microphone Button - Only show when expanded */}
-            {isExpanded && (
-              <Button
-                onClick={handleMicToggle}
-                size="icon"
-                type="button"
-                style={{ background: "none", color: isListening ? "#ef4444" : "#656565" }}
-                className="absolute right-14 top-3 w-10 h-10 rounded-lg transition-all duration-300"
-                disabled={isLoadingUserQuery}
-                title={isListening ? t("stopListening") || "Stop listening" : t("startListening") || "Start voice input"}
-              >
-                <Mic className={`w-5 h-5 ${isListening ? "animate-pulse" : ""}`} />
-              </Button>
-            )}
+            {/* Microphone Button - Always show with larger input */}
+            <Button
+              onClick={handleMicToggle}
+              size="icon"
+              type="button"
+              style={{ background: "none", color: isListening ? "#ef4444" : "#656565" }}
+              className="absolute right-14 top-3 w-10 h-10 rounded-lg transition-all duration-300"
+              disabled={isLoadingUserQuery || !isExpanded}
+              title={isListening ? t("stopListening") || "Stop listening" : t("startListening") || "Start voice input"}
+            >
+              <Mic className={`w-5 h-5 ${isListening ? "animate-pulse" : ""}`} />
+            </Button>
 
             {/* Send Button */}
             <Button
               onClick={handleSubmit}
               size="icon"
               style={{ background: "none", color: "#656565" }}
-              className={`absolute right-3 text-white rounded-lg transition-all duration-300 ${
-                isExpanded ? "top-3 w-10 h-10" : "top-1 w-7 h-7"
-              }`}
+              className="absolute right-3 top-3 w-10 h-10 text-white rounded-lg transition-all duration-300"
               disabled={!message.trim() || isLoadingUserQuery}
             >
               <img
                 src={SendButton}
                 alt="Send"
-                className={`${isExpanded ? "w-5 h-5" : "w-3 h-3"}`}
+                className="w-5 h-5"
               />
             </Button>
           </div>

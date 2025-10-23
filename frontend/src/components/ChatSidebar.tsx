@@ -292,8 +292,8 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
         }
       `}</style>
       <aside
-        className={`h-full bg-gray-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isMobile ? "w-64" : (isExpanded ? "w-60" : "w-20")
+        className={`h-full border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
+          isMobile ? "w-[18rem] " : (isExpanded ? "w-[18rem]" : "w-20")
         }`}
       >
         {(isExpanded || isMobile) ? (
@@ -309,12 +309,24 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                 {/* <Menu className="w-5 h-5" /> */}
                 <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
               </Button>
-              <h1 className="text-xl font-semibold text-[#006f88]">Jinji-san</h1>
+              <h1 className="text-l font-semibold text-[#006f88] whitespace-nowrap">{t('jinji')} </h1>
             </div>
 
             {/* HR Chatbot Logo */}
             <div className="flex justify-left mb-4">
-              <img src={HRLogo} alt="HR Chatbot" className=" h-[42px]" />
+              <img
+                src={HRLogo}
+                alt="HR Chatbot"
+                className="h-[42px] cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => {
+                  // Clear selected session
+                  setSelectedSessionId(null);
+                  // Reset the welcome screen
+                  if (window.resetWelcomeScreen) {
+                    window.resetWelcomeScreen();
+                  }
+                }}
+              />
             </div>
 
             {/* New Chat Button */}
@@ -705,7 +717,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
               variant="ghost"
               size="icon"
               onClick={onToggle}
-              className="mb-4 hover:bg-gray-200 w-8 h-8"
+              className="mb-4 hover:bg-gray-200 w-12 h-12 rounded-[20px]"
             >
               <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
             </Button>

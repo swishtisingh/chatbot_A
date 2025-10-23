@@ -25,19 +25,57 @@ DB   = os.getenv("MYSQL_DB")        # e.g. hrchatbot
 
 
 # ---- Debug (mask) ----
-print(f"[DB] HOST={HOST}  USER={USER}  DB={DB}")
+if os.getenv("DB_LOG_DEBUG", "0") == "1":
+    print(f"[DB] HOST={HOST}  USER={USER}  DB={DB}")
+
 
 # ---- Engine (safe encoding for @ / #) ----
-url = URL.create(
-    drivername="mysql+mysqlconnector",
-    username=USER,
-    password=PASS,
-    host=HOST,
-    port=PORT,
-    database=DB,
-)
-ENGINE = create_engine(url, pool_pre_ping=True)
+# ---- Engine (safe encoding for @ / #) ----
+# Try full DSN from env first (optional). Example:
+# DATABASE_URL = "mysql+mysqlconnector://USER:PASS@HOST:PORT/DBNAME"
+DB_URL_ENV = (os.getenv("DATABASE_URL") or "").strip()
+
+if DB_URL_ENV:
+    # normalize if someone used mysql://
+    if DB_URL_ENV.startswith("mysql://"):
+        DB_URL_ENV = DB_URL_ENV.replace("mysql://", "mysql+mysqlconnector://", 1)
+
+    ENGINE = create_engine(
+        DB_URL_ENV,
+        pool_size=10,
+        max_overflow=20,
+        pool_timeout=5,
+        pool_recycle=1800,
+        pool_pre_ping=True,
+        pool_use_lifo=True,
+        isolation_level="READ COMMITTED",
+        future=True,
+    )
+else:
+    # Build URL from parts you already loaded (safest for special chars in user/pass)
+    url = URL.create(
+        drivername="mysql+mysqlconnector",
+        username=USER,
+        password=PASS,
+        host=HOST,
+        port=PORT,
+        database=DB,
+    )
+
+    ENGINE = create_engine(
+        url,
+        pool_size=30,        # 10 → 30
+        max_overflow=100,    # 20 → 100
+        pool_timeout=2,      # 5 → 2 (fail fast; hung nahi hoga)
+        pool_recycle=1200,   # 1800 → 1200
+        pool_pre_ping=True,
+        pool_use_lifo=True,
+        isolation_level="READ COMMITTED",
+        future=True,
+    )
+
 engine = ENGINE
+
 
 # ---- Helpers ----
 
