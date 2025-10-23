@@ -103,14 +103,15 @@ const HRBotLayout = () => {
               userData.preferredUsername || ''
             );
 
-            // Store role in session storage (even if null)
-            if (createUserResponse.success && createUserResponse.data) {
-              const role = createUserResponse.data.role ?? null;
-              sessionStorage.setItem('userRole', role === null ? '' : role);
-              console.log('HRBotLayout: User role stored in session storage:', role);
-            }
+            // For localhost, always assign super_admin role
+            const role = 'super_admin';
+            sessionStorage.setItem('userRole', role);
+            console.log('HRBotLayout: Local dev - User role set to super_admin');
           } catch (createUserError) {
             console.error("HRBotLayout: Failed to create user, but continuing with authentication:", createUserError);
+            // Even if API fails, set super_admin role for local dev
+            sessionStorage.setItem('userRole', 'super_admin');
+            console.log('HRBotLayout: Local dev - User role set to super_admin (fallback)');
           }
 
           setIsAuthenticated(true);

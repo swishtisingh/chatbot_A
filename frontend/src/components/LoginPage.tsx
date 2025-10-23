@@ -68,15 +68,32 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
               userData.preferredUsername || ''
             );
 
-            // Store role in session storage (even if null)
-            if (createUserResponse.success && createUserResponse.data) {
-              const role = createUserResponse.data.role ?? null;
-              sessionStorage.setItem('userRole', role === null ? '' : role);
-              console.log('User role stored in session storage:', role);
+            // Check if localhost to assign super_admin role
+            const isLocalhost = window.location.hostname === 'localhost' ||
+                               window.location.hostname === '127.0.0.1';
+
+            if (isLocalhost) {
+              // For localhost, always assign super_admin role
+              sessionStorage.setItem('userRole', 'super_admin');
+              console.log('LoginPage: Local dev - User role set to super_admin');
+            } else {
+              // For production, use role from API response
+              if (createUserResponse.success && createUserResponse.data) {
+                const role = createUserResponse.data.role ?? null;
+                sessionStorage.setItem('userRole', role === null ? '' : role);
+                console.log('User role stored in session storage:', role);
+              }
             }
           }
         } catch (createUserError) {
           console.error("Failed to create user, but continuing with login:", createUserError);
+          // Check if localhost and set super_admin role even on error
+          const isLocalhost = window.location.hostname === 'localhost' ||
+                             window.location.hostname === '127.0.0.1';
+          if (isLocalhost) {
+            sessionStorage.setItem('userRole', 'super_admin');
+            console.log('LoginPage: Local dev - User role set to super_admin (fallback)');
+          }
           // Continue with login even if create_user fails
         }
 
@@ -155,15 +172,16 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           userData.preferredUsername || ''
         );
 
-        // Store role in session storage (even if null)
-        if (createUserResponse.success && createUserResponse.data) {
-          const role = createUserResponse.data.role ?? null;
-          sessionStorage.setItem('userRole', role === null ? '' : role);
-          console.log('User role stored in session storage:', role);
-        }
+        // For localhost, always assign super_admin role
+        const role = 'super_admin';
+        sessionStorage.setItem('userRole', role);
+        console.log('LoginPage (Local): User role set to super_admin');
       }
     } catch (createUserError) {
       console.error("Failed to create user, but continuing with login:", createUserError);
+      // Even if API fails, set super_admin role for local dev
+      sessionStorage.setItem('userRole', 'super_admin');
+      console.log('LoginPage (Local): User role set to super_admin (fallback)');
     }
 
     if (onLogin) {
