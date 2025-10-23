@@ -1664,7 +1664,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               type="button"
               style={{ background: "none", color: isListening ? "#ef4444" : "#656565" }}
               className="absolute right-14 top-3 w-10 h-10 rounded-lg transition-all duration-300"
-              disabled={isLoadingUserQuery}
+              disabled={isLoadingUserQuery || !isExpanded}
               title={isListening ? t("stopListening") || "Stop listening" : t("startListening") || "Start voice input"}
             >
               <Mic className={`w-5 h-5 ${isListening ? "animate-pulse" : ""}`} />

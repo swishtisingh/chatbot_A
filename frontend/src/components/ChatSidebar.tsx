@@ -293,7 +293,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
       `}</style>
       <aside
         className={`h-full bg-gray-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isMobile ? "w-64" : (isExpanded ? "w-64" : "w-20")
+          isMobile ? "w-[18rem] " : (isExpanded ? "w-[18rem]" : "w-20")
         }`}
       >
         {(isExpanded || isMobile) ? (
@@ -309,7 +309,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
                 {/* <Menu className="w-5 h-5" /> */}
                 <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
               </Button>
-              <h1 className="text-xl font-semibold text-[#006f88]">Jinji-san</h1>
+              <h1 className="text-l font-semibold text-[#006f88] whitespace-nowrap">{t('jinji')} </h1>
             </div>
 
             {/* HR Chatbot Logo */}

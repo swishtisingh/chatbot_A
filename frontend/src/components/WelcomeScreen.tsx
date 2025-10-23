@@ -72,7 +72,7 @@ const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ select
       }`}></div>
       
       {!isExpanded && (
-        <div key={selectedLanguage} className="max-w-2xl mx-auto text-center relative z-10">
+        <div key={selectedLanguage} className="max-w-3xl mx-auto text-center relative z-10">
           {/* HR Team Illustration */}
           <div className="mb-2 lg:mb-6">
             <div className="w-full max-w-[289px] mx-auto rounded-3xl">
@@ -92,7 +92,7 @@ const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ select
             <h1 className="text-4xl lg:text-[40px] xl:text-[40px] font-bold text-gray-900 leading-tight">
               {t('welcomeTitle')}
               {/* Enhanced Decorative Underline */}
-              <div className="flex justify-end" style={{marginRight:'72px'}}>
+              <div className="flex justify-end" style={{marginRight:'16px'}}>
                    <img src={Vector} alt="Vector"></img>
               </div>
             </h1>

@@ -22,8 +22,8 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
   const navigate = useNavigate();
 
   const baseClass = isMobile
-    ? 'fixed left-0 top-0 h-full z-50 w-64 border-r border-gray-200 bg-white'
-    : `h-full border-r border-gray-200 flex-shrink-0 bg-white transition-all duration-300 ease-in-out ${expanded ? 'w-64' : 'w-20'}`;
+    ? 'fixed left-0 top-0 h-full z-50 w-[18rem] border-r border-gray-200 bg-white'
+    : `h-full border-r border-gray-200 flex-shrink-0 bg-white transition-all duration-300 ease-in-out ${expanded ? 'w-[18rem]' : 'w-20'}`;
 
   const nav = [
     { to: '/admin/dashboard', label: t('dashboard'), icon: LayoutGrid },
@@ -62,7 +62,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
               <img src={MenuToggle} alt="Menu" className="w-6 h-6" />
             </Button>
             {expanded && (
-              <h1 className="text-xl font-semibold text-[#006f88]">Jinji-san</h1>
+              <h1 className="text-l font-semibold text-[#006f88] whitespace-nowrap">{t('jinji')}</h1>
             )}
           </div>
 
