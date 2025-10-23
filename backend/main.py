@@ -1104,7 +1104,7 @@ def ask(
             session_id=session_id
         )
     except Exception as e:
-        logger.exception("[ASK] get_answer_rag failed: %s", e)
+        print("[ASK] get_answer_rag failed: %s", e)
         ans_result = None
         ans_text = None
         conf = 0.0

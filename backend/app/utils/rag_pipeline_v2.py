@@ -558,17 +558,7 @@ def get_answer_rag(
     use_query_rewriting: bool = False,  # Only if conversation context
     **kwargs
 ) -> Dict[str, Any]:
-    """
-    Convenience function matching the old API.
-
-    Returns dict compatible with existing code:
-    {
-        "answer": str,
-        "confidenceScore": float,
-        "source": str,
-        ...
-    }
-    """
+    print("This is called man")
     try:
         # Get conversation context if session_id provided
         if session_id and not conversation_context:
