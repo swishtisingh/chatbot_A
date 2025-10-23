@@ -193,17 +193,23 @@ def insert_message(
 
 def insert_feedback(message_id: int, user_id: str, rating: int, comments: str | None):
     with ENGINE.begin() as cx:
-        # 1) Pull the session_id tied to this message
+        # 1) session_id of the rated message
         sid = cx.execute(
             text("SELECT session_id FROM messages WHERE id = :mid"),
             {"mid": message_id}
         ).scalar()
 
-        # 2) Insert feedback with denormalized session_id
+        # 2) insert feedback with session_id
         cx.execute(text("""
             INSERT INTO feedback (message_id, user_id, rating, comments, session_id, created_utc)
             VALUES (:mid, :uid, :r, :c, :sid, UTC_TIMESTAMP())
-        """), {"mid": message_id, "uid": user_id, "r": rating, "c": comments, "sid": sid})
+        """), {
+            "mid": message_id,
+            "uid": user_id,
+            "r": rating,
+            "c": comments,
+            "sid": sid
+        })
 
 
 def update_session_activity(session_id: str):
