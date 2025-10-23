@@ -3,7 +3,7 @@ import requests
 
 class QnAError(RuntimeError): pass
 
-def query_kb(question: str, language: str = "en", top: int = 1, timeout: int = 10):
+def query_kb(question: str, language: str = "en", top: int = 1, timeout: int = 30):
     # Select project based on language
     if language.lower().startswith("en"):
         project_name = os.getenv("AZURE_QNA_PROJECT_EN")

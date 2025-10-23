@@ -4,7 +4,7 @@ from typing import Dict, Any
 
 class QnAError(RuntimeError): pass
 
-def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 10.0) -> Dict[str, Any]:
+def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 30.0) -> Dict[str, Any]:
     # ✅ read env dynamically every call
     endpoint   = (os.getenv("AZURE_QNA_ENDPOINT","").rstrip("/"))
     key        = os.getenv("AZURE_QNA_KEY","")
