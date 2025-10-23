@@ -29,6 +29,7 @@
 #         return {"error": f"Azure QnA query failed: {str(e)}"}
 
 # azure_qna.py
+# azure_qna.py
 import os, requests, json
 from typing import Dict, Any
 
@@ -36,7 +37,7 @@ class QnAError(RuntimeError): pass
 
 CACHE_FILE = "qna_cache.json"
 
-def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 2.0) -> Dict[str, Any]:
+def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 5.0) -> Dict[str, Any]:
     try:
         endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
         key = os.getenv("AZURE_QNA_KEY", "")
@@ -79,18 +80,32 @@ def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 2.
                     result = resp.json()
                     
                     if result.get("answers"):
-                        answer_questions = result["answers"][0].get("questions", [])
+                        # Check each answer for match
+                        for answer in result["answers"]:
+                            answer_questions = answer.get("questions", [])
+                            
+                            for q in answer_questions:
+                                if q.lower().strip() == original_lower:
+                                    # MATCH! Set confidence to 1.0 and return only this answer
+                                    answer["confidenceScore"] = 1.0
+                                    matched_result = {
+                                        "answers": [answer],  # Only the matched answer
+                                        "from_cache": False,
+                                        "query_used": query_text
+                                    }
+                                    # Save to file cache forever
+                                    cache[cache_key] = matched_result
+                                    with open(CACHE_FILE, 'w', encoding='utf-8') as f:
+                                        json.dump(cache, f, ensure_ascii=False)
+                                    return matched_result
                         
-                        # Check if any question matches original
-                        for q in answer_questions:
-                            if q.lower().strip() == original_lower:
-                                # MATCH! Save to file cache forever
-                                cache[cache_key] = result
-                                with open(CACHE_FILE, 'w', encoding='utf-8') as f:
-                                    json.dump(cache, f, ensure_ascii=False)
-                                return {**result, "from_cache": False, "query_used": query_text}
-                        
-                        return {**result, "from_cache": False, "query_used": query_text, "warning": "Not exact match"}
+                        # No match - return all answers with warning
+                        return {
+                            "answers": result["answers"], 
+                            "from_cache": False, 
+                            "query_used": query_text, 
+                            "warning": "Not exact match"
+                        }
                 
                 elif resp.status_code == 408:
                     continue
