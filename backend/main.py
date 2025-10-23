@@ -1096,7 +1096,7 @@ def ask(
     try:
         final_lang = ln if ln else DEFAULT_LANG
         print(f"[DEBUG] Incoming question: {req.question}, lang: {req.lang}, normalized: {final_lang}, top: {req.top}")
-        from app.utils.rag_pipeline_v2 import get_answer_rag
+        # from app.utils.rag_pipeline_v2 import get_answer_rag
 
         ans_result = get_answer_rag(
             query=req.question, 

@@ -337,30 +337,45 @@ def get_answer_rag(
                 or "please choose from menu" in answer_text.lower()
             )
 
+
             # Return QnA answer if confidence is above threshold AND meaningful
-            if confidence >= CONFIDENCE_THRESHOLD and not no_meaningful_answer:
-                # Keep your HTML64 handling, but return a STRUCTURED payload
-                cleaned = clean_qna_answer(answer_text)
-                return {
-                    "answer": cleaned,
-                    "confidenceScore": confidence,
-                    "source": "azure_cqa",
-                    "qnaId": qna_id,
-                    "metadata": metadata,
-                }
+            # if confidence >= CONFIDENCE_THRESHOLD and not no_meaningful_answer:
+            #     # Keep your HTML64 handling, but return a STRUCTURED payload
+            #     cleaned = clean_qna_answer(answer_text)
+            #     return {
+            #         "answer": cleaned,
+            #         "confidenceScore": confidence,
+            #         "source": "azure_cqa",
+            #         "qnaId": qna_id,
+            #         "metadata": metadata,
+            #     }
 
             # If confidence is moderate (0.60-0.79) and answer is meaningful, still return it
             # but let main.py decide whether to use it based on its own threshold
-            elif confidence >= 0.80 and not no_meaningful_answer:
-                cleaned = clean_qna_answer(answer_text)
-                print(f"⚠️ QnA confidence {confidence:.2f} below threshold {CONFIDENCE_THRESHOLD}, but returning anyway")
-                return {
-                    "answer": cleaned,
+            if confidence <= 0.80:
+                from app.utils.rag_pipeline_v2 import get_answer_rag
+                ans_result = get_answer_rag(
+                    query=query, 
+                    language=language,
+                    session_id=session_id
+                )
+                # ans_result = clean_qna_answer(ans_result.get("answer"))
+                return  {
+                    "answer": ans_result.get("answer"),
                     "confidenceScore": confidence,
-                    "source": "azure_cqa",
+                    # "source": "azure_sa",
                     "qnaId": qna_id,
                     "metadata": metadata,
                 }
+                # cleaned = clean_qna_answer(answer_text)
+                # print(f"⚠️ QnA confidence {confidence:.2f} below threshold {CONFIDENCE_THRESHOLD}, but returning anyway")
+                # return {
+                #     "answer": cleaned,
+                #     "confidenceScore": confidence,
+                #     "source": "azure_cqa",
+                #     "qnaId": qna_id,
+                #     "metadata": metadata,
+                # }
 
     except QnAError as e:
         print(f"❌ QnAError: {e} → Falling back to RAG.")
