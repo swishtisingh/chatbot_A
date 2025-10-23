@@ -292,7 +292,7 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
         }
       `}</style>
       <aside
-        className={`h-full bg-gray-50 border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
+        className={`h-full border-r border-gray-200 flex-shrink-0 transition-all duration-300 ease-in-out ${
           isMobile ? "w-[18rem] " : (isExpanded ? "w-[18rem]" : "w-20")
         }`}
       >
