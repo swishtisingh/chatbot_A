@@ -1409,7 +1409,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                   ) : (
                     <div className="w-full flex justify-end">
                       <div className="bg-[#F4F4F4] text-white rounded-[8px] px-4 py-3 max-w-xs shadow-md">
-                        <p className="text-sm" style={{ color: "black" }}>
+                        <p className="text-sm" style={{ color: "black", overflowWrap: "break-word" }}>
                           {msg.content}
                         </p>
                       </div>
