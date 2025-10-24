@@ -1263,7 +1263,8 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                   <div className="bg-[#F4F4F4] rounded-xl shadow-lg p-6">
                     <div className="flex items-start space-x-3">
                       <div className="flex-1">
-                        <p className="text-gray-800 text-sm leading-relaxed">
+                        <p style={{overflowWrap: "anywhere"}} 
+                          className="text-gray-800 text-sm leading-relaxed">
                           {welcomeMessage || (
                             <div className="flex justify-center">
                               <div className="w-3 h-3 bg-gray-400 rounded-full animate-pulse"></div>
