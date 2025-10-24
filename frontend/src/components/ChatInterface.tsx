@@ -1363,13 +1363,16 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                                 {/* Conditionally render HTML or plain text */}
                                 {msg.isHtml ? (
                                   <div
-                                    className="text-gray-800 text-sm leading-relaxed message-html-content  break-words"
+                                    style={{overflowWrap: "anywhere" }}
+                                    className="text-gray-800 text-sm leading-relaxed message-html-content"
                                     dangerouslySetInnerHTML={{
                                       __html: msg.content,
                                     }}
                                   />
                                 ) : (
-                                  <p className="text-gray-800 text-sm leading-relaxed  break-words">
+                                  <p 
+                                  style={{overflowWrap: "anywhere" }}
+                                  className="text-gray-800 text-sm leading-relaxed">
                                     {msg.content}
                                   </p>
                                 )}
