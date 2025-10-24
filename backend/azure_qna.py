@@ -6,6 +6,7 @@
 
 # def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 15.0) -> Dict[str, Any]:
 #     try:
+#         print("This is called .......")
 #         endpoint   = (os.getenv("AZURE_QNA_ENDPOINT","").rstrip("/"))
 #         key        = os.getenv("AZURE_QNA_KEY","")
 #         deployment = os.getenv("AZURE_QNA_DEPLOYMENT","dev")
@@ -20,6 +21,9 @@
 #         payload = {"question": question, "top": int(top)}
 #         resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
 #         if resp.status_code == 200:
+#             print("****************")
+#             print(resp.json())
+#             print("****************")
 #             return resp.json()
 #         else:
 #             return {"error": f"Azure QnA returned status {resp.status_code}", "details": resp.text}
@@ -30,8 +34,8 @@
 
 # azure_qna.py
 # azure_qna.py
-# import os, requests, json
-# from typing import Dict, Any, Optional, List
+import os, requests, json
+from typing import Dict, Any, Optional, List
 
 # class QnAError(RuntimeError): pass
 

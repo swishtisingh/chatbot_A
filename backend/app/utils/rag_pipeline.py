@@ -324,7 +324,7 @@ def get_answer_rag(
         qna_response = query_kb(
             query,
             project_name=project_name,
-            top=top_k_qna,
+            top=1,
             timeout=10.0,          # keep bounded; your A/B showed ~2s with topic
             topic=topic_override    # << only set for the 19 questions
         )
