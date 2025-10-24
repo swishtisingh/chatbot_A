@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 import io
 import xlsxwriter
 from fastapi import BackgroundTasks
+from functools import lru_cache
 
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler

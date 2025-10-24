@@ -252,6 +252,7 @@ sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
 
 from azure_qna import query_kb, QnAError
 from langdetect import detect
+from app.utils.topic_overrides import topic_for_question_exact
 
 # Threshold for QnA confidence
 CONFIDENCE_THRESHOLD = 0.80  # adjust if needed
@@ -317,7 +318,16 @@ def get_answer_rag(
 
     # ---------------- QnA Attempt ----------------
     try:
-        qna_response = query_kb(query, project_name=project_name, top=top_k_qna)
+        topic_override = topic_for_question_exact(query)  # "hours" for listed 19; else None
+        if topic_override:
+            print(f"[CQA] topic filter applied: {topic_override}")
+        qna_response = query_kb(
+            query,
+            project_name=project_name,
+            top=top_k_qna,
+            timeout=10.0,          # keep bounded; your A/B showed ~2s with topic
+            topic=topic_override    # << only set for the 19 questions
+        )
         print("**********************")
         print(qna_response)
         print("**********************")
