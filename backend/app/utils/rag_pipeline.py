@@ -15,6 +15,8 @@ from langchain_openai import AzureChatOpenAI
 from langchain.prompts import PromptTemplate
 from .azure_search_utils import load_vectorstore
 from .conversation_services import get_context_for_conversation
+from app.utils.rag_pipeline_v2 import get_answer_rag as get_answer_rag_v2
+import traceback
 
 
 # ------------------------------------------------------------------
@@ -250,6 +252,7 @@ sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
 
 from azure_qna import query_kb, QnAError
 from langdetect import detect
+from app.utils.topic_overrides import topic_for_question_exact
 
 # Threshold for QnA confidence
 CONFIDENCE_THRESHOLD = 0.80  # adjust if needed
@@ -315,9 +318,34 @@ def get_answer_rag(
 
     # ---------------- QnA Attempt ----------------
     try:
-        qna_response = query_kb(query, project_name=project_name, top=top_k_qna)
+        topic_override = topic_for_question_exact(query)  # "hours" for listed 19; else None
+        if topic_override:
+            print(f"[CQA] topic filter applied: {topic_override}")
+        qna_response = query_kb(
+            query,
+            project_name=project_name,
+            top=1,
+            timeout=10.0,          # keep bounded; your A/B showed ~2s with topic
+            topic=topic_override    # << only set for the 19 questions
+        )
+        print("**********************")
+        print(qna_response)
+        print("**********************")
+        if "error" in qna_response or len(qna_response) == 0:
+            print(f"⚠️ QnA failed or returned no results: {qna_response.get('error', 'empty response')}")
+            try:
+                
+                result = get_answer_rag_v2(
+                    query=query,
+                    # conversation_context=conversation_context if conversation_context else None,
+                    language=language,
+                )
+            except Exception as e:
+                print(e)
+                traceback.print_exc()
+            print(result)
+            return result
         print(f"📥 QnA raw response: {qna_response}")
-
         if qna_response and isinstance(qna_response.get("answers"), list) and qna_response["answers"]:
             # pick the best candidate by confidenceScore
             best_answer = max(
@@ -363,80 +391,38 @@ def get_answer_rag(
                     "qnaId": qna_id,
                     "metadata": metadata,
                 }
-
-    except QnAError as e:
-        print(f"❌ QnAError: {e} → Falling back to RAG.")
+            
     except Exception as e:
-        print(f"❌ Unexpected error querying QnA: {e} → Falling back to RAG.")
-
-    # ---------------- Fallback to RAG ----------------
-    if vector_store is not None:
-        print("💡 Using RAG pipeline fallback...")
-
-        # 🧠 Step 1: Retrieve previous context (if session exists)
-        conversation_context = ""
-        if session_id:
-            try:
-                conversation_context = get_context_for_conversation(
-                    session_id, user_messages=1, bot_messages=1
-                )
-                if conversation_context:
-                    print(
-                        f"\n🧠 Loaded conversation context for session {session_id}:\n{conversation_context}\n"
+        if vector_store is not None:
+            print("💡 Using RAG pipeline fallback...")
+            if session_id:
+                try:
+                    conversation_context = get_context_for_conversation(
+                        session_id, user_messages=1, bot_messages=1
                     )
-            except Exception as e:
-                print(f"[WARN] Could not load conversation context: {e}")
+                    if conversation_context:
+                        print(
+                            f"\n🧠 Loaded conversation context for session {session_id}:\n{conversation_context}\n"
+                        )
+                except Exception as e:
+                    print(f"[WARN] Could not load conversation context: {e}")
 
-        print("\n[DEBUG] === FINAL PROMPT CONTEXT PREVIEW ===")
-        print(conversation_context)
-        print("[DEBUG] === END OF CONTEXT PREVIEW ===\n")
+            print("\n[DEBUG] === FINAL PROMPT CONTEXT PREVIEW ===")
+            print(conversation_context)
+            print("[DEBUG] === END OF CONTEXT PREVIEW ===\n")
 
-        # 🧩 Step 2-4: Call RAG flow using the structured helper
-        return rag_answer(
-            question=query,
-            vector_store=vector_store,
-            top_k=top_k_rag,
-            conversation_context=conversation_context or None,
-            language=language,
-        )
-
-
-    # No vector store available - return structured response with low confidence
-    return {
-        "answer": "I do not have enough information.",
-        "confidenceScore": 0.0,
-        "source": "fallback",
-    }
-
-# ------------------------------------------------------------------
-# ✅ Main Test (Standalone Mode)
-# ------------------------------------------------------------------
-if __name__ == "__main__":
-    try:
-        vector_store = load_vectorstore(
-            index_name=os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-documents"),
-        )
-        logger.info("✅ Vector store loaded successfully.")
-    except Exception as e:
-        logger.exception("❌ Failed to initialize vector store.")
-        exit(1)
-
-    print("\n🚀 Hybrid QnA + RAG Chatbot (type 'exit' to quit)\n")
-    while True:
-        query = input("You: ").strip()
-        if query.lower() in {"exit", "quit"}:
-            print("👋 Goodbye!")
-            break
-
-        # Ask language manually (for testing, can be automated later)
-        language = input("🌐 Language? (en/ja): ").strip().lower()
-
-        # Validate input
-        if language not in {"en", "ja"}:
-            print("⚠️ Invalid choice, defaulting to English.")
-            language = "en"
-
-        # Get response from hybrid QnA + RAG pipeline
-        response = get_answer_rag(query, vector_store, language=language)
-        print(f"\n💬 Bot: {response}\n")
+            # 🧩 Step 2-4: Call RAG flow using the structured helper
+            from app.utils.rag_pipeline_v2 import get_answer_rag
+            return get_answer_rag(
+                query=query,
+                conversation_context=conversation_context or None,
+                language=language,
+                use_query_rewriting=True,
+                use_reranking=True
+            )
+        return {
+            "answer": "I do not have enough information.",
+            "confidenceScore": 0.0,
+            "source": "fallback",
+        }
 

@@ -93,7 +93,6 @@ export const translations = {
     selectWeek: "Select Week",
     filter: "Filter",
     reset: "Reset",
-    export: "Export",
     monthly: "Monthly",
     weekly: "Weekly",
     yearly: "Yearly",
@@ -146,7 +145,6 @@ export const translations = {
     toDate: "To (dd-mm-yyyy)",
     filterConversations: "Filter",
     clearFilters: "Reset",
-    exportConversations: "Export",
 
     // Members specific
     membersName: "Member's Name",
@@ -160,6 +158,16 @@ export const translations = {
 
     // Common
     exportButton: "Export",
+
+    // Conversation Detail
+    conversation: "Conversation",
+    remarks: "Remarks",
+    failed: "Failed",
+    success: "Success",
+    conversationDetail: "Conversation Detail",
+    chatId: "Chat ID",
+    sortBy: "Sort By",
+    allMessages: "All Messages",
 
   },
 
@@ -257,10 +265,9 @@ export const translations = {
     selectWeek: "週を選択",
     filter: "フィルター",
     reset: "リセット",
-    export: "エクスポート",
-    monthly: "月次",
-    weekly: "週次",
-    yearly: "年次",
+    monthly: "月間",
+    weekly: "週間",
+    yearly: "年間",
     january: "1月",
     february: "2月",
     march: "3月",
@@ -293,10 +300,10 @@ export const translations = {
     understoodMessage: "理解されたメッセージ",
     possitiveRating: "ポジティブ評価",
     newUsers: "新規ユーザー",
-    mostAskedQueries: "最もよく聞かれるクエリ",
+    mostAskedQueries: "人気の質問",
     understoodMisunderstoodMessages: "理解された/理解されなかったメッセージ",
-    understoodMessages: "理解されたメッセージ",
-    misunderstoodMessages: "理解されなかったメッセージ",
+    understoodMessages: "正しく理解されたメッセージ",
+    misunderstoodMessages: "誤解されたメッセージ",
     loadingUsers: "ユーザーを読み込み中...",
 
     // Conversations specific
@@ -309,7 +316,6 @@ export const translations = {
     toDate: "終了日 (dd-mm-yyyy)",
     filterConversations: "フィルター",
     clearFilters: "フィルターをクリア",
-    exportConversations: "エクスポート",
 
     // Members specific
     membersName: "メンバー名",
@@ -322,7 +328,18 @@ export const translations = {
     member: "メンバー",
 
     // Common
-    exportButton: "エクスポート"
+    exportButton: "エクスポート",
+
+    // Conversation Detail
+    conversation: "会話",
+    remarks: "備考",
+    failed: "失敗",
+    success: "成功",
+    conversationDetail: "会話詳細",
+    chatId: "チャットID",
+    sortBy: "ソート",
+    allMessages: "すべてのメッセージ",
+
   }
 };
 

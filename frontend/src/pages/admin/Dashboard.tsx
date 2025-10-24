@@ -479,7 +479,7 @@ export default function DashboardPage() {
       <div className="flex flex-col gap-4 md:items-center md:justify-between ">
         <div className="text-2xl font-semibold text-left w-full">{t("dashboard")} </div>
 
-  <div className="w-full rounded-lg border bg-white p-4 flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap md:items-end md:gap-4 gap-6">
+  <div className="w-full rounded-lg border bg-white p-4 flex flex-col md:flex-row md:flex-wrap xl:flex-nowrap md:items-end md:gap-4 gap-6">
           {/* View Option Dropdown */}
           <div className="flex flex-col gap-1 w-full min-w-[140px] flex-1 max-w-xs relative">
             <span className="font-medium text-sm text-gray-700 mb-1">{t("selectViewOption")}</span>

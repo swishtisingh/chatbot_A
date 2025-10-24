@@ -124,7 +124,7 @@ class RAGPipeline:
                 api_key=AZURE_OPENAI_API_KEY,
                 deployment_name=AZURE_OPENAI_CHAT_DEPLOYMENT,
                 api_version=AZURE_OPENAI_API_VERSION,
-                temperature=0.1,  # Low temperature for factual responses
+                temperature=0.3,  # Low temperature for factual responses
                 request_timeout=60,
             )
             logger.info("✅ Azure OpenAI Chat LLM initialized")
@@ -149,6 +149,17 @@ class RAGPipeline:
         """
         if not conversation_context:
             # Simple case: no rewriting needed for standalone queries
+            return query
+
+        # Skip rewriting for very short or gibberish queries
+        if len(query.strip()) < 5:
+            return query
+
+        # Check if query is mostly gibberish (no vowels or too many repeated chars)
+        cleaned = query.lower().strip()
+        vowels = sum(1 for c in cleaned if c in 'aeiouあいうえお')
+        if len(cleaned) > 10 and vowels < len(cleaned) * 0.2:
+            logger.info(f"⏭️ Skipping query rewrite for likely gibberish: '{query}'")
             return query
 
         try:
@@ -384,7 +395,18 @@ Respond with ONLY a number from 0-10:"""
 2. 完全に一致する情報がなくても、関連する情報があれば提供してください
 3. 簡潔で明確な日本語で答えてください
 4. リンクやURLがある場合は必ず保持してください
-5. 「情報がありません」とは言わないでください。代わりに、利用可能な情報から最善の回答を提供してください"""
+5. 「情報がありません」とは言わないでください。代わりに、利用可能な情報から最善の回答を提供してください
+
+特別な対応:
+6. 挨拶（「こんにちは」「おはよう」「元気ですか」など）:
+   - 例: 「こんにちは」→「こんにちは！元気です。三菱ふそうのHRアシスタントです。人事関連のご質問がございましたら、お気軽にお尋ねください。」
+   - 例: 「おはよう」→「おはようございます！三菱ふそうのHRアシスタントです。人事関連のご質問がございましたら、お気軽にお尋ねください。」
+   - 例: 「元気？」→「はい、元気です！三菱ふそうのHRアシスタントです。人事関連のご質問がございましたら、お気軽にお尋ねください。」
+   必ず同じトーンで挨拶を返してから自己紹介してください
+7. HR以外のトピック（天気、料理、スポーツなど）には、「申し訳ございませんが、私は人事関連の質問にのみ対応できます。給与、福利厚生、休暇、勤務時間などのHRトピックについてお尋ねください。」と答えてください
+8. 政治、宗教、論争的なトピックには、「申し訳ございませんが、そのトピックには対応できません。人事関連のご質問がございましたら、お答えいたします。」と答えてください
+9. 侮辱や不適切な言葉には、「プロフェッショナルな対応を心がけております。人事関連のご質問がございましたら、丁寧にお答えいたします。」と答えてください
+10. 意味不明な文字列やランダムな文字には、「申し訳ございませんが、質問の内容が理解できません。具体的な人事関連の質問をお願いします。」と答えてください"""
 
                 user_prompt = f"""質問: {query}
 
@@ -401,7 +423,19 @@ Important rules:
 2. Even if there's no perfect match, provide related information that helps
 3. Be concise and clear
 4. Preserve any links or URLs in your response
-5. Never say "I don't have information". Instead, provide the best available answer from the documents"""
+5. Never say "I don't have information". Instead, provide the best available answer from the documents
+
+Special handling:
+6. For greetings (like "hello", "hi", "good morning", "how are you", "hello bro"):
+   - Example: "hello bro how are you" → "Hello! I'm doing great, thanks for asking! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
+   - Example: "hi" → "Hi there! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
+   - Example: "good morning" → "Good morning! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
+   - Example: "how are you" → "I'm doing well, thank you! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
+   ALWAYS mirror their greeting warmly before introducing yourself
+7. For off-topic questions (weather, cooking, sports, etc.), respond with: "I'm sorry, but I can only help with HR-related questions. Please ask about topics like salary, benefits, leave policies, working hours, or other HR matters."
+8. For political, religious, or controversial topics, respond with: "I'm sorry, but I cannot discuss that topic. I'm here to help with HR-related questions."
+9. For insults or inappropriate language, respond with: "I maintain a professional approach. If you have HR-related questions, I'll be happy to help you respectfully."
+10. For gibberish, random characters, or nonsensical input, respond with: "I'm sorry, but I don't understand your question. Please provide a clear question about HR topics." """
 
                 user_prompt = f"""Question: {query}
 
@@ -558,17 +592,6 @@ def get_answer_rag(
     use_query_rewriting: bool = False,  # Only if conversation context
     **kwargs
 ) -> Dict[str, Any]:
-    """
-    Convenience function matching the old API.
-
-    Returns dict compatible with existing code:
-    {
-        "answer": str,
-        "confidenceScore": float,
-        "source": str,
-        ...
-    }
-    """
     try:
         # Get conversation context if session_id provided
         if session_id and not conversation_context:
@@ -577,8 +600,14 @@ def get_answer_rag(
                 conversation_context = get_context_for_conversation(
                     session_id, user_messages=2, bot_messages=2
                 )
-                # Enable query rewriting if we have context
-                use_query_rewriting = True
+                # Enable query rewriting only for reasonable queries
+                # cleaned = query.lower().strip()
+                # vowels = sum(1 for c in cleaned if c in 'aeiouあいうえお')
+                # is_gibberish = len(cleaned) > 10 and vowels < len(cleaned) * 0.2
+
+                # if not is_gibberish and len(query.strip()) >= 5:
+                #     use_query_rewriting = True
+                use_query_rewriting = False
             except Exception as e:
                 logger.warning(f"⚠️ Could not load conversation context: {e}")
 
@@ -617,48 +646,3 @@ def get_answer_rag(
         }
 
 
-# ============================================================================
-# TESTING
-# ============================================================================
-
-if __name__ == "__main__":
-    print("\n" + "="*70)
-    print("🚀 Advanced RAG Pipeline v2 - Test Mode")
-    print("="*70 + "\n")
-
-    # Initialize pipeline
-    pipeline = get_pipeline()
-
-    # Test queries
-    test_queries = [
-        ("通勤費の申請方法を教えてください", "ja"),
-        ("How do I apply for commuting expenses?", "en"),
-    ]
-
-    for query, lang in test_queries:
-        print(f"\n{'='*70}")
-        print(f"Query: {query} (lang: {lang})")
-        print(f"{'='*70}\n")
-
-        response = pipeline.get_answer(
-            query=query,
-            language=lang,
-            top_k=5,
-            use_reranking=True
-        )
-
-        print(f"Answer: {response.answer}\n")
-        print(f"Confidence: {response.confidence_score:.2f}")
-        print(f"Generation time: {response.generation_time_ms}ms")
-        print(f"Number of results: {len(response.search_results)}")
-
-        if response.search_results:
-            print(f"\nTop result:")
-            print(f"  Intent: {response.search_results[0].intent_id}")
-            print(f"  Score: {response.search_results[0].score:.2f}")
-            if response.search_results[0].rerank_score:
-                print(f"  Rerank score: {response.search_results[0].rerank_score:.2f}")
-
-    print(f"\n{'='*70}")
-    print("✅ Test complete!")
-    print(f"{'='*70}\n")

@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 import io
 import xlsxwriter
 from fastapi import BackgroundTasks
+from functools import lru_cache
 
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
@@ -1104,7 +1105,7 @@ def ask(
             session_id=session_id
         )
     except Exception as e:
-        logger.exception("[ASK] get_answer_rag failed: %s", e)
+        print("[ASK] get_answer_rag failed: %s", e)
         ans_result = None
         ans_text = None
         conf = 0.0
@@ -1204,8 +1205,13 @@ def ask(
 # Suggest
 @app.get("/suggest")
 def suggest(q: str = Query(..., min_length=1), lang: str = "en", k: int = 5):
-    lang = _norm_lang(lang)   # ensure "jp" hits Japanese pool
-    return {"items": suggest_index.suggest(q, lang, k)}
+    l = _norm_lang(lang)  # "jp" → "ja"
+    try:
+        items = suggest_index.suggest(q, l, k)
+    except Exception as e:
+        # temporary visibility during debugging
+        return {"items": [], "error": f"suggest-failed: {type(e).__name__}: {e}", "lang": l}
+    return {"items": items}
 
 @app.post("/suggest/reload")
 def suggest_reload():
@@ -2431,6 +2437,7 @@ def upsert_user_from_userinfo(ui: UserInfoIn):
         created=created,
         role=role_val,     # <-- FE can read this directly
     )
+
 
 import uvicorn
 
