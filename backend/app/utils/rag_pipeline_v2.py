@@ -151,6 +151,17 @@ class RAGPipeline:
             # Simple case: no rewriting needed for standalone queries
             return query
 
+        # Skip rewriting for very short or gibberish queries
+        if len(query.strip()) < 5:
+            return query
+
+        # Check if query is mostly gibberish (no vowels or too many repeated chars)
+        cleaned = query.lower().strip()
+        vowels = sum(1 for c in cleaned if c in 'aeiouあいうえお')
+        if len(cleaned) > 10 and vowels < len(cleaned) * 0.2:
+            logger.info(f"⏭️ Skipping query rewrite for likely gibberish: '{query}'")
+            return query
+
         try:
             if language.lower() in ["ja", "jp"]:
                 rewrite_prompt = f"""前の会話の内容を考慮して、以下の質問を検索に適した形式に書き直してください。
@@ -384,7 +395,8 @@ Respond with ONLY a number from 0-10:"""
 2. 完全に一致する情報がなくても、関連する情報があれば提供してください
 3. 簡潔で明確な日本語で答えてください
 4. リンクやURLがある場合は必ず保持してください
-5. 「情報がありません」とは言わないでください。代わりに、利用可能な情報から最善の回答を提供してください"""
+5. 「情報がありません」とは言わないでください。代わりに、利用可能な情報から最善の回答を提供してください
+6. 質問が意味不明な文字列やランダムな文字の場合は、「申し訳ございませんが、質問の内容が理解できません。具体的な質問をお願いします。」と回答してください"""
 
                 user_prompt = f"""質問: {query}
 
@@ -401,7 +413,8 @@ Important rules:
 2. Even if there's no perfect match, provide related information that helps
 3. Be concise and clear
 4. Preserve any links or URLs in your response
-5. Never say "I don't have information". Instead, provide the best available answer from the documents"""
+5. Never say "I don't have information". Instead, provide the best available answer from the documents
+6. If the question is gibberish, random characters, or nonsensical, respond with: "I'm sorry, but I don't understand your question. Please provide a clear question about HR topics." """
 
                 user_prompt = f"""Question: {query}
 
@@ -558,7 +571,6 @@ def get_answer_rag(
     use_query_rewriting: bool = False,  # Only if conversation context
     **kwargs
 ) -> Dict[str, Any]:
-    print("This is called man")
     try:
         # Get conversation context if session_id provided
         if session_id and not conversation_context:
@@ -567,8 +579,14 @@ def get_answer_rag(
                 conversation_context = get_context_for_conversation(
                     session_id, user_messages=2, bot_messages=2
                 )
-                # Enable query rewriting if we have context
-                use_query_rewriting = True
+                # Enable query rewriting only for reasonable queries
+                # cleaned = query.lower().strip()
+                # vowels = sum(1 for c in cleaned if c in 'aeiouあいうえお')
+                # is_gibberish = len(cleaned) > 10 and vowels < len(cleaned) * 0.2
+
+                # if not is_gibberish and len(query.strip()) >= 5:
+                #     use_query_rewriting = True
+                use_query_rewriting = False
             except Exception as e:
                 logger.warning(f"⚠️ Could not load conversation context: {e}")
 
@@ -607,48 +625,3 @@ def get_answer_rag(
         }
 
 
-# ============================================================================
-# TESTING
-# ============================================================================
-
-if __name__ == "__main__":
-    print("\n" + "="*70)
-    print("🚀 Advanced RAG Pipeline v2 - Test Mode")
-    print("="*70 + "\n")
-
-    # Initialize pipeline
-    pipeline = get_pipeline()
-
-    # Test queries
-    test_queries = [
-        ("通勤費の申請方法を教えてください", "ja"),
-        ("How do I apply for commuting expenses?", "en"),
-    ]
-
-    for query, lang in test_queries:
-        print(f"\n{'='*70}")
-        print(f"Query: {query} (lang: {lang})")
-        print(f"{'='*70}\n")
-
-        response = pipeline.get_answer(
-            query=query,
-            language=lang,
-            top_k=5,
-            use_reranking=True
-        )
-
-        print(f"Answer: {response.answer}\n")
-        print(f"Confidence: {response.confidence_score:.2f}")
-        print(f"Generation time: {response.generation_time_ms}ms")
-        print(f"Number of results: {len(response.search_results)}")
-
-        if response.search_results:
-            print(f"\nTop result:")
-            print(f"  Intent: {response.search_results[0].intent_id}")
-            print(f"  Score: {response.search_results[0].score:.2f}")
-            if response.search_results[0].rerank_score:
-                print(f"  Rerank score: {response.search_results[0].rerank_score:.2f}")
-
-    print(f"\n{'='*70}")
-    print("✅ Test complete!")
-    print(f"{'='*70}\n")
