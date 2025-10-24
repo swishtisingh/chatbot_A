@@ -333,14 +333,12 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
     // Handle suggestion selection
     const handleSuggestionClick = (suggestion) => {
-      setMessage(suggestion);
+      // Close suggestions dropdown
       setShowSuggestions(false);
       setSuggestions([]);
       setSelectedSuggestionIndex(-1);
-      // Focus back to input
-      if (inputRef.current) {
-        inputRef.current.focus();
-      }
+      // Directly submit the suggestion message
+      handleSubmit(suggestion);
     };
 
     // Smooth scroll function
@@ -571,8 +569,9 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     }));
 
     // Updated handleSubmit function to use the new /ask API
-    const handleSubmit = async () => {
-      if (message.trim()) {
+    const handleSubmit = async (messageToSend?: string) => {
+      const textToSend = messageToSend || message;
+      if (textToSend.trim()) {
         // Stop speech recognition if it's active
         if (isListening && recognition) {
           recognition.stop();
@@ -591,13 +590,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         // Add user message
         const userMessage = {
           type: "user",
-          content: message.trim(),
+          content: textToSend.trim(),
           timestamp: Date.now(),
         };
         setChatMessages((prev) => [...prev, userMessage]);
 
         // Store the current message and clear the input
-        const currentMessage = message.trim();
+        const currentMessage = textToSend.trim();
         setMessage("");
 
         // Set loading state
@@ -1672,7 +1671,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
             {/* Send Button */}
             <Button
-              onClick={handleSubmit}
+              onClick={() => handleSubmit()}
               size="icon"
               style={{ background: "none", color: "#656565" }}
               className="absolute right-3 top-3 w-10 h-10 text-white rounded-lg transition-all duration-300"
