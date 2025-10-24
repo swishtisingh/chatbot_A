@@ -14,4 +14,4 @@ When I am late for work due to train delay, how should I input my working hours 
 When overtime exceeded or about to exceed 45 hours or more, please tell me what to do and what I need to be careful of.    hours
 COVID-19 Spread of Omicron Variant - Request to Work from Home(January 2022)    covid
 COVID-19 Spread of Omicron Variant - Recommendation to Work from Home (January 2022)    covid
-Announcement to MFTBC all employees of HQ at the spread of Omicron strain of COVIT 19.ã€€(January 2022)    covid
+Announcement to MFTBC all employees of HQ at the spread of Omicron strain of COVIT 19. (January 2022)    covid
