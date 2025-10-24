@@ -1,32 +1,32 @@
-# azure_qna.py
-import os, requests
-from typing import Dict, Any
+# # azure_qna.py
+# import os, requests
+# from typing import Dict, Any
 
-class QnAError(RuntimeError): pass
+# class QnAError(RuntimeError): pass
 
-def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 15.0) -> Dict[str, Any]:
-    try:
-        endpoint   = (os.getenv("AZURE_QNA_ENDPOINT","").rstrip("/"))
-        key        = os.getenv("AZURE_QNA_KEY","")
-        deployment = os.getenv("AZURE_QNA_DEPLOYMENT","dev")
+# def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 15.0) -> Dict[str, Any]:
+#     try:
+#         endpoint   = (os.getenv("AZURE_QNA_ENDPOINT","").rstrip("/"))
+#         key        = os.getenv("AZURE_QNA_KEY","")
+#         deployment = os.getenv("AZURE_QNA_DEPLOYMENT","dev")
 
-        if not endpoint or not key:
-            return {"error": "Missing Azure QnA credentials"}
-        if not project_name:
-            return {"error": "Missing project_name"}
+#         if not endpoint or not key:
+#             return {"error": "Missing Azure QnA credentials"}
+#         if not project_name:
+#             return {"error": "Missing project_name"}
 
-        url = f"{endpoint}/language/:query-knowledgebases?projectName={project_name}&deploymentName={deployment}&api-version=2021-10-01"
-        headers = {"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json"}
-        payload = {"question": question, "top": int(top)}
-        resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
-        if resp.status_code == 200:
-            return resp.json()
-        else:
-            return {"error": f"Azure QnA returned status {resp.status_code}", "details": resp.text}
-    except requests.Timeout:
-        return {"error": f"Request timed out after {timeout} seconds"}
-    except Exception as e:
-        return {"error": f"Azure QnA query failed: {str(e)}"}
+#         url = f"{endpoint}/language/:query-knowledgebases?projectName={project_name}&deploymentName={deployment}&api-version=2021-10-01"
+#         headers = {"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json"}
+#         payload = {"question": question, "top": int(top)}
+#         resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+#         if resp.status_code == 200:
+#             return resp.json()
+#         else:
+#             return {"error": f"Azure QnA returned status {resp.status_code}", "details": resp.text}
+#     except requests.Timeout:
+#         return {"error": f"Request timed out after {timeout} seconds"}
+#     except Exception as e:
+#         return {"error": f"Azure QnA query failed: {str(e)}"}
 
 # azure_qna.py
 # azure_qna.py
@@ -170,3 +170,68 @@ def query_kb(question: str, project_name: str, top: int = 3, timeout: float = 15
 
 #     except Exception as e:
 #         return {"error": f"Azure QnA query failed: {str(e)}"}
+
+
+import os, requests
+from typing import Dict, Any, Optional, List   # <-- add Optional, List
+
+class QnAError(RuntimeError): pass
+
+def query_kb(
+    question: str,
+    project_name: str,
+    top: int = 3,
+    timeout: float = 10.0,
+    topic: Optional[str] = None,                  # NEW
+    metadata: Optional[List[dict]] = None         # NEW
+) -> Dict[str, Any]:
+    try:
+        endpoint   = (os.getenv("AZURE_QNA_ENDPOINT","").rstrip("/"))
+        key        = os.getenv("AZURE_QNA_KEY","")
+        deployment = os.getenv("AZURE_QNA_DEPLOYMENT","production")  # (or "dev" if you prefer)
+
+        if not endpoint or not key:
+            return {"error": "Missing Azure QnA credentials"}
+        if not project_name:
+            return {"error": "Missing project_name"}
+
+        url = (
+            f"{endpoint}/language/:query-knowledgebases"
+            f"?projectName={project_name}"
+            f"&deploymentName={deployment}"
+            f"&api-version=2021-10-01"
+        )
+        headers = {
+            "Ocp-Apim-Subscription-Key": key,
+            "Content-Type": "application/json",
+            "Accept-Encoding": "gzip",   # helps with big HTML64 answers
+        }
+
+        # base payload
+        payload: Dict[str, Any] = {"question": question, "top": int(top)}
+
+        # ---- attach metadata filters iff provided ----
+        meta_items: List[dict] = list(metadata or [])
+        if topic:
+            meta_items.append({"key": "topic", "value": topic})
+        if meta_items:
+            payload["filters"] = {
+                "metadataFilter": {
+                    "logicalOperation": "AND",
+                    "metadata": meta_items
+                }
+            }
+        # ---------------------------------------------
+
+        resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+        if resp.status_code == 200:
+            return resp.json()
+        elif resp.status_code == 408:
+            return {"error": f"Request timed out after {timeout} seconds"}
+        else:
+            return {"error": f"Azure QnA returned status {resp.status_code}", "details": resp.text}
+
+    except requests.Timeout:
+        return {"error": f"Request timed out after {timeout} seconds"}
+    except Exception as e:
+        return {"error": f"Azure QnA query failed: {str(e)}"}
