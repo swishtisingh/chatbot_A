@@ -165,16 +165,23 @@ export default function Conversations() {
         to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
       });
       if (ignore) return;
-      const filtered = (res.data || []).filter(
-        (d: any) => typeof d?.title === "string" && d.title.trim().length > 0
-      );
-      const mapped: ChatRow[] = filtered.map((d: any) => ({
+      const filtered = (res.data || []).filter((d: any) => {
+        const normalized = typeof d?.title === "string" ? d.title.trim() : "";
+        if (!normalized) return false;
+        if (normalized.toLowerCase() === "new chat") return false;
+        if (/^chat\s*#\s*undefined$/i.test(normalized)) return false;
+        return true;
+      });
+      const mapped: ChatRow[] = filtered.map((d: any) => {
+        const normalizedTitle = (typeof d?.title === "string" ? d.title.trim() : "");
+        return {
         id: d.session_id,
-        title: d.title,
+        title: normalizedTitle,
         positiveRating: Number(d.positive_feedback ?? 0),
         negativeRating: Number(d.negative_feedback ?? 0),
         date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
-      }));
+        };
+      });
       setRows(mapped);
       setTotalPages(res.total_pages || 1);
     } finally {
