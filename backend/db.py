@@ -360,12 +360,14 @@ def list_recent_sessions(user_id: str, limit: int = 100, offset: int = 0) -> lis
         first_msg = (r["first_user_message"] or "").strip()
 
         # Ignore boilerplate titles too
-        if raw_title and raw_title.lower() not in ignore_set:
+        raw_title_lower = raw_title.lower()
+        if raw_title and raw_title_lower not in ignore_set:
             title = raw_title
         elif first_msg:
             title = first_msg
         else:
-            title = "New chat"
+            # No meaningful content yet -> skip showing this session in history
+            continue
 
         if len(title) > 120:
             title = title[:117] + "..."
