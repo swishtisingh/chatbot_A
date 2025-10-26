@@ -165,9 +165,12 @@ export default function Conversations() {
         to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
       });
       if (ignore) return;
-      const mapped: ChatRow[] = (res.data || []).map((d: any) => ({
+      const filtered = (res.data || []).filter(
+        (d: any) => typeof d?.title === "string" && d.title.trim().length > 0
+      );
+      const mapped: ChatRow[] = filtered.map((d: any) => ({
         id: d.session_id,
-        title: d.title ?? `Chat #${d.id}`,
+        title: d.title,
         positiveRating: Number(d.positive_feedback ?? 0),
         negativeRating: Number(d.negative_feedback ?? 0),
         date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
