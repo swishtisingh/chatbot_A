@@ -1266,9 +1266,6 @@ def get_categories(
         btn_copy["selected"] = btn["id"] == active_id
         buttons.append(btn_copy)
 
-    # Log user message (requesting categories)
-    insert_message(session_id, user_id, role="user", text_msg="Show categories")
-
     # Log bot response with description + list of categories
     global_desc = data.get("global_description", "")
     categories_list = "\n".join([f"• {b['label']}" for b in buttons])
