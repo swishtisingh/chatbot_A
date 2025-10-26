@@ -385,7 +385,7 @@ export default function DashboardPage() {
       year: CURRENT_YEAR,
       month: new Date().getMonth() + 1,
       lang: "en",
-      active_window_seconds: 15,
+      active_window_seconds: 120,
       adminEmail: adminEmail,
     })
       .then((data) => {
@@ -430,7 +430,7 @@ export default function DashboardPage() {
       month: filterView !== 'yearly' ? filterMonth : (undefined as any),
       week: filterView === 'weekly' ? filterWeekRange?.value : undefined,
       lang: filterLang,
-      active_window_seconds: 15,
+      active_window_seconds: 120,
       adminEmail: adminEmail,
     })
       .then((data) => {
