@@ -17,7 +17,7 @@ export default function ConversationDetail() {
   const navigate = useSafeNavigate();
   const { chatId } = useParams();
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<Array<{ message_text: string; comments: string | null; is_failed: number }>>([]);
+  const [messages, setMessages] = useState<Array<{ id: number; message_text: string; comments: string | null; is_failed: number; role: string }>>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | 'all' |undefined>(undefined);
@@ -73,7 +73,7 @@ export default function ConversationDetail() {
       width: 'min-w-[420px]',
       render: (row: any) => (
         <span className="font-medium text-gray-600">
-          {row.conversation}
+          {row.role === 'bot' ? 'Bot: ' : 'User: '} {row.conversation}
         </span>
       )
     },
@@ -104,11 +104,13 @@ export default function ConversationDetail() {
 
   // Map API messages to table rows
   const rows = messages.map((m, idx) => ({
-    id: idx,
+    id: m.id || idx, // Use message ID from API if available
     conversation: m.message_text,
     remarks: m.comments ? m.comments : "-",
     status: m.is_failed ? 'Failed' : 'Success',
     _is_failed: m.is_failed,
+    role: m.role,
+    messageId: m.id, // Store original message ID
   }));
 
   // Close dropdown on outside click
@@ -195,7 +197,7 @@ export default function ConversationDetail() {
           <DataTable
             columns={columns}
             rows={rows}
-            initialSort={{ key: 'conversation', dir: 'asc' }}
+            initialSort={{ key: 'id', dir: 'asc' }}
             defaultPageSize={10}
             onExport={() => {}}
             page={page}
