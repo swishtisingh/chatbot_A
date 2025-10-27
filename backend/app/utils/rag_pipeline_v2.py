@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from dotenv import load_dotenv
 
 from azure.core.credentials import AzureKeyCredential
+from azure.core.exceptions import HttpResponseError
 from azure.search.documents import SearchClient
 from azure.search.documents.models import VectorizedQuery
 from langchain_openai import AzureChatOpenAI, AzureOpenAIEmbeddings
@@ -139,63 +140,8 @@ class RAGPipeline:
     # ========================================================================
 
     def rewrite_query(self, query: str, conversation_context: Optional[str] = None, language: str = "en") -> str:
-        """
-        Rewrite query for better retrieval using LLM.
-
-        Improves search by:
-        - Expanding abbreviations
-        - Adding context from conversation
-        - Normalizing language
-        """
-        if not conversation_context:
-            # Simple case: no rewriting needed for standalone queries
-            return query
-
-        # Skip rewriting for very short or gibberish queries
-        if len(query.strip()) < 5:
-            return query
-
-        # Check if query is mostly gibberish (no vowels or too many repeated chars)
-        cleaned = query.lower().strip()
-        vowels = sum(1 for c in cleaned if c in 'aeiouあいうえお')
-        if len(cleaned) > 10 and vowels < len(cleaned) * 0.2:
-            logger.info(f"⏭️ Skipping query rewrite for likely gibberish: '{query}'")
-            return query
-
-        try:
-            if language.lower() in ["ja", "jp"]:
-                rewrite_prompt = f"""前の会話の内容を考慮して、以下の質問を検索に適した形式に書き直してください。
-完全な文脈を含めた、明確で具体的な質問にしてください。
-
-会話履歴:
-{conversation_context[:500]}
-
-質問: {query}
-
-書き直した質問:"""
-            else:
-                rewrite_prompt = f"""Given the conversation context, rewrite the following query to be more effective for search.
-Make it clear, specific, and include full context.
-
-Conversation history:
-{conversation_context[:500]}
-
-Query: {query}
-
-Rewritten query:"""
-
-            result = self.llm.invoke(rewrite_prompt)
-            rewritten = result.content.strip()
-
-            if rewritten and len(rewritten) > 10:
-                logger.info(f"🔄 Query rewritten: '{query}' → '{rewritten}'")
-                return rewritten
-
-            return query
-
-        except Exception as e:
-            logger.warning(f"⚠️ Query rewriting failed: {e}")
-            return query
+        """Return the original query. Advanced rewriting is disabled for now."""
+        return query
 
     # ========================================================================
     # HYBRID SEARCH
@@ -206,89 +152,116 @@ Rewritten query:"""
         query: str,
         top_k: int = 10,
         language: Optional[str] = None,
-        use_semantic: bool = True
+        use_semantic: bool = True,
     ) -> List[SearchResult]:
-        """
-        Perform hybrid search combining:
-        1. Vector similarity search
-        2. Keyword/full-text search
-        3. Semantic ranking (if available)
-
-        Returns merged and deduplicated results.
-        """
+        """Run hybrid retrieval (vector + keyword; optional semantic ranking)."""
         start_time = time.time()
 
         try:
-            # Generate query embedding
             query_vector = self.embeddings.embed_query(query)
-
-            # Prepare vector query - MORE LENIENT
             vector_query = VectorizedQuery(
                 vector=query_vector,
-                k_nearest_neighbors=top_k * 2,  # Get more candidates
-                fields="content_vector"
+                k_nearest_neighbors=top_k * 2,
+                fields="content_vector",
             )
 
-            # Build search parameters
-            search_params = {
+            rich_select = [
+                "intent_id",
+                "title",
+                "content",
+                "questions",
+                "language",
+                "source",
+                "answer",
+            ]
+
+            params_base: Dict[str, Any] = {
                 "search_text": query,
                 "vector_queries": [vector_query],
-                "select": ["intent_id", "answer", "questions", "language", "source", "title"],
-                "top": top_k * 2,  # Get more results initially
+                "top": top_k * 2,
             }
 
-            # Add language filter if specified - but make it optional
-            if language and language.lower() in ["ja", "jp", "en"]:
-                lang_code = "ja" if language.lower() in ["ja", "jp"] else "en"
-                # Don't filter too strictly - language mismatch is okay if content is relevant
-                # search_params["filter"] = f"language eq '{lang_code}'"
-                logger.info(f"🔍 Preferred language: {lang_code}")
+            if language and language.lower() in {"ja", "jp", "en"}:
+                lang_code = "ja" if language.lower() in {"ja", "jp"} else "en"
+                logger.info(f"Preferred language: {lang_code}")
 
-            # Add semantic ranking if enabled
             if use_semantic:
-                try:
-                    search_params["query_type"] = "semantic"
-                    search_params["semantic_configuration_name"] = "hr-semantic-config"
-                    logger.info("🧠 Semantic ranking enabled")
-                except Exception as e:
-                    logger.warning(f"⚠️ Semantic search not available: {e}")
+                params_base["query_type"] = "semantic"
+                params_base["semantic_configuration_name"] = "hr-semantic-config"
+                logger.info("Semantic ranking enabled")
 
-            # Execute search
-            results = self.search_client.search(**search_params)
+            select_variants = [
+                ("rich", rich_select),
+                ("fallback", ["intent_id", "title", "content"]),
+            ]
 
-            # Parse results
-            search_results = []
-            for result in results:
-                search_result = SearchResult(
-                    intent_id=result.get("intent_id", ""),
-                    answer=result.get("answer", ""),
-                    questions=result.get("questions", []),
-                    score=result.get("@search.score", 0.0),
-                    rerank_score=result.get("@search.reranker_score"),  # Semantic score
-                    language=result.get("language", "unknown"),
-                    source=result.get("source", "")
+            results_list: Optional[List[Dict[str, Any]]] = None
+            last_error: Optional[Exception] = None
+
+            for variant_name, fields in select_variants:
+                params = dict(params_base)
+                params["select"] = fields
+
+                while True:
+                    try:
+                        raw_results = self.search_client.search(**params)
+                        results_list = list(raw_results)
+                        break
+                    except HttpResponseError as exc:
+                        last_error = exc
+                        message = str(exc)
+
+                        if "semanticConfiguration" in message:
+                            params_base.pop("query_type", None)
+                            params_base.pop("semantic_configuration_name", None)
+                            params.pop("query_type", None)
+                            params.pop("semantic_configuration_name", None)
+                            logger.warning("Semantic ranking disabled for Azure Search query (%s)", exc)
+                            continue
+
+                        if "Could not find a property named" in message and variant_name == "rich":
+                            logger.warning("Azure Search index missing expected fields; retrying with %s", select_variants[1][1])
+                            break
+
+                        raise
+
+                if results_list is not None:
+                    if variant_name == "fallback":
+                        logger.warning("Azure Search index responded without optional fields; continuing with fallback projection %s", fields)
+                    break
+
+            if results_list is None:
+                raise last_error if last_error else RuntimeError("Search failed without error detail.")
+
+            search_results: List[SearchResult] = []
+            for result in results_list:
+                answer_text = result.get("answer") or result.get("content") or ""
+                search_results.append(
+                    SearchResult(
+                        intent_id=result.get("intent_id", ""),
+                        answer=answer_text,
+                        questions=result.get("questions") or [],
+                        score=result.get("@search.score", 0.0),
+                        rerank_score=result.get("@search.reranker_score"),
+                        language=result.get("language", "unknown"),
+                        source=result.get("source", ""),
+                    )
                 )
-                search_results.append(search_result)
 
-            # If we got results, prioritize by language but don't exclude
             if language and search_results:
-                lang_code = "ja" if language.lower() in ["ja", "jp"] else "en"
-                # Boost scores for matching language
-                for result in search_results:
-                    if result.language == lang_code:
-                        result.score *= 1.2  # 20% boost for matching language
-
-                # Re-sort by boosted scores
+                lang_code = "ja" if language.lower() in {"ja", "jp"} else "en"
+                for item in search_results:
+                    if item.language == lang_code:
+                        item.score *= 1.2
                 search_results.sort(key=lambda r: r.score, reverse=True)
 
             elapsed_ms = int((time.time() - start_time) * 1000)
-            logger.info(f"✅ Hybrid search completed: {len(search_results)} results in {elapsed_ms}ms")
+            logger.info("Hybrid search completed: %s results in %sms", len(search_results), elapsed_ms)
 
-            # Return top_k results after boosting
             return search_results[:top_k]
 
-        except Exception as e:
-            logger.error(f"❌ Hybrid search failed: {e}")
+        except Exception as exc:
+            logger.error("Hybrid search failed: %s", exc)
             return []
 
     # ========================================================================
@@ -299,61 +272,18 @@ Rewritten query:"""
         self,
         query: str,
         results: List[SearchResult],
-        top_k: int = 5
+        top_k: int = 5,
     ) -> List[SearchResult]:
-        """
-        Rerank search results using LLM-based relevance scoring.
-
-        For each result, asks LLM: "How relevant is this answer to the query?"
-        Then sorts by relevance score.
-        """
+        """Simple reranking by existing scores (no LLM call)."""
         if not results:
             return []
 
-        logger.info(f"🔄 Reranking {len(results)} results...")
-
-        try:
-            scored_results = []
-
-            for result in results[:10]:  # Only rerank top 10 for efficiency
-                # Create relevance check prompt
-                relevance_prompt = f"""Rate the relevance of this answer to the query on a scale of 0-10.
-Consider:
-- Does it directly answer the question?
-- Is it factually aligned?
-- Does it contain the right information?
-
-Query: {query}
-
-Answer: {result.answer[:500]}
-
-Respond with ONLY a number from 0-10:"""
-
-                try:
-                    response = self.llm.invoke(relevance_prompt)
-                    relevance_score = float(response.content.strip())
-
-                    # Validate score
-                    if 0 <= relevance_score <= 10:
-                        result.rerank_score = relevance_score
-                    else:
-                        result.rerank_score = result.score * 10  # Fallback to search score
-
-                except Exception as e:
-                    logger.warning(f"⚠️ Reranking failed for result: {e}")
-                    result.rerank_score = result.score * 10  # Fallback
-
-                scored_results.append(result)
-
-            # Sort by rerank score (descending)
-            scored_results.sort(key=lambda r: r.rerank_score or 0, reverse=True)
-
-            logger.info(f"✅ Reranking complete, returning top {top_k}")
-            return scored_results[:top_k]
-
-        except Exception as e:
-            logger.error(f"❌ Reranking failed: {e}")
-            return results[:top_k]
+        ranked = sorted(
+            results,
+            key=lambda r: (r.rerank_score if r.rerank_score is not None else r.score),
+            reverse=True,
+        )
+        return ranked[:top_k]
 
     # ========================================================================
     # ANSWER GENERATION
@@ -364,123 +294,78 @@ Respond with ONLY a number from 0-10:"""
         query: str,
         search_results: List[SearchResult],
         conversation_context: Optional[str] = None,
-        language: str = "en"
+        language: str = "en",
     ) -> Tuple[str, float]:
-        """
-        Generate final answer using LLM with retrieved context.
-
-        Returns:
-            (answer_text, confidence_score)
-        """
+        """Compose the final answer using the retrieved documents."""
         if not search_results:
-            # Still try to provide a helpful response even without results
-            no_info_msg = "申し訳ございませんが、その質問に関する具体的な情報が見つかりませんでした。HRサービスデスクにお問い合わせください。" if language.lower() in ["ja", "jp"] else "I apologize, but I couldn't find specific information about that. Please contact the HR Service Desk for assistance."
+            no_info_msg = "申し訳ありません。ご質問に該当する情報を見つけられませんでした。休暇や給与など、人事に関する別のキーワードでお試しください。" if language.lower() in {"ja", "jp"} else "I apologize, but I couldn't find specific information about that. Please contact the HR Service Desk for assistance."
             return no_info_msg, 0.3
 
+        context_sections = []
+        for idx, result in enumerate(search_results[:8], start=1):
+            context_sections.append(f"[Document {idx}]\n{result.answer}\n")
+        context = "\n".join(context_sections)
+
+        if language.lower() in {"ja", "jp"}:
+            system_prompt = """あなたは三菱ふそうのHRアシスタントです。提供されたドキュメントの内容だけを使用し、丁寧で実務的な回答を作成してください。
+
+- 質問に直接関係する情報を最優先で伝える
+- ドキュメント内のリンク(URL)はそのまま保持する
+- 手続きや問い合わせ先が分かる場合は明示する
+- 会社を指すときは『当社（三菱ふそう）』と表現し、『御社』『貴社』などは使わない
+- 情報が不足している場合は推測せず、「詳しくは○○をご参照ください」と案内する
+- 読みやすい日本語で簡潔にまとめ、必要に応じて箇条書きを使う"""
+
+            user_prompt = f"""質問: {query}
+
+参照ドキュメント:
+{context}
+
+社員が理解しやすい日本語で、上記の情報に基づいて回答してください。"""
+        else:
+            system_prompt = """You are the Mitsubishi Fuso HR assistant. Use only the provided documents to craft a professional, helpful answer.
+
+- Prioritise information that directly answers the question
+- Preserve any links/URLs exactly as they appear
+- Highlight next steps or contacts when they are mentioned
+- Refer to the organisation as "Mitsubishi Fuso" or "Mitsubishi Fuso Truck and Bus Corporation (MFTBC)" instead of saying "your company"
+- If information is incomplete, point the user back to the relevant source instead of guessing
+- Keep the response concise, using paragraphs or bullet lists for readability"""
+
+            user_prompt = f"""Question: {query}
+
+Reference documents:
+{context}
+
+Using only the information above, provide a clear and helpful answer for the employee."""
+
+        if conversation_context:
+            user_prompt = f"Previous conversation:\n{conversation_context[:500]}\n\n{user_prompt}"
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+
         try:
-            # Build context from search results - use more results for better coverage
-            context_parts = []
-            for i, result in enumerate(search_results[:8], 1):
-                context_parts.append(f"[Document {i}]\n{result.answer}\n")
-
-            context = "\n".join(context_parts)
-
-            # Language-specific prompts - MORE AGGRESSIVE
-            if language.lower() in ["ja", "jp"]:
-                system_prompt = """あなたは三菱ふそうトラック・バスの親切なHRアシスタントです。
-提供された文書の情報を使用して、必ず質問に答えてください。
-
-重要なルール:
-1. 文書の情報から最も関連性の高い回答を提供してください
-2. 完全に一致する情報がなくても、関連する情報があれば提供してください
-3. 簡潔で明確な日本語で答えてください
-4. リンクやURLがある場合は必ず保持してください
-5. 「情報がありません」とは言わないでください。代わりに、利用可能な情報から最善の回答を提供してください
-
-特別な対応:
-6. 挨拶（「こんにちは」「おはよう」「元気ですか」など）:
-   - 例: 「こんにちは」→「こんにちは！元気です。三菱ふそうのHRアシスタントです。人事関連のご質問がございましたら、お気軽にお尋ねください。」
-   - 例: 「おはよう」→「おはようございます！三菱ふそうのHRアシスタントです。人事関連のご質問がございましたら、お気軽にお尋ねください。」
-   - 例: 「元気？」→「はい、元気です！三菱ふそうのHRアシスタントです。人事関連のご質問がございましたら、お気軽にお尋ねください。」
-   必ず同じトーンで挨拶を返してから自己紹介してください
-7. HR以外のトピック（天気、料理、スポーツなど）には、「申し訳ございませんが、私は人事関連の質問にのみ対応できます。給与、福利厚生、休暇、勤務時間などのHRトピックについてお尋ねください。」と答えてください
-8. 政治、宗教、論争的なトピックには、「申し訳ございませんが、そのトピックには対応できません。人事関連のご質問がございましたら、お答えいたします。」と答えてください
-9. 侮辱や不適切な言葉には、「プロフェッショナルな対応を心がけております。人事関連のご質問がございましたら、丁寧にお答えいたします。」と答えてください
-10. 意味不明な文字列やランダムな文字には、「申し訳ございませんが、質問の内容が理解できません。具体的な人事関連の質問をお願いします。」と答えてください"""
-
-                user_prompt = f"""質問: {query}
-
-参考文書:
-{context}
-
-上記の文書を参考に、質問に対して具体的で役立つ回答を提供してください:"""
-            else:
-                system_prompt = """You are a helpful HR assistant for Mitsubishi Fuso Truck and Bus Corporation.
-Use the provided documents to answer the question confidently.
-
-Important rules:
-1. Always provide the most relevant answer from the documents
-2. Even if there's no perfect match, provide related information that helps
-3. Be concise and clear
-4. Preserve any links or URLs in your response
-5. Never say "I don't have information". Instead, provide the best available answer from the documents
-
-Special handling:
-6. For greetings (like "hello", "hi", "good morning", "how are you", "hello bro"):
-   - Example: "hello bro how are you" → "Hello! I'm doing great, thanks for asking! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
-   - Example: "hi" → "Hi there! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
-   - Example: "good morning" → "Good morning! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
-   - Example: "how are you" → "I'm doing well, thank you! I'm the Mitsubishi Fuso HR assistant. How can I help you with HR-related questions today?"
-   ALWAYS mirror their greeting warmly before introducing yourself
-7. For off-topic questions (weather, cooking, sports, etc.), respond with: "I'm sorry, but I can only help with HR-related questions. Please ask about topics like salary, benefits, leave policies, working hours, or other HR matters."
-8. For political, religious, or controversial topics, respond with: "I'm sorry, but I cannot discuss that topic. I'm here to help with HR-related questions."
-9. For insults or inappropriate language, respond with: "I maintain a professional approach. If you have HR-related questions, I'll be happy to help you respectfully."
-10. For gibberish, random characters, or nonsensical input, respond with: "I'm sorry, but I don't understand your question. Please provide a clear question about HR topics." """
-
-                user_prompt = f"""Question: {query}
-
-Reference Documents:
-{context}
-
-Based on the documents above, provide a specific and helpful answer to the question:"""
-
-            # Add conversation context if available
-            if conversation_context:
-                user_prompt = f"Previous conversation:\n{conversation_context[:500]}\n\n{user_prompt}"
-
-            # Generate answer
-            messages = [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-            ]
-
             response = self.llm.invoke(messages)
-            answer = response.content.strip()
+            answer_text = response.content.strip()
+        except Exception as exc:
+            logger.error("Answer generation failed: %s", exc)
+            fallback_msg = "申し訳ありません。エラーが発生しました。" if language.lower() in {"ja", "jp"} else "I'm sorry, something went wrong while generating the answer."
+            return fallback_msg, 0.4
 
-            # Calculate confidence based on search scores - MORE GENEROUS
-            if search_results:
-                # Use top result's score + average of top 3
-                top_score = search_results[0].rerank_score or search_results[0].score
-                avg_top3 = sum(r.rerank_score or r.score for r in search_results[:3]) / min(3, len(search_results))
+        top_score = search_results[0].rerank_score or search_results[0].score or 0.0
+        avg_top3 = sum(
+            (res.rerank_score or res.score or 0.0) for res in search_results[:3]
+        ) / min(3, len(search_results))
+        confidence = min(0.95, max(0.4, (top_score + avg_top3) / 2))
 
-                # Boost confidence significantly
-                raw_confidence = (top_score * 0.6 + avg_top3 * 0.4) / 10
-                confidence = min(0.95, max(0.65, raw_confidence))  # Minimum 0.65 confidence
-            else:
-                confidence = 0.5
+        return answer_text, confidence
 
-            # Don't penalize for length - longer answers can be good
-            if len(answer) > 50:
-                confidence = min(0.95, confidence + 0.05)
-
-            logger.info(f"✅ Answer generated (confidence: {confidence:.2f})")
-            return answer, confidence
-
-        except Exception as e:
-            logger.error(f"❌ Answer generation failed: {e}")
-            error_msg = "申し訳ございません。エラーが発生しました。もう一度お試しください。" if language.lower() in ["ja", "jp"] else "I apologize, but an error occurred. Please try again."
-            return error_msg, 0.4
-
+    # ========================================================================
+    # MAIN RAG FLOW
+    # ========================================================================
     # ========================================================================
     # MAIN RAG FLOW
     # ========================================================================
@@ -644,5 +529,6 @@ def get_answer_rag(
             "confidenceScore": 0.0,
             "source": "error"
         }
+
 
 

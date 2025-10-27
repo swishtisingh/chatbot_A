@@ -7,6 +7,8 @@
 
 import os
 import logging
+import re
+import unicodedata
 from pathlib import Path
 from typing import Optional, List
 from dotenv import load_dotenv
@@ -120,6 +122,64 @@ def _trim_text(value: str, *, limit: int) -> str:
         len(trimmed),
     )
     return trimmed
+
+
+def _normalize_for_lang(text: str, lang: str) -> str:
+    """Normalize user input for rule-based matching."""
+    if not text:
+        return ""
+    normalized = unicodedata.normalize("NFKC", text).strip()
+    if lang == "ja":
+        # Drop common punctuation and whitespace for easier matching.
+        normalized = re.sub(r"[\s\u3000]", "", normalized)
+        normalized = normalized.replace("？", "").replace("?", "").replace("。", "").replace("、", "")
+    else:
+        normalized = normalized.lower()
+        normalized = re.sub(r"[^a-z0-9\s]", " ", normalized)
+        normalized = re.sub(r"\s+", " ", normalized).strip()
+    return normalized
+
+
+def _smalltalk_response(question: str, lang: str) -> Optional[str]:
+    """Return a canned response for small-talk style prompts."""
+    if not question:
+        return None
+
+    lang = (lang or "en").lower()
+    norm = _normalize_for_lang(question, lang)
+
+    if lang == "ja":
+        if any(norm.startswith(prefix) for prefix in ("こんにちは", "こんには", "こんにちわ", "こんちは")):
+            return "こんにちは！三菱ふそうのHRアシスタントです。休暇や給与など、人事に関するご質問があればお聞かせください。"
+        if norm.startswith("おはよう"):
+            return "おはようございます！三菱ふそうのHRアシスタントです。人事に関することで知りたいことがあれば、いつでもお知らせください。"
+        if norm.startswith("こんばんは"):
+            return "こんばんは！三菱ふそうのHRアシスタントです。休暇、給与、福利厚生など人事に関するご相談があればお伝えください。"
+        if "元気ですか" in norm:
+            return "おかげさまで元気です。三菱ふそうのHRアシスタントとして、休暇や給与など人事に関するご質問にお答えします。"
+        if "どうすれば助けてもらえますか" in norm or ("助け" in norm and "どうすれ" in norm):
+            return "私は休暇、給与、福利厚生など人事に関する情報をご案内できます。知りたい内容を教えていただければ、順番にサポートいたします。"
+        if "どうすれば支援してもらえますか" in norm or "どうすれば手伝ってもらえますか" in norm:
+            return "休暇や福利厚生など人事に関する内容について、ご質問を具体的にお知らせください。必要な情報をご案内いたします。"
+        return None
+
+    # English defaults
+    if any(norm.startswith(prefix) for prefix in ("hi", "hello", "hey")):
+        return "Hello! I'm the Mitsubishi Fuso HR assistant. Let me know how I can support you with HR topics like leave, pay, or company guidelines."
+    if norm.startswith("good morning"):
+        return "Good morning! I'm the Mitsubishi Fuso HR assistant. Tell me how I can help with HR questions about leave, pay, or benefits today."
+    if norm.startswith("good afternoon"):
+        return "Good afternoon! I'm the Mitsubishi Fuso HR assistant. I'm ready to help with HR questions about leave, pay, or company policies."
+    if norm.startswith("good evening"):
+        return "Good evening! I'm the Mitsubishi Fuso HR assistant. Let me know if you need any HR information about leave, pay, or benefits."
+    if "how are you" in norm or "how r you" in norm:
+        return "I'm doing well, thanks for checking! I'm the Mitsubishi Fuso HR assistant, ready to help with HR questions about leave, salary, or benefits."
+    if "how can you help" in norm or "how could you help" in norm or "what can you do" in norm or "how do you help" in norm:
+        return "I can assist with HR topics such as leave, salary, benefits, working hours, and company policies. Ask me anything HR-related and I'll guide you to the right information."
+    if norm.startswith("help me") or "need help" in norm:
+        return "Tell me the HR topic you're curious about—leave, salary, benefits, policies—and I'll provide the information or next steps you need."
+
+    return None
 
 # ------------------------------------------------------------------
 # ✅ Retrieval Logic
@@ -311,6 +371,16 @@ def get_answer_rag(
     elif not language.startswith("en") and language != "ja":
         language = "en"
 
+    # Small-talk handling (short greetings / help requests)
+    canned = _smalltalk_response(query, language)
+    if canned:
+        return {
+            "answer": canned,
+            "confidenceScore": 0.8,
+            "source": "smalltalk",
+            "metadata": {"matched": "smalltalk"},
+        }
+
     project_name = AZURE_QNA_PROJECT_JP if language == "ja" else AZURE_QNA_PROJECT_EN
 
     print(f"🌐 Language: {language}")
@@ -365,6 +435,15 @@ def get_answer_rag(
                 or "please choose from menu" in answer_text.lower()
             )
 
+            # soften confidence when user question does not match KB entries
+            try:
+                norm_query = _normalize_for_lang(query, language)
+                kb_questions = best_answer.get("questions") or []
+                exact_match = any(_normalize_for_lang(q, language) == norm_query for q in kb_questions)
+                if not exact_match:
+                    confidence = min(confidence, 0.3)
+            except Exception:
+                pass
 
             # If confidence is high (>0.80), return QnA answer directly
             if confidence > 0.80 and not no_meaningful_answer:
