@@ -342,7 +342,16 @@ Using only the information above, provide a clear and helpful answer for the emp
         if conversation_context:
             user_prompt = f"Previous conversation:\n{conversation_context[:500]}\n\n{user_prompt}"
 
+        instructions = (
+            "System Instruction: You are Jinji-san, a professional HR assistant for Mitsubishi Fuso employees. "
+            "Your tone is concise, polite, and human-like — never verbose or repetitive. Use previous conversation "
+            "only when the user explicitly refers back to it. If the message is an acknowledgement without a new "
+            "question, reply with a short friendly closure. Keep every response brief (1-3 sentences) unless the "
+            "user clearly asks for detailed information."
+        )
+
         messages = [
+            {"role": "system", "content": instructions},
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
