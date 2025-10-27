@@ -50,7 +50,11 @@ def get_paginated_all_chats(
 
     # dynamic filters
     where_sub = []        # filters applied inside the CTE (on sessions)
-    where_outer = []      # filters applied after CTE (on last_activity)
+    # Always hide sessions without a resolved title (blank or placeholder)
+    where_outer = [
+        "NULLIF(TRIM(la.title), '') IS NOT NULL",
+        "la.title <> 'New chat'",
+    ]      # filters applied after CTE (on last_activity)
 
     params = {"limit": page_size, "offset": offset}
 

@@ -98,6 +98,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     const inputRef = useRef(null);
     const suggestionsRef = useRef(null);
     const debounceTimeoutRef = useRef(null);
+    const shouldShowSuggestionsRef = useRef(true);
     const hasCalledHistoryUpdateRef = useRef(false);
 
     // Function to convert markdown links to HTML
@@ -309,7 +310,9 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             // Map the UI language to the API language code
             const languageCode = selectedLanguage === "Japanese" ? "ja" : "en";
             const response = await apiService.getSuggestions(query.trim(), languageCode);
-            if (response.success) {
+
+            // Only update suggestions if we should still show them (not cancelled by submit)
+            if (response.success && shouldShowSuggestionsRef.current) {
               setSuggestions(response.suggestions);
               setShowSuggestions(true);
             } else {
@@ -572,6 +575,15 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     const handleSubmit = async (messageToSend?: string) => {
       const textToSend = messageToSend || message;
       if (textToSend.trim()) {
+        // Clear any pending debounce timeout to prevent suggestions from appearing after submit
+        if (debounceTimeoutRef.current) {
+          clearTimeout(debounceTimeoutRef.current);
+          debounceTimeoutRef.current = null;
+        }
+
+        // Disable suggestions to prevent in-flight API requests from updating the UI
+        shouldShowSuggestionsRef.current = false;
+
         // Stop speech recognition if it's active
         if (isListening && recognition) {
           recognition.stop();
@@ -961,6 +973,9 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     const handleInputChange = (e) => {
       const value = e.target.value;
       setMessage(value);
+
+      // Re-enable suggestions when user starts typing again
+      shouldShowSuggestionsRef.current = true;
 
       // Reset suggestion selection when typing
       setSelectedSuggestionIndex(-1);
@@ -1412,8 +1427,8 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                     </div>
                   ) : (
                     <div className="w-full flex justify-end">
-                      <div className="bg-[#F4F4F4] text-white rounded-[8px] px-4 py-3 max-w-xs shadow-md">
-                        <p className="text-sm" style={{ color: "black", overflowWrap: "break-word" }}>
+                      <div className="bg-[#014554] text-white rounded-[8px] px-4 py-3 max-w-xs shadow-md">
+                        <p className="text-sm" style={{ color: "white", overflowWrap: "break-word" }}>
                           {msg.content}
                         </p>
                       </div>
