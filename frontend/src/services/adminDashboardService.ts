@@ -334,6 +334,8 @@ export interface GetAllMessagesResponse {
   total_pages: number;
   total_msgs: number;
   data: Array<{
+    id: number;
+    role: string;
     message_text: string;
     comments: string | null;
     is_failed: number;
