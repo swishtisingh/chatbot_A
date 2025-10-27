@@ -140,6 +140,53 @@ def _normalize_for_lang(text: str, lang: str) -> str:
     return normalized
 
 
+def _is_acknowledgement(norm_text: str, lang: str) -> bool:
+    """Return True if the normalized text is just an acknowledgement/closure."""
+    if not norm_text:
+        return False
+
+    norm_text = norm_text.strip().strip("!！。｡？?")
+
+    if lang == "ja":
+        ack_phrases = {
+            "わかりました",
+            "了解",
+            "了解です",
+            "ありがとうございます",
+            "ありがとう",
+            "感謝します",
+            "はい",
+            "了解しました",
+            "助かりました",
+            "大丈夫です",
+        }
+        return norm_text in ack_phrases
+
+    # English (default)
+    ack_phrases = {
+        "ok",
+        "okay",
+        "okey",
+        "thanks",
+        "thank you",
+        "thx",
+        "understood",
+        "got it",
+        "alright",
+        "all right",
+        "cool",
+        "fine",
+        "sure",
+        "ok thanks",
+        "ok thank you",
+        "ok understood",
+        "got it thanks",
+        "thanks a lot",
+        "sounds good",
+    }
+    return norm_text in ack_phrases
+
+
 def _smalltalk_response(question: str, lang: str) -> Optional[str]:
     """Return a canned response for small-talk style prompts."""
     if not question:
@@ -149,6 +196,8 @@ def _smalltalk_response(question: str, lang: str) -> Optional[str]:
     norm = _normalize_for_lang(question, lang)
 
     if lang == "ja":
+        if _is_acknowledgement(norm, lang):
+            return "了解しました。また必要であればいつでもお知らせください。"
         if any(norm.startswith(prefix) for prefix in ("こんにちは", "こんには", "こんにちわ", "こんちは")):
             return "こんにちは！三菱ふそうのHRアシスタントです。休暇や給与など、人事に関するご質問があればお聞かせください。"
         if norm.startswith("おはよう"):
@@ -164,6 +213,8 @@ def _smalltalk_response(question: str, lang: str) -> Optional[str]:
         return None
 
     # English defaults
+    if _is_acknowledgement(norm, lang):
+        return "Glad I could help! Just let me know if you need anything else."
     if any(norm.startswith(prefix) for prefix in ("hi", "hello", "hey")):
         return "Hello! I'm the Mitsubishi Fuso HR assistant. Let me know how I can support you with HR topics like leave, pay, or company guidelines."
     if norm.startswith("good morning"):
