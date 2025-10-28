@@ -66,7 +66,7 @@ export default function Conversations() {
           className="text-left text-blue-600 hover:text-blue-800 no-underline font-medium"
           onClick={() => navigate(`/admin/conversations/${row.id}`)}
         >
-          {console.log(row)}
+          {/* {console.log(row)} */}
           {row.title}
         </button>
       ),
