@@ -72,9 +72,14 @@ export default function ConversationDetail() {
       header: t('conversation'),
       width: 'min-w-[420px]',
       render: (row: any) => (
-        <span className="font-medium text-gray-600">
-          {row.role === 'bot' ? 'Bot: ' : 'User: '} {row.conversation}
-        </span>
+        <div className="text-gray-600">
+          <div className="font-bold uppercase mb-1">
+            {row.role === 'bot' ? 'BOT' : 'USER'}:
+          </div>
+          <div className="font-medium">
+            {row.conversation}
+          </div>
+        </div>
       )
     },
     {

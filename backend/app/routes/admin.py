@@ -480,14 +480,60 @@ def users_list(
     )
 
 
+# @router.get("/admin/allchats")
+# def get_all_chats(
+#     page: int = Query(1, ge=1),
+#     page_size: int = Query(10, ge=1, le=100),
+#     _: str = Depends(admin_guard),
+# ):
+#     return get_paginated_all_chats(page=page, page_size=page_size)
+
 @router.get("/admin/allchats")
 def get_all_chats(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
+    user_id: str | None = Query(None, description="User email ID"),
+    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
     _: str = Depends(admin_guard),
 ):
-    return get_paginated_all_chats(page=page, page_size=page_size)
+    # ---- date range ----
+    from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
+    to_dt = datetime.combine((to_date + timedelta(days=1)), datetime.min.time()) if to_date else None
 
+    canon_uid: str | None = None
+    print("user_id>>", user_id)
+    if user_id:
+        email = user_id.strip()
+
+        with ENGINE.begin() as cx:
+            # Check if the email exists in users table
+            canon_uid = cx.execute(
+                text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
+                {"email": email},
+            ).scalar()
+
+            # If not found, throw error
+            if not canon_uid:
+                return {
+                    "page": page,
+                    "page_size": page_size,
+                    "total_pages": 0,
+                    "total_sessions": 0,
+                    "data": [],
+                }
+
+    # Debug log
+    print("Resolved user_id (canonical):", canon_uid)
+
+    # ---- delegate to manager ----
+    return get_paginated_all_chats(
+        page=page,
+        page_size=page_size,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        user_id=canon_uid,  # None => no user filter
+    )
 
 @router.get("/admin/export_sessions")
 async def export_sessions_to_csv(_: str = Depends(admin_guard)):
