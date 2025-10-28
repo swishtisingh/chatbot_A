@@ -11,6 +11,7 @@ import {
   Loader2,
   Mic,
 } from "lucide-react";
+import { marked } from 'marked';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -132,7 +133,6 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       if (!text) return { content: '', isHtml: false };
 
       let processed = text;
-      let isHtml = false;
 
       // Remove surrounding quotes if present
       if (processed.startsWith('"') && processed.endsWith('"')) {
@@ -150,89 +150,37 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       // Replace escaped newlines with actual newlines
       processed = processed.replace(/\\n/g, '\n');
 
-      // Check if content has HTML tags
+      // Check if content already has HTML tags
       const hasHtmlTags = /<[^>]+>/.test(processed);
 
-      // Check if content has markdown tables
-      const hasMarkdownTable = /\|.*\|.*\n\|[\s-:]+\|/.test(processed);
-
       if (hasHtmlTags) {
-        // Content already has HTML tags
-        isHtml = true;
-      } else if (hasMarkdownTable) {
-        // Convert markdown table to HTML (basic conversion)
-        processed = convertMarkdownTableToHtml(processed);
-        isHtml = true;
-      } else if (hasMarkdownLinks(processed)) {
-        // Convert markdown links to HTML
-        processed = convertMarkdownLinksToHtml(processed);
-        isHtml = true;
-      } else {
-        // Convert newlines to paragraphs for all plain text content
-        if (processed.includes('\n')) {
-          const lines = processed.split('\n').map(line => line.trim()).filter(line => line.length > 0);
-          let html = '';
-          let inList = false;
+        // Content already has HTML tags, return as-is
+        return { content: processed, isHtml: true };
+      }
 
-          for (let i = 0; i < lines.length; i++) {
-            let line = lines[i];
+      // Check if content has markdown formatting
+      const hasMarkdown = /(\*\*|##|#{1,6}\s|^\d+\.\s|^[-*]\s|\[.+\]\(.+\))/m.test(processed);
 
-            // Check if line is a numbered list item (e.g., "1. ", "2. ", etc.)
-            const numberedListMatch = line.match(/^(\d+)\.\s+(.+)/);
+      if (hasMarkdown || processed.includes('\n')) {
+        // Use marked library to convert markdown to HTML
+        try {
+          // Configure marked options
+          marked.setOptions({
+            breaks: true, // Convert line breaks to <br>
+            gfm: true, // GitHub Flavored Markdown
+          });
 
-            if (numberedListMatch) {
-              const listContent = numberedListMatch[2];
-
-              // Start list if not already in one
-              if (!inList) {
-                html += '<ol class="list-decimal pl-6 space-y-2">';
-                inList = true;
-              }
-
-              // Convert markdown bold to HTML in list item
-              let processedContent = listContent.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-
-              // Convert markdown links in list item
-              if (hasMarkdownLinks(processedContent)) {
-                processedContent = convertMarkdownLinksToHtml(processedContent);
-              }
-
-              html += `<li>${processedContent}</li>`;
-            } else {
-              // Close list if we were in one
-              if (inList) {
-                html += '</ol>';
-                inList = false;
-              }
-
-              // Convert markdown bold to HTML
-              line = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-
-              // Convert markdown links
-              if (hasMarkdownLinks(line)) {
-                line = convertMarkdownLinksToHtml(line);
-              }
-
-              // Check if line starts with Q) and make it bold
-              if (line.match(/^Q\)/i)) {
-                html += `<p class="mb-2"><strong>${line}</strong></p>`;
-              } else {
-                html += `<p class="mb-2">${line}</p>`;
-              }
-            }
-          }
-
-          // Close list if still open
-          if (inList) {
-            html += '</ol>';
-          }
-
-          processed = html;
-          isHtml = true;
+          const html = marked.parse(processed);
+          return { content: html, isHtml: true };
+        } catch (error) {
+          console.error('Error parsing markdown:', error);
+          // Fallback to plain text
+          return { content: processed, isHtml: false };
         }
       }
 
-      return { content: processed, isHtml };
+      // Plain text without markdown
+      return { content: processed, isHtml: false };
     };
 
     // Function to convert markdown tables to HTML
@@ -633,44 +581,10 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               hasCalledHistoryUpdateRef.current = true;
             }
 
-            // Clean up the answer (remove quotes if they exist at the beginning and end)
-            let cleanAnswer = answer;
-            if (cleanAnswer.startsWith('"') && cleanAnswer.endsWith('"')) {
-              cleanAnswer = cleanAnswer.slice(1, -1);
-            }
-
-            // Check if the answer contains HTML tags or markdown links
-            let processedAnswer = cleanAnswer;
-            let isHtmlContent = false;
-
-            // Check if answer contains HTML tags
-            const hasHtmlTags = /<[^>]+>/.test(cleanAnswer);
-
-            if (hasHtmlTags) {
-              // Answer already contains HTML
-              processedAnswer = cleanAnswer;
-              isHtmlContent = true;
-            } else if (hasMarkdownLinks(cleanAnswer)) {
-              // Convert markdown links to HTML
-              processedAnswer = convertMarkdownLinksToHtml(cleanAnswer);
-              isHtmlContent = true;
-            } else {
-              // Convert plain text with newlines to HTML
-              // Replace newlines with <br> tags and wrap in paragraphs
-              processedAnswer = cleanAnswer
-                .split('\n')
-                .map(line => line.trim())
-                .filter(line => line.length > 0)
-                .map(line => {
-                  // Check if line starts with Q) and make it bold
-                  if (line.match(/^Q\)/i)) {
-                    return `<p><strong>${line}</strong></p>`;
-                  }
-                  return `<p>${line}</p>`;
-                })
-                .join('');
-              isHtmlContent = true;
-            }
+            // Process the answer using the markdown parser
+            const processed = processMessageContent(answer);
+            const processedAnswer = processed.content;
+            const isHtmlContent = processed.isHtml;
 
             // Create assistant response with the processed answer
             const assistantResponse = {
@@ -889,23 +803,17 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               );
             }
 
-            // Check if the processed HTML contains markdown links and convert them
-            let finalContent = processedHtml;
-            let hasLinks = false;
-
-            if (hasMarkdownLinks(processedHtml)) {
-              finalContent = convertMarkdownLinksToHtml(processedHtml);
-              hasLinks = true;
-            }
+            // Process the content using markdown parser
+            const processed = processMessageContent(processedHtml);
 
             // Create assistant response with processed content
             const assistantResponse = {
               type: "assistant",
               content:
-                finalContent ||
+                processed.content ||
                 `Thank you for your question: "${buttonText}". Let me provide you with the relevant information.`,
               timestamp: Date.now(),
-              isHtml: true, // Always true for answer responses since they may contain HTML or converted links
+              isHtml: processed.isHtml, // Use the isHtml value from processed result
               matchedQuestion: matched_question || buttonText, // Store the matched question for reference
               messageId: message_id, // Include message ID from API
             };
@@ -1249,8 +1157,68 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           .message-html-content ol {
             list-style-type: decimal;
           }
+          .message-html-content ul {
+            list-style-type: disc;
+          }
           .message-html-content li strong {
             font-weight: 600;
+          }
+          /* Nested lists */
+          .message-html-content li > ul,
+          .message-html-content li > ol {
+            margin: 0.5em 0;
+            padding-left: 1.5em;
+          }
+          .message-html-content li > ul {
+            list-style-type: circle;
+          }
+          .message-html-content li > ol {
+            list-style-type: lower-alpha;
+          }
+          /* Style headers */
+          .message-html-content h1,
+          .message-html-content h2,
+          .message-html-content h3,
+          .message-html-content h4,
+          .message-html-content h5,
+          .message-html-content h6 {
+            font-weight: 700;
+            color: #1f2937;
+            line-height: 1.3;
+          }
+          .message-html-content h1 {
+            font-size: 1.5em;
+            margin-top: 1em;
+            margin-bottom: 0.5em;
+          }
+          .message-html-content h2 {
+            font-size: 1.3em;
+            margin-top: 0.8em;
+            margin-bottom: 0.4em;
+          }
+          .message-html-content h3 {
+            font-size: 1.2em;
+            margin-top: 0.7em;
+            margin-bottom: 0.4em;
+          }
+          .message-html-content h4 {
+            font-size: 1.1em;
+            margin-top: 0.6em;
+            margin-bottom: 0.3em;
+          }
+          .message-html-content h5,
+          .message-html-content h6 {
+            font-size: 1em;
+            margin-top: 0.5em;
+            margin-bottom: 0.3em;
+          }
+          .message-html-content h1:first-child,
+          .message-html-content h2:first-child,
+          .message-html-content h3:first-child,
+          .message-html-content h4:first-child,
+          .message-html-content h5:first-child,
+          .message-html-content h6:first-child {
+            margin-top: 0;
           }
         `}</style>
         <div
