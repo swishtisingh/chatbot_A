@@ -123,6 +123,17 @@ def compute_summary(
 
     aw = max(5, min(active_window_seconds, 3600))
 
+    session_activity_filter = """(
+        (s.title IS NOT NULL AND LENGTH(TRIM(s.title)) > 0)
+        OR EXISTS (
+            SELECT 1
+            FROM messages um
+            WHERE um.session_id = s.session_id
+              AND um.role = 'user'
+            LIMIT 1
+        )
+    )"""
+
     def expand_simple(rows: List[dict]) -> List[dict]:
         by = {int(r["b"]): int(r["c"]) for r in rows}
         return [{"label": lab, "value": by.get(i, 0)} for i, lab in enumerate(labels, start=1)]
@@ -158,6 +169,7 @@ def compute_summary(
                 SELECT COUNT(*) FROM sessions s
                 WHERE s.started_utc >= :s AND s.started_utc < :e
                   {cond_lang}
+                  AND {session_activity_filter}
                 """
             ),
             {"s": s_str, "e": e_str, **bind_lang},
@@ -172,6 +184,7 @@ def compute_summary(
                 WHERE m.role = 'bot'
                   AND {dt_expr} >= :s AND {dt_expr} < :e
                   {cond_lang}
+                  AND {session_activity_filter}
                 """
             ),
             {"s": s_str, "e": e_str, **bind_lang},
@@ -180,11 +193,18 @@ def compute_summary(
 
         positive_ratings = cx.execute(
             text(
-                """
+                f"""
                 SELECT COUNT(*)
                 FROM feedback f
                 WHERE f.rating > 0
                   AND f.created_utc >= :s AND f.created_utc < :e
+                  AND EXISTS (
+                        SELECT 1
+                        FROM sessions s
+                        WHERE s.session_id = f.session_id
+                          {cond_lang}
+                          AND {session_activity_filter}
+                  )
                 """
             ),
             {"s": s_str, "e": e_str, **bind_lang},
@@ -198,25 +218,26 @@ def compute_summary(
                 LEFT JOIN sessions s ON s.session_id = m.session_id
                 WHERE {dt_expr} >= :s AND {dt_expr} < :e
                   {cond_lang}
+                  AND {session_activity_filter}
                 GROUP BY b
                 """
             ),
             {"s": s_str, "e": e_str, **bind_lang},
         ).mappings().all()
 
-        first_bucket = bucket_sql(view, "t.first_dt", start_utc, year, month)
         rows_new_users = cx.execute(
             text(
                 f"""
-                SELECT {first_bucket} AS b, COUNT(*) AS c
-                FROM (
-                  SELECT m.user_id, MIN({dt_expr}) AS first_dt
-                  FROM messages m
-                  LEFT JOIN sessions s ON s.session_id = m.session_id
-                  WHERE 1=1 {cond_lang}
-                  GROUP BY m.user_id
-                ) t
-                WHERE t.first_dt >= :s AND t.first_dt < :e
+                SELECT {bucket} AS b,
+                       COUNT(DISTINCT m.user_id) AS c
+                FROM messages m
+                JOIN project_members pm ON pm.chat_user_id = m.user_id
+                LEFT JOIN sessions s ON s.session_id = m.session_id
+                WHERE m.role = 'user'
+                  AND m.user_id IS NOT NULL
+                  AND {dt_expr} >= :s AND {dt_expr} < :e
+                  {cond_lang}
+                  AND {session_activity_filter}
                 GROUP BY b
                 """
             ),
@@ -234,6 +255,7 @@ def compute_summary(
                 WHERE m.role='bot'
                   AND {dt_expr} >= :s AND {dt_expr} < :e
                   {cond_lang}
+                  AND {session_activity_filter}
                 GROUP BY b
                 """
             ),

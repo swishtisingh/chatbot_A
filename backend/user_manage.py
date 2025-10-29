@@ -3,6 +3,7 @@
 
 from typing import Dict, Any
 import math
+from datetime import datetime
 from sqlalchemy import text
 from db import ENGINE
 import csv
@@ -355,28 +356,56 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         rows  = cx.execute(sql, {"sid": session_id, "limit": page_size, "offset": offset}).mappings().all()
 
     # shape: include ONLY comments from feedback
-    data = []
+    def _to_datetime(value):
+        if isinstance(value, datetime):
+            return value
+        if not value:
+            return None
+        if isinstance(value, str):
+            for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+                try:
+                    return datetime.strptime(value[:19], fmt)
+                except ValueError:
+                    continue
+        return None
+
+    groups: list[list[dict]] = []
+    current_group: list[dict] = []
+    prev_dt: datetime | None = None
+
     for r in rows:
         clean_text = strip_html_tags(r["message_text"]) if r["message_text"] else None
-        data.append({
+        created_dt = _to_datetime(r["created_utc"])
+        created_iso = created_dt.isoformat() if isinstance(created_dt, datetime) else r["created_utc"]
+
+        message_payload = {
             "id": int(r["id"]),
             "session_id": r["session_id"],
             "role": r["role"],
             "message_text": clean_text,
-            "message_html": r["message_html"],
             "is_failed": int(r["is_failed"] or 0),
-            "intent": r["intent"],
-            "created_utc": r["created_utc"],
-            # only this field from feedback:
+            "created_utc": created_iso,
             "comments": (r.get("feedback_comments") or "").strip() if r.get("feedback_comments") else None,
-        })
+        }
+
+        if prev_dt and created_dt and (created_dt - prev_dt).total_seconds() >= 300:
+            if current_group:
+                groups.append(current_group)
+            current_group = [message_payload]
+        else:
+            current_group.append(message_payload)
+
+        prev_dt = created_dt or prev_dt
+
+    if current_group:
+        groups.append(current_group)
 
     return {
         "page": page,
         "page_size": page_size,
         "total_pages": math.ceil(total / page_size) if page_size else 1,
         "total": total,
-        "data": data,
+        "data": groups,
     }
     
 

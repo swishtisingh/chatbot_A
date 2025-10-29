@@ -101,7 +101,7 @@ const ICONS = {
           // KPIs: total users, active users, inactive users, new users (dummy for now)
           setKpis([
             { title: t("totalUsers"), value: String(res.total_count), icon: <FaUsers color="#1B8EA6" /> },
-            { title: t("activeUsers"), value: String(res.total_active_count), icon: <FaUserCheck color="#1B8EA6" /> },
+            { title: t("platformActiveUsers"), value: String(res.total_active_count), icon: <FaUserCheck color="#1B8EA6" /> },
             { title: t("inactiveUsers"), value: String(res.total_inActive_count), icon: <FaUserTimes color="#1B8EA6" /> },
             // { title: "New Users", value: "-", icon: <FaUserPlus color="#1B8EA6" /> },
           ]);
