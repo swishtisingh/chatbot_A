@@ -640,10 +640,10 @@ export default function DashboardPage() {
         {/* Chats Area Chart */}
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4 h-80 min-h-[240px]">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-base text-gray-700 font-medium">{t("chats")}</div>
+            <div className="text-base text-gray-700 font-medium">{t("totalMessages")}</div>
             <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
           </div>
-          <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[2]?.value ?? "-"}</div>
+          {/* <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[2]?.value ?? "-"}</div> */}
           <ResponsiveContainer width="100%" height="70%">
             <AreaChart data={chatsSeries} margin={{ left: 0, right: 20, top: 8, bottom: 0 }}>
               <defs>
@@ -671,7 +671,7 @@ export default function DashboardPage() {
         {/* New Users Area Chart */}
         <div className="rounded-xl bg-white border border-gray-200 shadow-sm p-4 h-80 min-h-[240px]">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-base text-gray-700 font-medium">{t("newUsers")}</div>
+            <div className="text-base text-gray-700 font-medium">{t("userEngagement")}</div>
             <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
           </div>
           <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[0]?.value ?? "-"}</div>
