@@ -67,6 +67,18 @@ def _replace_input_placeholder(text: Optional[str], question: Optional[str]) -> 
     return text
 
 
+def _log_user_selection(session_id: str, user_id: str, text_msg: str) -> None:
+    insert_message(session_id, user_id, role="user", text_msg=text_msg)
+    try:
+        ensure_title_from_first_user_msg(session_id)
+    except Exception:
+        logger.exception("ensure_title_from_first_user_msg failed for session %s", session_id)
+    try:
+        update_session_activity(session_id)
+    except Exception:
+        logger.exception("update_session_activity failed for session %s", session_id)
+
+
 @router.post("/ask", response_model=AskResponse)
 def ask(
     req: AskRequest,
@@ -357,7 +369,7 @@ def get_subcategories(
         raise HTTPException(status_code=404, detail=f"No subcategories found for category '{category}'")
 
     buttons = _format_buttons(data["buttons"], active_id)
-    insert_message(session_id, user_id, role="user", text_msg=category)
+    _log_user_selection(session_id, user_id, category)
 
     sub_desc = data.get("sub_category_description", "")
     subcategories_list = "\n".join([f"• {b['label']}" for b in buttons])
@@ -393,7 +405,7 @@ def get_questions(
         )
 
     buttons = _format_buttons(data["buttons"], active_id)
-    insert_message(session_id, user_id, role="user", text_msg=subcategory)
+    _log_user_selection(session_id, user_id, subcategory)
 
     questions_desc = data.get("description", "")
     questions_list = "\n".join([f"• {b['label']}" for b in buttons])
@@ -425,7 +437,7 @@ def get_answer(
                 {"ln": ln, "sid": session_id},
             )
 
-    insert_message(session_id, user_id, role="user", text_msg=question)
+    _log_user_selection(session_id, user_id, question)
 
     handler = get_handler(lang)
     data = handler.get_answer(question)
