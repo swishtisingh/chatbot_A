@@ -48,19 +48,7 @@ def _format_answer_text(answer: Optional[str]) -> str:
         return ""
 
     text = unescape(answer)
-    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"</p\s*>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<p\s*>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<li\s*>", "\n• ", text, flags=re.IGNORECASE)
-    text = re.sub(r"</li\s*>", "", text, flags=re.IGNORECASE)
-    text = re.sub(r"</?(ul|ol)\s*>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<[^>]+>", "", text)
-    text = text.replace("\r", "")
-    text = re.sub(r"\n{3,}", "\n\n", text)
-
-    lines = [line.strip() for line in text.splitlines()]
-    cleaned = "\n".join(line for line in lines if line or line == "")
-    return cleaned.strip()
+    return text.strip()
 
 
 def _replace_input_placeholder(text: Optional[str], question: Optional[str]) -> Optional[str]:
