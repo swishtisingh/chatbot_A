@@ -199,35 +199,43 @@ def export_all_sessions() -> bytes:
     buf.seek(0)
     return buf.getvalue()
 
-def export_all_messages(session_id: int):
+def export_all_messages(session_id: str):
     query = text("""
-    SELECT 
-            m.MESSAGE_TEXT, 
-            f.comments, 
-            m.is_failed  
-        FROM messages m 
+        SELECT
+            m.MESSAGE_TEXT,
+            m.message_html,
+            f.comments,
+            m.is_failed
+        FROM messages m
         LEFT JOIN feedback f ON m.id = f.message_id
-        WHERE m.session_id =:session_id;
+        WHERE m.session_id = :session_id
+        ORDER BY m.created_utc ASC, m.id ASC
     """)
     session_title = text("select title from sessions where session_id = :session_id")
     with ENGINE.begin() as conn:
         rows = conn.execute(query, {"session_id": session_id}).mappings().all()
-        title = conn.execute(session_title, {"session_id": session_id}).mappings().first()
+        title_row = conn.execute(session_title, {"session_id": session_id}).mappings().first()
+    export_title = ""
+    if title_row:
+        export_title = (title_row.get("title") or "").strip()
+    if not export_title:
+        export_title = session_id
     output = io.StringIO()
     writer = csv.writer(output)
     # Write header
     writer.writerow(["conversation", "remarks", "status"])
     # Write data rows
     for row in rows:
-        # Strip HTML tags from message text before writing to CSV
-        clean_message_text = strip_html_tags(row["MESSAGE_TEXT"]) if row["MESSAGE_TEXT"] else ""
+        raw_html = row.get("message_html")
+        raw_text = row.get("MESSAGE_TEXT") or ""
+        message_body = raw_html if raw_html else raw_text
         # Convert is_failed (0/1) to success/failed
-        status = "success" if row["is_failed"] == 0 else "failed"
-        writer.writerow([clean_message_text, row["comments"], status])
+        status = "success" if (row.get("is_failed") or 0) == 0 else "failed"
+        writer.writerow([message_body, row.get("comments") or "", status])
 
     output.seek(0)
     csv_data = output.getvalue()
-    return csv_data, title['title']
+    return csv_data, export_title
 
 def get_filtered_chats_(chat_id: str | None,
                         to_date: datetime,

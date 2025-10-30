@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 from datetime import date, datetime, timedelta
 from typing import Optional
 
@@ -115,6 +116,17 @@ def super_guard(x_admin_email: str | None = Header(default=None)) -> str:
     if _should_bypass(em, has_any_member):
         return em
     raise HTTPException(status_code=403, detail="super_only")
+
+
+def _slugify_filename(value: str, fallback: str) -> str:
+    base = (value or "").strip()
+    if not base:
+        base = fallback
+    slug = re.sub(r"[^0-9A-Za-z_-]+", "_", base)
+    slug = slug.strip("_") or fallback
+    if len(slug) > 80:
+        slug = slug[:80]
+    return slug
 
 
 @router.get("/admin/members")
@@ -457,7 +469,7 @@ def users_list(
     hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
     cell = wb.add_format({"border": 1})
 
-    headers = ["Profile", "User ID", "Conversations", "Status"]
+    headers = ["Name", "User ID", "Conversations", "Status"]
     for idx, header in enumerate(headers):
         ws.write(0, idx, header, hdr)
 
@@ -548,10 +560,11 @@ async def export_sessions_to_csv(_: str = Depends(admin_guard)):
 @router.get("/admin/export_messages")
 async def export_messages_to_csv(session_id: str, _: str = Depends(admin_guard)):
     csv_data, title = export_all_messages(session_id)
+    safe_name = _slugify_filename(title, session_id) + ".csv"
     return Response(
         content=csv_data,
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename=chats_{title}.csv'},
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
 
 
