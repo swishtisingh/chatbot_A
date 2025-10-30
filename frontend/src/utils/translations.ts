@@ -116,7 +116,7 @@ export const translations = {
     
     // Users specific
     usersList: "Users List",
-    profile: "Profile",
+    profile: "Name",
     userId: "User ID",
     status: "Status",
     active: "Active",
@@ -142,7 +142,7 @@ export const translations = {
     chatTitle: "Chat Title",
     date: "Date",
     positiveRatings: "Positive Ratings",
-    negativeRating: "Negative Rating",
+    negativeRating: "Negative Ratings",
     userIdFilter: "User ID",
     fromDate: "From (dd-mm-yyyy)",
     toDate: "To (dd-mm-yyyy)",
