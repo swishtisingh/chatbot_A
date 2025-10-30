@@ -3,13 +3,13 @@
 
 from typing import Dict, Any
 import math
-from datetime import datetime
+from datetime import datetime, date
 from sqlalchemy import text
 from db import ENGINE
 import csv
 import io
-from datetime import datetime
 import re
+import xlsxwriter
 
 #----------------------chats-------------------------
 
@@ -117,10 +117,9 @@ def get_paginated_all_chats(
 
 def export_all_sessions() -> bytes:
     """
-    Return CSV (bytes) for sessions export WITHOUT the `session_id` column.
-    Columns: title, session_date, positive_feedback, negative_feedback
+    Return an Excel (xlsx) export of sessions matching the Conversations table.
+    Columns: Chat Title, Date, Positive Ratings, Negative Ratings
     """
-    # NOTE: keep your existing SQL as-is if you like; we will just not write session_id.
     sql = text("""
         WITH last_act AS (
           SELECT
@@ -153,23 +152,52 @@ def export_all_sessions() -> bytes:
     with ENGINE.begin() as conn:
         rows = conn.execute(sql).mappings().all()
 
-    # Build CSV without session_id
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    headers = ["title", "session_date", "positive_feedback", "negative_feedback"]
-    writer.writerow(headers)
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Chats")
 
-    for r in rows:
-        writer.writerow([
-            (r.get("title") or ""),
-            (str(r.get("session_date") or "")),
-            int(r.get("positive_feedback") or 0),
-            int(r.get("negative_feedback") or 0),
-        ])
+    header_fmt = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1, "align": "center", "valign": "vcenter"})
+    text_fmt = wb.add_format({"border": 1, "valign": "top"})
+    date_fmt = wb.add_format({"border": 1, "num_format": "dd/mm/yyyy", "valign": "top"})
+    number_fmt = wb.add_format({"border": 1, "valign": "top"})
 
-    data = buf.getvalue().encode("utf-8-sig")  # BOM for Excel friendliness
-    buf.close()
-    return data
+    headers = ["Chat Title", "Date", "Positive Ratings", "Negative Ratings"]
+    for col, header in enumerate(headers):
+        ws.write(0, col, header, header_fmt)
+
+    ws.set_column(0, 0, 60)
+    ws.set_column(1, 1, 12)
+    ws.set_column(2, 3, 18)
+
+    row_idx = 1
+    for row in rows:
+        title = (row.get("title") or "").strip()
+        if not title:
+            continue
+        ws.write(row_idx, 0, title, text_fmt)
+
+        session_date = row.get("session_date")
+        if isinstance(session_date, datetime):
+            date_value = session_date.date()
+        elif isinstance(session_date, date):
+            date_value = session_date
+        else:
+            date_value = None
+
+        if date_value:
+            ws.write_datetime(row_idx, 1, datetime.combine(date_value, datetime.min.time()), date_fmt)
+        else:
+            ws.write(row_idx, 1, "", date_fmt)
+
+        positive = int(row.get("positive_feedback") or 0)
+        negative = int(row.get("negative_feedback") or 0)
+        ws.write_number(row_idx, 2, positive, number_fmt)
+        ws.write_number(row_idx, 3, negative, number_fmt)
+        row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue()
 
 def export_all_messages(session_id: int):
     query = text("""
@@ -374,7 +402,7 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
     prev_dt: datetime | None = None
 
     for r in rows:
-        clean_text = strip_html_tags(r["message_text"]) if r["message_text"] else None
+        clean_text = r["message_text"] if r["message_text"] else None
         created_dt = _to_datetime(r["created_utc"])
         created_iso = created_dt.isoformat() if isinstance(created_dt, datetime) else r["created_utc"]
 
@@ -383,6 +411,7 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
             "session_id": r["session_id"],
             "role": r["role"],
             "message_text": clean_text,
+            "message_html": r.get("message_html"),
             "is_failed": int(r["is_failed"] or 0),
             "created_utc": created_iso,
             "comments": (r.get("feedback_comments") or "").strip() if r.get("feedback_comments") else None,

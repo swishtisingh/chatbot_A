@@ -457,7 +457,7 @@ def users_list(
     hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
     cell = wb.add_format({"border": 1})
 
-    headers = ["Name", "Email", "Role", "Active", "Conversations"]
+    headers = ["Profile", "User ID", "Conversations", "Status"]
     for idx, header in enumerate(headers):
         ws.write(0, idx, header, hdr)
 
@@ -465,9 +465,9 @@ def users_list(
     for row in rows:
         ws.write(r, 0, row["name"], cell)
         ws.write(r, 1, row["email"], cell)
-        ws.write(r, 2, row.get("role") or "", cell)
-        ws.write(r, 3, int(row["is_active"] or 0), cell)
-        ws.write(r, 4, int(row["conversations"] or 0), cell)
+        ws.write_number(r, 2, int(row["conversations"] or 0), cell)
+        status_label = "Active" if int(row["is_active"] or 0) == 1 else "Inactive"
+        ws.write(r, 3, status_label, cell)
         r += 1
 
     wb.close()
@@ -537,11 +537,11 @@ def get_all_chats(
 
 @router.get("/admin/export_sessions")
 async def export_sessions_to_csv(_: str = Depends(admin_guard)):
-    csv_data = export_all_sessions()
+    xlsx_data = export_all_sessions()
     return Response(
-        content=csv_data,
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="sessions_export.csv"'},
+        content=xlsx_data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="sessions_export.xlsx"'},
     )
 
 
