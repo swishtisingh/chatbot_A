@@ -10,6 +10,7 @@ import csv
 import io
 import re
 import xlsxwriter
+from html import unescape
 
 #----------------------chats-------------------------
 
@@ -199,9 +200,37 @@ def export_all_sessions() -> bytes:
     buf.seek(0)
     return buf.getvalue()
 
+def _html_to_excel_text(value: str) -> str:
+    if not value:
+        return ""
+    text = unescape(value)
+    text = re.sub(r"(?is)<style[^>]*>.*?</style>", "", text)
+    text = re.sub(r"(?is)<script[^>]*>.*?</script>", "", text)
+    text = re.sub(r"(?is)<br\s*/?>", "\n", text)
+    text = re.sub(r"(?is)<li[^>]*>", "\n• ", text)
+    text = re.sub(r"(?is)<(p|div|h[1-6])[^>]*>", "", text)
+    text = re.sub(r"(?is)</(p|div|h[1-6])>", "\n", text)
+    text = re.sub(r"(?is)<ul[^>]*>|</ul>|<ol[^>]*>|</ol>", "", text)
+    text = re.sub(r"(?is)<table[^>]*>", "", text)
+    text = re.sub(r"(?is)</table>", "", text)
+    text = re.sub(r"(?is)<thead[^>]*>|</thead>|<tbody[^>]*>|</tbody>", "", text)
+    text = re.sub(r"(?is)<tr[^>]*>", "", text)
+    text = re.sub(r"(?is)<th[^>]*>", "", text)
+    text = re.sub(r"(?is)</th>", "\t", text)
+    text = re.sub(r"(?is)<td[^>]*>", "", text)
+    text = re.sub(r"(?is)</td>", "\t", text)
+    text = re.sub(r"(?is)<hr\s*/?>", "\n" + "-" * 20 + "\n", text)
+    text = re.sub(r"(?is)<[^>]+>", "", text)
+    text = re.sub(r"\t+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = text.strip()
+    return text
+
+
 def export_all_messages(session_id: str):
     query = text("""
         SELECT
+            m.role,
             m.MESSAGE_TEXT,
             m.message_html,
             f.comments,
@@ -220,22 +249,42 @@ def export_all_messages(session_id: str):
         export_title = (title_row.get("title") or "").strip()
     if not export_title:
         export_title = session_id
-    output = io.StringIO()
-    writer = csv.writer(output)
-    # Write header
-    writer.writerow(["conversation", "remarks", "status"])
-    # Write data rows
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Conversation")
+
+    hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1, "align": "center", "valign": "vcenter"})
+    bot_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
+    user_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
+    bot_meta_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top"})
+    user_meta_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top"})
+
+    ws.write(0, 0, "Conversation", hdr)
+    ws.write(0, 1, "Remarks", hdr)
+    ws.write(0, 2, "Status", hdr)
+
+    ws.set_column(0, 0, 80)
+    ws.set_column(1, 1, 30)
+    ws.set_column(2, 2, 12)
+
+    row_idx = 1
     for row in rows:
         raw_html = row.get("message_html")
         raw_text = row.get("MESSAGE_TEXT") or ""
-        message_body = raw_html if raw_html else raw_text
-        # Convert is_failed (0/1) to success/failed
+        source_text = raw_html or raw_text
+        message_body = _html_to_excel_text(source_text)
         status = "success" if (row.get("is_failed") or 0) == 0 else "failed"
-        writer.writerow([message_body, row.get("comments") or "", status])
+        fmt = bot_fmt if (row.get("role") == "bot") else user_fmt
+        meta_fmt = bot_meta_fmt if (row.get("role") == "bot") else user_meta_fmt
 
-    output.seek(0)
-    csv_data = output.getvalue()
-    return csv_data, export_title
+        ws.write(row_idx, 0, message_body, fmt)
+        ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
+        ws.write(row_idx, 2, status, meta_fmt)
+        row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue(), export_title
 
 def get_filtered_chats_(chat_id: str | None,
                         to_date: datetime,

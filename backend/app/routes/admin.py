@@ -559,11 +559,11 @@ async def export_sessions_to_csv(_: str = Depends(admin_guard)):
 
 @router.get("/admin/export_messages")
 async def export_messages_to_csv(session_id: str, _: str = Depends(admin_guard)):
-    csv_data, title = export_all_messages(session_id)
-    safe_name = _slugify_filename(title, session_id) + ".csv"
+    xlsx_data, title = export_all_messages(session_id)
+    safe_name = _slugify_filename(title, session_id) + ".xlsx"
     return Response(
-        content=csv_data,
-        media_type="text/csv",
+        content=xlsx_data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
 
