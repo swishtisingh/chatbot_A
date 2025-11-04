@@ -11,7 +11,7 @@ import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 // ---- Server data ----
-type ChatRow = { id: string | number; title: string; positiveRating: number; negativeRating: number; date: string };
+type ChatRow = { id: string | number; title: string; positiveRating: number; negativeRating: number; date: string; dateSort: number };
 
 // ---- Helpers ----
 function RatingDisplay({ positiveRating, negativeRating }: { positiveRating: number; negativeRating: number }) {
@@ -80,7 +80,7 @@ export default function Conversations() {
       render: (row: any) => (
         <span className="text-gray-700 font-medium">{row.date}</span>
       ),
-      sortValue: (row: any) => row.date,
+      sortValue: (row: any) => row.dateSort,
     },
     {
       key: "positiveRating",
@@ -180,6 +180,7 @@ export default function Conversations() {
         positiveRating: Number(d.positive_feedback ?? 0),
         negativeRating: Number(d.negative_feedback ?? 0),
         date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
+        dateSort: d.session_date ? new Date(d.session_date).getTime() : 0,
         };
       });
       setRows(mapped);
