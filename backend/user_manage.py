@@ -3,13 +3,14 @@
 
 from typing import Dict, Any
 import math
-from datetime import datetime
+from datetime import datetime, date
 from sqlalchemy import text
 from db import ENGINE
 import csv
 import io
-from datetime import datetime
 import re
+import xlsxwriter
+from html import unescape
 
 #----------------------chats-------------------------
 
@@ -117,10 +118,9 @@ def get_paginated_all_chats(
 
 def export_all_sessions() -> bytes:
     """
-    Return CSV (bytes) for sessions export WITHOUT the `session_id` column.
-    Columns: title, session_date, positive_feedback, negative_feedback
+    Return an Excel (xlsx) export of sessions matching the Conversations table.
+    Columns: Chat Title, Date, Positive Ratings, Negative Ratings
     """
-    # NOTE: keep your existing SQL as-is if you like; we will just not write session_id.
     sql = text("""
         WITH last_act AS (
           SELECT
@@ -153,53 +153,138 @@ def export_all_sessions() -> bytes:
     with ENGINE.begin() as conn:
         rows = conn.execute(sql).mappings().all()
 
-    # Build CSV without session_id
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    headers = ["title", "session_date", "positive_feedback", "negative_feedback"]
-    writer.writerow(headers)
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Chats")
 
-    for r in rows:
-        writer.writerow([
-            (r.get("title") or ""),
-            (str(r.get("session_date") or "")),
-            int(r.get("positive_feedback") or 0),
-            int(r.get("negative_feedback") or 0),
-        ])
+    header_fmt = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1, "align": "center", "valign": "vcenter"})
+    text_fmt = wb.add_format({"border": 1, "valign": "top"})
+    date_fmt = wb.add_format({"border": 1, "num_format": "dd/mm/yyyy", "valign": "top"})
+    number_fmt = wb.add_format({"border": 1, "valign": "top"})
 
-    data = buf.getvalue().encode("utf-8-sig")  # BOM for Excel friendliness
-    buf.close()
-    return data
+    headers = ["Chat Title", "Date", "Positive Ratings", "Negative Ratings"]
+    for col, header in enumerate(headers):
+        ws.write(0, col, header, header_fmt)
 
-def export_all_messages(session_id: int):
+    ws.set_column(0, 0, 60)
+    ws.set_column(1, 1, 12)
+    ws.set_column(2, 3, 18)
+
+    row_idx = 1
+    for row in rows:
+        title = (row.get("title") or "").strip()
+        if not title:
+            continue
+        ws.write(row_idx, 0, title, text_fmt)
+
+        session_date = row.get("session_date")
+        if isinstance(session_date, datetime):
+            date_value = session_date.date()
+        elif isinstance(session_date, date):
+            date_value = session_date
+        else:
+            date_value = None
+
+        if date_value:
+            ws.write_datetime(row_idx, 1, datetime.combine(date_value, datetime.min.time()), date_fmt)
+        else:
+            ws.write(row_idx, 1, "", date_fmt)
+
+        positive = int(row.get("positive_feedback") or 0)
+        negative = int(row.get("negative_feedback") or 0)
+        ws.write_number(row_idx, 2, positive, number_fmt)
+        ws.write_number(row_idx, 3, negative, number_fmt)
+        row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue()
+
+def _html_to_excel_text(value: str) -> str:
+    if not value:
+        return ""
+    text = unescape(value)
+    text = re.sub(r"(?is)<style[^>]*>.*?</style>", "", text)
+    text = re.sub(r"(?is)<script[^>]*>.*?</script>", "", text)
+    text = re.sub(r"(?is)<br\s*/?>", "\n", text)
+    text = re.sub(r"(?is)<li[^>]*>", "\n• ", text)
+    text = re.sub(r"(?is)<(p|div|h[1-6])[^>]*>", "", text)
+    text = re.sub(r"(?is)</(p|div|h[1-6])>", "\n", text)
+    text = re.sub(r"(?is)<ul[^>]*>|</ul>|<ol[^>]*>|</ol>", "", text)
+    text = re.sub(r"(?is)<table[^>]*>", "", text)
+    text = re.sub(r"(?is)</table>", "", text)
+    text = re.sub(r"(?is)<thead[^>]*>|</thead>|<tbody[^>]*>|</tbody>", "", text)
+    text = re.sub(r"(?is)<tr[^>]*>", "", text)
+    text = re.sub(r"(?is)<th[^>]*>", "", text)
+    text = re.sub(r"(?is)</th>", "\t", text)
+    text = re.sub(r"(?is)<td[^>]*>", "", text)
+    text = re.sub(r"(?is)</td>", "\t", text)
+    text = re.sub(r"(?is)<hr\s*/?>", "\n" + "-" * 20 + "\n", text)
+    text = re.sub(r"(?is)<[^>]+>", "", text)
+    text = re.sub(r"\t+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = text.strip()
+    return text
+
+
+def export_all_messages(session_id: str):
     query = text("""
-    SELECT 
-            m.MESSAGE_TEXT, 
-            f.comments, 
-            m.is_failed  
-        FROM messages m 
+        SELECT
+            m.role,
+            m.MESSAGE_TEXT,
+            m.message_html,
+            f.comments,
+            m.is_failed
+        FROM messages m
         LEFT JOIN feedback f ON m.id = f.message_id
-        WHERE m.session_id =:session_id;
+        WHERE m.session_id = :session_id
+        ORDER BY m.created_utc ASC, m.id ASC
     """)
     session_title = text("select title from sessions where session_id = :session_id")
     with ENGINE.begin() as conn:
         rows = conn.execute(query, {"session_id": session_id}).mappings().all()
-        title = conn.execute(session_title, {"session_id": session_id}).mappings().first()
-    output = io.StringIO()
-    writer = csv.writer(output)
-    # Write header
-    writer.writerow(["conversation", "remarks", "status"])
-    # Write data rows
-    for row in rows:
-        # Strip HTML tags from message text before writing to CSV
-        clean_message_text = strip_html_tags(row["MESSAGE_TEXT"]) if row["MESSAGE_TEXT"] else ""
-        # Convert is_failed (0/1) to success/failed
-        status = "success" if row["is_failed"] == 0 else "failed"
-        writer.writerow([clean_message_text, row["comments"], status])
+        title_row = conn.execute(session_title, {"session_id": session_id}).mappings().first()
+    export_title = ""
+    if title_row:
+        export_title = (title_row.get("title") or "").strip()
+    if not export_title:
+        export_title = session_id
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Conversation")
 
-    output.seek(0)
-    csv_data = output.getvalue()
-    return csv_data, title['title']
+    hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1, "align": "center", "valign": "vcenter"})
+    bot_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
+    user_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
+    bot_meta_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top"})
+    user_meta_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top"})
+
+    ws.write(0, 0, "Conversation", hdr)
+    ws.write(0, 1, "Remarks", hdr)
+    ws.write(0, 2, "Status", hdr)
+
+    ws.set_column(0, 0, 80)
+    ws.set_column(1, 1, 30)
+    ws.set_column(2, 2, 12)
+
+    row_idx = 1
+    for row in rows:
+        raw_html = row.get("message_html")
+        raw_text = row.get("MESSAGE_TEXT") or ""
+        source_text = raw_html or raw_text
+        message_body = _html_to_excel_text(source_text)
+        status = "success" if (row.get("is_failed") or 0) == 0 else "failed"
+        fmt = bot_fmt if (row.get("role") == "bot") else user_fmt
+        meta_fmt = bot_meta_fmt if (row.get("role") == "bot") else user_meta_fmt
+
+        ws.write(row_idx, 0, message_body, fmt)
+        ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
+        ws.write(row_idx, 2, status, meta_fmt)
+        row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue(), export_title
 
 def get_filtered_chats_(chat_id: str | None,
                         to_date: datetime,
@@ -374,7 +459,7 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
     prev_dt: datetime | None = None
 
     for r in rows:
-        clean_text = strip_html_tags(r["message_text"]) if r["message_text"] else None
+        clean_text = r["message_text"] if r["message_text"] else None
         created_dt = _to_datetime(r["created_utc"])
         created_iso = created_dt.isoformat() if isinstance(created_dt, datetime) else r["created_utc"]
 
@@ -383,6 +468,7 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
             "session_id": r["session_id"],
             "role": r["role"],
             "message_text": clean_text,
+            "message_html": r.get("message_html"),
             "is_failed": int(r["is_failed"] or 0),
             "created_utc": created_iso,
             "comments": (r.get("feedback_comments") or "").strip() if r.get("feedback_comments") else None,

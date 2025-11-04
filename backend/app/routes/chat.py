@@ -227,6 +227,7 @@ def ask(
             user_id,
             role="bot",
             text_msg=formatted_answer,
+            message_html=formatted_answer,
             is_failed=True,
             answer_source=src,
             confidence=conf,
@@ -248,8 +249,10 @@ def ask(
         user_id,
         role="bot",
         text_msg=formatted_answer,
+        message_html=formatted_answer,
         answer_source=src,
         confidence=conf,
+        message_format="html",
     )
 
     elapsed_ms_total = (time.perf_counter() - t0) * 1000
@@ -447,7 +450,14 @@ def get_answer(
     answer_text = _replace_input_placeholder(data["answer"], question)
     html_out_raw = data.get("answer_html") if isinstance(data, dict) else None
     html_out = _replace_input_placeholder(html_out_raw or answer_text, question)
-    bot_mid = insert_message(session_id, user_id, role="bot", text_msg=answer_text)
+    bot_mid = insert_message(
+        session_id,
+        user_id,
+        role="bot",
+        text_msg=answer_text,
+        message_html=html_out,
+        message_format="html",
+    )
 
     return AnswerResponse(
         answer=answer_text,

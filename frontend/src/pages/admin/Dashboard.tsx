@@ -674,7 +674,7 @@ export default function DashboardPage() {
             <div className="text-base text-gray-700 font-medium">{t("userEngagement")}</div>
             <button className="p-2 text-gray-500 hover:text-gray-700" aria-label="more">⋮</button>
           </div>
-          <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[0]?.value ?? "-"}</div>
+          {/* <div className="text-4xl font-semibold mb-2 text-[#014554]">{kpiItems[0]?.value ?? "-"}</div> */}
           <ResponsiveContainer width="100%" height="70%">
             <AreaChart data={newUsersSeries} margin={{ left: 0, right: 20, top: 8, bottom: 0 }}>
               <defs>

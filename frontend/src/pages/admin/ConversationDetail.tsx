@@ -26,6 +26,76 @@ export default function ConversationDetail() {
   const adminEmail = getAdminEmail();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
+
+  // Render helper to enhance and safely display HTML or plain text content from bot
+  const processHtml = (raw: string) => {
+    try {
+      const input = raw || '';
+
+      // Heuristic: treat as HTML if there are any tags like <tag>
+      const looksLikeHtml = /<\w+[^>]*>/m.test(input);
+
+      // If plain text, escape and convert newlines + linkify
+      if (!looksLikeHtml) {
+        const escapeHtml = (s: string) =>
+          s
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+        const linkified = escapeHtml(input).replace(
+          /(https?:\/\/[^\s<>\"]+)/g,
+          '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline break-words">$1<\/a>'
+        );
+
+        // Convert newlines to <br>
+        return linkified.replace(/\n/g, '<br />');
+      }
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(input, 'text/html');
+
+      // Style links
+      doc.querySelectorAll('a').forEach((a) => {
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+        a.classList.add('text-blue-600', 'underline', 'break-words');
+      });
+
+      // Style tables for readability inside the chat bubble
+      doc.querySelectorAll('table').forEach((table) => {
+        table.classList.add(
+          'w-full',
+          'text-sm',
+          'my-3',
+          'rounded-md',
+          'overflow-hidden',
+          'border',
+          'border-gray-300'
+        );
+        table.setAttribute('cellpadding', '0');
+        table.setAttribute('cellspacing', '0');
+        table.removeAttribute('border');
+      });
+      doc.querySelectorAll('thead').forEach((thead) => thead.classList.add('bg-gray-50'));
+      doc.querySelectorAll('tr').forEach((tr) => tr.classList.add('even:bg-gray-50'));
+      doc.querySelectorAll('th').forEach((th) =>
+        th.classList.add('border', 'border-gray-300', 'p-2', 'text-left', 'font-semibold')
+      );
+      doc.querySelectorAll('td').forEach((td) =>
+        td.classList.add('border', 'border-gray-300', 'p-2', 'align-top')
+      );
+
+      // Tidy paragraphs
+      doc.querySelectorAll('p').forEach((p) => p.classList.add('mb-2'));
+
+      return doc.body.innerHTML;
+    } catch (e) {
+      return raw || '';
+    }
+  };
   
   // Helper to load messages
   const loadMessages = async (pageArg = page, statusArg = statusFilter) => {
@@ -119,9 +189,16 @@ export default function ConversationDetail() {
                       </span>
                     )}
                   </div>
-                  <div className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${msg.role === 'bot' ? 'text-gray-700' : 'text-white'}`}>
-                    {msg.message_text}
-                  </div>
+                  {msg.role === 'bot' ? (
+                    <div
+                      className={`text-sm leading-relaxed break-words ${msg.role === 'bot' ? 'text-gray-700' : 'text-white'}`}
+                      dangerouslySetInnerHTML={{ __html: processHtml(msg.message_text || '') }}
+                    />
+                  ) : (
+                    <div className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${msg.role === 'bot' ? 'text-gray-700' : 'text-white'}`}>
+                      {msg.message_text}
+                    </div>
+                  )}
                   {msg.comments && msg.comments.trim() !== '' && (
                     <div className={`mt-3 pt-3 border-t ${msg.role === 'bot' ? 'border-gray-200' : 'border-white/20'}`}>
                       <div className={`text-xs font-semibold mb-1 ${msg.role === 'bot' ? 'text-amber-600' : 'text-amber-300'}`}>
