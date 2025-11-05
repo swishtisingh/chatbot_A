@@ -5,7 +5,7 @@ import logging
 import re
 import time
 from html import unescape
-from typing import Optional
+from typing import Optional, Any, Dict
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query
 from sqlalchemy import text
@@ -93,9 +93,22 @@ def ask(
             v = str(raw).strip().lower()
             if v in {"azure_cqa", "azure-qna", "azure_qna", "qna"}:
                 return "azure_cqa"
-            if v == "rag":
-                return "rag"
+            if v in {"rag_v2", "rag"}:
+                return "rag_v2"
+            if v in {"fallback"}:
+                return "fallback"
+            if v in {"smalltalk"}:
+                return "smalltalk"
+            return v
         if isinstance(obj, dict):
+            meta = obj.get("metadata")
+            if isinstance(meta, dict):
+                pipeline_meta = meta.get("_pipeline")
+                if isinstance(pipeline_meta, dict):
+                    if pipeline_meta.get("rag_status") == "success":
+                        return "rag_v2"
+                    if pipeline_meta.get("cqa_status") == "success":
+                        return "azure_cqa"
             if any(
                 k in obj
                 for k in (
@@ -117,8 +130,19 @@ def ask(
                     "top_docs",
                 )
             ):
-                return "rag"
+                return "rag_v2"
         return "unknown"
+
+    def _canonical_source(value: str) -> str:
+        if value == "azure_cqa":
+            return "azure_cqa"
+        if value in {"rag_v2", "rag"}:
+            return "rag_v2"
+        if value == "fallback":
+            return "fallback"
+        if value:
+            return value
+        return "rag_v2"
 
     def _coalesce_conf(d: dict) -> float:
         try:
@@ -216,21 +240,40 @@ def ask(
         src = "unknown"
     t_norm = time.perf_counter()
 
+    pipeline_meta: Dict[str, Any] = {}
+    if isinstance(ans_result, dict):
+        meta_field = ans_result.get("metadata")
+        if isinstance(meta_field, dict):
+            candidate = meta_field.get("_pipeline")
+            if isinstance(candidate, dict):
+                pipeline_meta = candidate
+    cqa_status = str(pipeline_meta.get("cqa_status", "not_run"))
+    rag_status = str(pipeline_meta.get("rag_status", "not_run"))
+
+    answer_source = _canonical_source(src)
+
     ans_text = _replace_input_placeholder(ans_text, req.question)
     formatted_answer = _format_answer_text(ans_text)
 
     if not formatted_answer:
         formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
-        src = src or "unknown"
-        insert_message(
+        answer_source = answer_source or "rag_v2"
+        bot_mid = insert_message(
             session_id,
             user_id,
             role="bot",
             text_msg=formatted_answer,
             message_html=formatted_answer,
             is_failed=True,
-            answer_source=src,
+            answer_source=answer_source,
             confidence=conf,
+        )
+        logger.info(
+            "[ASK] final_source=%s | cqa=%s | rag=%s | msg_id=%s",
+            answer_source,
+            cqa_status,
+            rag_status,
+            bot_mid,
         )
         elapsed_ms_total = (time.perf_counter() - t0) * 1000
         logger.info(
@@ -250,9 +293,17 @@ def ask(
         role="bot",
         text_msg=formatted_answer,
         message_html=formatted_answer,
-        answer_source=src,
+        answer_source=answer_source,
         confidence=conf,
         message_format="html",
+    )
+
+    logger.info(
+        "[ASK] final_source=%s | cqa=%s | rag=%s | msg_id=%s",
+        answer_source,
+        cqa_status,
+        rag_status,
+        bot_mid,
     )
 
     elapsed_ms_total = (time.perf_counter() - t0) * 1000
@@ -270,7 +321,7 @@ def ask(
         mode="answer",
         answer=formatted_answer,
         message_id=bot_mid,
-        source=src,
+        source=answer_source,
         confidence=conf,
     )
 
