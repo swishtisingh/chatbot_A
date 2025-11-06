@@ -518,16 +518,23 @@ def get_answer_rag(
         )
 
         # Return in legacy format
+        metadata = {
+            "num_results": len(response.search_results),
+            "query_rewritten": response.query_rewritten,
+            "generation_time_ms": response.generation_time_ms,
+            "retrieval_time_ms": response.retrieval_time_ms,
+        }
+        metadata["_pipeline"] = {
+            "workflow": "rag_v2_only",
+            "cqa_status": "not_run",
+            "rag_status": "success",
+        }
+
         return {
             "answer": response.answer,
             "confidenceScore": response.confidence_score,
             "source": response.source,
-            "metadata": {
-                "num_results": len(response.search_results),
-                "query_rewritten": response.query_rewritten,
-                "generation_time_ms": response.generation_time_ms,
-                "retrieval_time_ms": response.retrieval_time_ms
-            }
+            "metadata": metadata,
         }
 
     except Exception as e:

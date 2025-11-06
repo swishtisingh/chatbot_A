@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, text
 import re
 from sqlalchemy.engine import URL
 from dotenv import load_dotenv
+from app.utils.fallback_detector import detect_fallback
 
 
 # --- Load .env from this folder (CWD independent) ---
@@ -139,6 +140,16 @@ def insert_message(
         message_text = text_msg
     if message_text is None:
         raise ValueError("insert_message(): message_text is required (pass message_text=... or text_msg=...).")
+
+    auto_fallback = None
+    if role == "bot" and not is_failed:
+        try:
+            auto_fallback = detect_fallback(message_text)
+        except Exception:
+            auto_fallback = None
+    if auto_fallback:
+        is_failed = True
+        answer_source = "fallback"
 
     # build dynamic column map
     cols = {

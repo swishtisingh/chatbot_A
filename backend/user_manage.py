@@ -260,7 +260,7 @@ def export_all_messages(session_id: str):
     user_meta_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top"})
 
     ws.write(0, 0, "Conversation", hdr)
-    ws.write(0, 1, "Remarks", hdr)
+    ws.write(0, 1, "Comments", hdr)
     ws.write(0, 2, "Status", hdr)
 
     ws.set_column(0, 0, 80)
@@ -269,17 +269,20 @@ def export_all_messages(session_id: str):
 
     row_idx = 1
     for row in rows:
+        role_value = (row.get("role") or "").strip()
+        role = role_value.lower()
+        is_bot = role == "bot"
         raw_html = row.get("message_html")
         raw_text = row.get("MESSAGE_TEXT") or ""
         source_text = raw_html or raw_text
         message_body = _html_to_excel_text(source_text)
-        status = "success" if (row.get("is_failed") or 0) == 0 else "failed"
-        fmt = bot_fmt if (row.get("role") == "bot") else user_fmt
-        meta_fmt = bot_meta_fmt if (row.get("role") == "bot") else user_meta_fmt
+        status = "Failed" if int(row.get("is_failed") or 0) else "Success"
+        fmt = bot_fmt if is_bot else user_fmt
+        meta_fmt = bot_meta_fmt if is_bot else user_meta_fmt
 
         ws.write(row_idx, 0, message_body, fmt)
         ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
-        ws.write(row_idx, 2, status, meta_fmt)
+        ws.write(row_idx, 2, status if is_bot else "", meta_fmt)
         row_idx += 1
 
     wb.close()

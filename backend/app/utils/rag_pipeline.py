@@ -10,7 +10,8 @@ import logging
 import re
 import unicodedata
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
+from copy import deepcopy
 from dotenv import load_dotenv
 from langchain_community.vectorstores import AzureSearch
 from langchain_openai import AzureChatOpenAI
@@ -453,17 +454,35 @@ def get_answer_rag(
         print(qna_response)
         print("**********************")
         if "error" in qna_response or len(qna_response) == 0:
-            print(f"⚠️ QnA failed or returned no results: {qna_response.get('error', 'empty response')}")
+            print(f"�s��,? QnA failed or returned no results: {qna_response.get('error', 'empty response')}")
             try:
-                
                 result = get_answer_rag_v2(
                     query=query,
-                    # conversation_context=conversation_context if conversation_context else None,
                     language=language,
                 )
             except Exception as e:
                 print(e)
                 traceback.print_exc()
+                result = {
+                    "answer": "I do not have enough information.",
+                    "confidenceScore": 0.0,
+                    "source": "rag_v2",
+                    "metadata": {},
+                }
+            if not isinstance(result, dict):
+                result = {
+                    "answer": result,
+                    "confidenceScore": 0.0,
+                    "source": "rag_v2",
+                    "metadata": {},
+                }
+            rag_meta = deepcopy(result.get("metadata") or {})
+            rag_meta["_pipeline"] = {
+                "workflow": "cqa_unavailable_fallback",
+                "cqa_status": "empty",
+                "rag_status": "success",
+            }
+            result["metadata"] = rag_meta
             print(result)
             return result
         print(f"📥 QnA raw response: {qna_response}")
@@ -499,27 +518,53 @@ def get_answer_rag(
             # If confidence is high (>0.80), return QnA answer directly
             if confidence > 0.80 and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
+                meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
+                meta_copy["_pipeline"] = {
+                    "workflow": "cqa_confident",
+                    "cqa_status": "success",
+                    "rag_status": "skipped",
+                }
                 return {
                     "answer": cleaned,
                     "confidenceScore": confidence,
                     "source": "azure_cqa",
                     "qnaId": qna_id,
-                    "metadata": metadata,
+                    "metadata": meta_copy,
                 }
 
             # If confidence is low (<=0.80), fallback to RAG v2
             else:
                 from app.utils.rag_pipeline_v2 import get_answer_rag
-                ans_result = get_answer_rag(
+                rag_result = get_answer_rag(
                     query=query,
                     language=language,
                     session_id=session_id
                 )
-                return {
-                    "answer": ans_result.get("answer"),
-                    "confidenceScore": confidence,
-                    "qnaId": qna_id,
+                if not isinstance(rag_result, dict):
+                    rag_result = {
+                        "answer": rag_result,
+                        "confidenceScore": 0.0,
+                        "source": "rag_v2",
+                        "metadata": {},
+                    }
+                rag_conf = float(rag_result.get("confidenceScore") or rag_result.get("confidence") or 0.0)
+                rag_source = rag_result.get("source") or "rag_v2"
+                rag_meta = deepcopy(rag_result.get("metadata") or {})
+                rag_meta["_pipeline"] = {
+                    "workflow": "cqa_low_confidence_fallback",
+                    "cqa_status": "low_confidence",
+                    "rag_status": "success",
+                }
+                rag_meta["cqa"] = {
+                    "id": qna_id,
+                    "confidence": confidence,
                     "metadata": metadata,
+                }
+                return {
+                    "answer": rag_result.get("answer"),
+                    "confidenceScore": rag_conf,
+                    "source": rag_source,
+                    "metadata": rag_meta,
                 }
             
     except Exception as e:
@@ -555,4 +600,5 @@ def get_answer_rag(
             "confidenceScore": 0.0,
             "source": "fallback",
         }
+
 
