@@ -11,6 +11,7 @@ import io
 import re
 import xlsxwriter
 from html import unescape
+from html.parser import HTMLParser
 
 #----------------------chats-------------------------
 
@@ -200,10 +201,56 @@ def export_all_sessions() -> bytes:
     buf.seek(0)
     return buf.getvalue()
 
+
+class _LinkToMarkdownParser(HTMLParser):
+    """Translate anchor tags into Markdown links while leaving other markup intact."""
+
+    def __init__(self):
+        super().__init__()
+        self._parts: list[str] = []
+        self._anchor_stack: list[str | None] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a":
+            href = None
+            for attr, val in attrs:
+                if attr.lower() == "href":
+                    href = val
+                    break
+            self._anchor_stack.append(href)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._anchor_stack:
+            self._anchor_stack.pop()
+
+    def handle_data(self, data):
+        if not data:
+            return
+        href = self._anchor_stack[-1] if self._anchor_stack else None
+        if href:
+            self._parts.append(f"[{data}]({href})")
+        else:
+            self._parts.append(data)
+
+    def get_text(self) -> str:
+        return "".join(self._parts)
+
+
+def _rewrite_links_to_markdown(html_text: str) -> str:
+    parser = _LinkToMarkdownParser()
+    try:
+        parser.feed(html_text)
+        parser.close()
+        return parser.get_text()
+    except Exception:
+        return html_text
+
+
 def _html_to_excel_text(value: str) -> str:
     if not value:
         return ""
     text = unescape(value)
+    text = _rewrite_links_to_markdown(text)
     text = re.sub(r"(?is)<style[^>]*>.*?</style>", "", text)
     text = re.sub(r"(?is)<script[^>]*>.*?</script>", "", text)
     text = re.sub(r"(?is)<br\s*/?>", "\n", text)
