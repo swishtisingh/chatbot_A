@@ -21,6 +21,7 @@ class HTMLTextExtractor(HTMLParser):
     def __init__(self):
         super().__init__()
         self.text_parts = []
+        # Track the active href so we can emit Markdown links rather than stripping them.
         self.current_link = None
 
     def handle_starttag(self, tag, attrs):
@@ -37,7 +38,11 @@ class HTMLTextExtractor(HTMLParser):
     def handle_data(self, data):
         cleaned = data.strip()
         if cleaned:
-            self.text_parts.append(cleaned)
+            if self.current_link:
+                # Wrap link text using Markdown so downstream renderers keep it clickable.
+                self.text_parts.append(f"[{cleaned}]({self.current_link})")
+            else:
+                self.text_parts.append(cleaned)
 
     def get_text(self) -> str:
         return ' '.join(self.text_parts)
