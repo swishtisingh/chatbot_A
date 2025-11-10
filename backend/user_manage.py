@@ -274,6 +274,37 @@ def _html_to_excel_text(value: str) -> str:
     return text
 
 
+_PARA_SPLIT_RE = re.compile(r"\n{2,}")
+
+
+def _split_for_rows(text: str, max_len: int = 1800) -> list[str]:
+    """
+    Break a long answer into chunks so each chunk maps to one Excel row.
+    Prefer splitting on paragraph gaps; fall back to soft-wrapping by length.
+    """
+    if not text:
+        return [""]
+
+    segments = [seg.strip() for seg in _PARA_SPLIT_RE.split(text) if seg.strip()]
+    if not segments:
+        segments = [text.strip()]
+
+    chunks: list[str] = []
+    for seg in segments:
+        remainder = seg
+        while len(remainder) > max_len:
+            split_idx = remainder.rfind("\n", 0, max_len)
+            if split_idx <= 0:
+                split_idx = remainder.rfind(" ", 0, max_len)
+            if split_idx <= 0:
+                split_idx = max_len
+            chunks.append(remainder[:split_idx].strip())
+            remainder = remainder[split_idx:].lstrip()
+        if remainder:
+            chunks.append(remainder)
+    return chunks or [""]
+
+
 def export_all_messages(session_id: str):
     query = text("""
         SELECT
@@ -327,10 +358,16 @@ def export_all_messages(session_id: str):
         fmt = bot_fmt if is_bot else user_fmt
         meta_fmt = bot_meta_fmt if is_bot else user_meta_fmt
 
-        ws.write(row_idx, 0, message_body, fmt)
-        ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
-        ws.write(row_idx, 2, status if is_bot else "", meta_fmt)
-        row_idx += 1
+        paragraphs = _split_for_rows(message_body)
+        for idx, chunk in enumerate(paragraphs):
+            ws.write(row_idx, 0, chunk, fmt)
+            if idx == 0:
+                ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
+                ws.write(row_idx, 2, status if is_bot else "", meta_fmt)
+            else:
+                ws.write(row_idx, 1, "", meta_fmt)
+                ws.write(row_idx, 2, "", meta_fmt)
+            row_idx += 1
 
     wb.close()
     buf.seek(0)
