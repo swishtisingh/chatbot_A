@@ -505,16 +505,6 @@ def get_answer_rag(
                 or "please choose from menu" in answer_text.lower()
             )
 
-            # soften confidence when user question does not match KB entries
-            try:
-                norm_query = _normalize_for_lang(query, language)
-                kb_questions = best_answer.get("questions") or []
-                exact_match = any(_normalize_for_lang(q, language) == norm_query for q in kb_questions)
-                if not exact_match:
-                    confidence = min(confidence, 0.3)
-            except Exception:
-                pass
-
             # If confidence is high (>0.80), return QnA answer directly
             if confidence > 0.80 and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
