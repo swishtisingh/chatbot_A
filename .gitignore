@@ -17,3 +17,6 @@ venv/
 Thumbs.db
 /frontend/node_modules
 *.idea
+backend/data/confidence_results.csv
+backend/data/confidence_test_queries.csv
+backend/scripts/run_confidence_sweep.py
