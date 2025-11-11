@@ -477,11 +477,14 @@ def get_answer_rag(
                     "metadata": {},
                 }
             rag_meta = deepcopy(result.get("metadata") or {})
-            rag_meta["_pipeline"] = {
+            pipeline_state = deepcopy(rag_meta.get("_pipeline") or {})
+            pipeline_state.update({
                 "workflow": "cqa_unavailable_fallback",
                 "cqa_status": "empty",
                 "rag_status": "success",
-            }
+            })
+            pipeline_state.setdefault("is_fallback", False)
+            rag_meta["_pipeline"] = pipeline_state
             result["metadata"] = rag_meta
             print(result)
             return result
@@ -504,16 +507,6 @@ def get_answer_rag(
                 or "no answer" in answer_text.lower()
                 or "please choose from menu" in answer_text.lower()
             )
-
-            # soften confidence when user question does not match KB entries
-            try:
-                norm_query = _normalize_for_lang(query, language)
-                kb_questions = best_answer.get("questions") or []
-                exact_match = any(_normalize_for_lang(q, language) == norm_query for q in kb_questions)
-                if not exact_match:
-                    confidence = min(confidence, 0.3)
-            except Exception:
-                pass
 
             # If confidence is high (>0.80), return QnA answer directly
             if confidence > 0.80 and not no_meaningful_answer:
@@ -550,11 +543,14 @@ def get_answer_rag(
                 rag_conf = float(rag_result.get("confidenceScore") or rag_result.get("confidence") or 0.0)
                 rag_source = rag_result.get("source") or "rag_v2"
                 rag_meta = deepcopy(rag_result.get("metadata") or {})
-                rag_meta["_pipeline"] = {
+                pipeline_state = deepcopy(rag_meta.get("_pipeline") or {})
+                pipeline_state.update({
                     "workflow": "cqa_low_confidence_fallback",
                     "cqa_status": "low_confidence",
                     "rag_status": "success",
-                }
+                })
+                pipeline_state.setdefault("is_fallback", False)
+                rag_meta["_pipeline"] = pipeline_state
                 rag_meta["cqa"] = {
                     "id": qna_id,
                     "confidence": confidence,

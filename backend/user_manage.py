@@ -11,6 +11,7 @@ import io
 import re
 import xlsxwriter
 from html import unescape
+from html.parser import HTMLParser
 
 #----------------------chats-------------------------
 
@@ -20,6 +21,7 @@ def get_paginated_all_chats(
     from_dt: datetime | None = None,
     to_dt: datetime | None = None,
     user_id: str | None = None,
+    lang: str | None = None,
 ):
     page = max(1, int(page))
     page_size = max(1, min(int(page_size), 100))
@@ -33,12 +35,13 @@ def get_paginated_all_chats(
             s.session_id,
             s.title,
             s.user_id AS owner_user_id,
+            s.lang,
             COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
           FROM sessions s
           LEFT JOIN messages m
             ON m.session_id = s.session_id
           {where_sid}
-          GROUP BY s.session_id, s.title, s.user_id
+          GROUP BY s.session_id, s.title, s.user_id, s.lang
         ),
         fb AS (
           SELECT
@@ -65,6 +68,12 @@ def get_paginated_all_chats(
         where_sub.append("s.user_id = :uid")
         params["uid"] = user_id
 
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"en", "ja", "jp"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        where_sub.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        params["lang"] = lang_value
+
     if from_dt:
         where_outer.append("la.last_activity >= :from_dt")
         params["from_dt"] = from_dt
@@ -86,6 +95,7 @@ def get_paginated_all_chats(
         SELECT
           la.session_id,
           la.title,
+          la.lang,
           DATE(la.last_activity) AS session_date,
           COALESCE(fb.positive_feedback, 0) AS positive_feedback,
           COALESCE(fb.negative_feedback, 0) AS negative_feedback
@@ -200,10 +210,56 @@ def export_all_sessions() -> bytes:
     buf.seek(0)
     return buf.getvalue()
 
+
+class _LinkToMarkdownParser(HTMLParser):
+    """Translate anchor tags into Markdown links while leaving other markup intact."""
+
+    def __init__(self):
+        super().__init__()
+        self._parts: list[str] = []
+        self._anchor_stack: list[str | None] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a":
+            href = None
+            for attr, val in attrs:
+                if attr.lower() == "href":
+                    href = val
+                    break
+            self._anchor_stack.append(href)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._anchor_stack:
+            self._anchor_stack.pop()
+
+    def handle_data(self, data):
+        if not data:
+            return
+        href = self._anchor_stack[-1] if self._anchor_stack else None
+        if href:
+            self._parts.append(f"[{data}]({href})")
+        else:
+            self._parts.append(data)
+
+    def get_text(self) -> str:
+        return "".join(self._parts)
+
+
+def _rewrite_links_to_markdown(html_text: str) -> str:
+    parser = _LinkToMarkdownParser()
+    try:
+        parser.feed(html_text)
+        parser.close()
+        return parser.get_text()
+    except Exception:
+        return html_text
+
+
 def _html_to_excel_text(value: str) -> str:
     if not value:
         return ""
     text = unescape(value)
+    text = _rewrite_links_to_markdown(text)
     text = re.sub(r"(?is)<style[^>]*>.*?</style>", "", text)
     text = re.sub(r"(?is)<script[^>]*>.*?</script>", "", text)
     text = re.sub(r"(?is)<br\s*/?>", "\n", text)
@@ -225,6 +281,37 @@ def _html_to_excel_text(value: str) -> str:
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = text.strip()
     return text
+
+
+_PARA_SPLIT_RE = re.compile(r"\n{2,}")
+
+
+def _split_for_rows(text: str, max_len: int = 1800) -> list[str]:
+    """
+    Break a long answer into chunks so each chunk maps to one Excel row.
+    Prefer splitting on paragraph gaps; fall back to soft-wrapping by length.
+    """
+    if not text:
+        return [""]
+
+    segments = [seg.strip() for seg in _PARA_SPLIT_RE.split(text) if seg.strip()]
+    if not segments:
+        segments = [text.strip()]
+
+    chunks: list[str] = []
+    for seg in segments:
+        remainder = seg
+        while len(remainder) > max_len:
+            split_idx = remainder.rfind("\n", 0, max_len)
+            if split_idx <= 0:
+                split_idx = remainder.rfind(" ", 0, max_len)
+            if split_idx <= 0:
+                split_idx = max_len
+            chunks.append(remainder[:split_idx].strip())
+            remainder = remainder[split_idx:].lstrip()
+        if remainder:
+            chunks.append(remainder)
+    return chunks or [""]
 
 
 def export_all_messages(session_id: str):
@@ -280,10 +367,16 @@ def export_all_messages(session_id: str):
         fmt = bot_fmt if is_bot else user_fmt
         meta_fmt = bot_meta_fmt if is_bot else user_meta_fmt
 
-        ws.write(row_idx, 0, message_body, fmt)
-        ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
-        ws.write(row_idx, 2, status if is_bot else "", meta_fmt)
-        row_idx += 1
+        paragraphs = _split_for_rows(message_body)
+        for idx, chunk in enumerate(paragraphs):
+            ws.write(row_idx, 0, chunk, fmt)
+            if idx == 0:
+                ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
+                ws.write(row_idx, 2, status if is_bot else "", meta_fmt)
+            else:
+                ws.write(row_idx, 1, "", meta_fmt)
+                ws.write(row_idx, 2, "", meta_fmt)
+            row_idx += 1
 
     wb.close()
     buf.seek(0)
