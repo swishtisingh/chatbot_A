@@ -507,6 +507,7 @@ def get_all_chats(
     user_id: str | None = Query(None, description="User email ID"),
     from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
     to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    lang: str | None = Query(None, description="en | ja | all"),
     _: str = Depends(admin_guard),
 ):
     # ---- date range ----
@@ -545,6 +546,7 @@ def get_all_chats(
         from_dt=from_dt,
         to_dt=to_dt,
         user_id=canon_uid,  # None => no user filter
+        lang=lang,
     )
 
 @router.get("/admin/export_sessions")

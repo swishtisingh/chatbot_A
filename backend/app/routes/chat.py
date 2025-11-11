@@ -7,6 +7,8 @@ import time
 from html import unescape
 from typing import Optional, Any, Dict
 
+import markdown
+
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query
 from sqlalchemy import text
 
@@ -41,6 +43,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"])
 _placeholder_re = re.compile(r"\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
 _question_prefix_re = re.compile(r"(^|\n)\s*Q\)\s*\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"<[a-zA-Z/][^>]*>")
 
 
 def _format_answer_text(answer: Optional[str]) -> str:
@@ -49,6 +52,30 @@ def _format_answer_text(answer: Optional[str]) -> str:
 
     text = unescape(answer)
     return text.strip()
+
+
+def _render_answer_html(answer: Optional[str]) -> str:
+    """
+    Return an HTML-safe representation of the answer.
+    If the answer already contains HTML tags, preserve them.
+    Otherwise, treat the text as Markdown and convert to HTML.
+    """
+    if not answer:
+        return ""
+    text = answer.strip()
+    if not text:
+        return ""
+    if _HTML_TAG_RE.search(text):
+        return text
+    try:
+        return markdown.markdown(
+            text,
+            extensions=["extra", "sane_lists"],
+            output_format="html5",
+        )
+    except Exception:
+        # Fallback: basic newline-to-<br> conversion
+        return text.replace("\n", "<br>")
 
 
 def _replace_input_placeholder(text: Optional[str], question: Optional[str]) -> Optional[str]:
@@ -254,16 +281,18 @@ def ask(
 
     ans_text = _replace_input_placeholder(ans_text, req.question)
     formatted_answer = _format_answer_text(ans_text)
+    answer_html = _render_answer_html(ans_text)
 
     if not formatted_answer:
         formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
+        answer_html = _render_answer_html(formatted_answer)
         answer_source = answer_source or "rag_v2"
         bot_mid = insert_message(
             session_id,
             user_id,
             role="bot",
             text_msg=formatted_answer,
-            message_html=formatted_answer,
+            message_html=answer_html,
             is_failed=True,
             answer_source=answer_source,
             confidence=conf,
@@ -292,7 +321,7 @@ def ask(
         user_id,
         role="bot",
         text_msg=formatted_answer,
-        message_html=formatted_answer,
+        message_html=answer_html,
         answer_source=answer_source,
         confidence=conf,
         message_format="html",

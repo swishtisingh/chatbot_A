@@ -21,6 +21,7 @@ def get_paginated_all_chats(
     from_dt: datetime | None = None,
     to_dt: datetime | None = None,
     user_id: str | None = None,
+    lang: str | None = None,
 ):
     page = max(1, int(page))
     page_size = max(1, min(int(page_size), 100))
@@ -34,12 +35,13 @@ def get_paginated_all_chats(
             s.session_id,
             s.title,
             s.user_id AS owner_user_id,
+            s.lang,
             COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
           FROM sessions s
           LEFT JOIN messages m
             ON m.session_id = s.session_id
           {where_sid}
-          GROUP BY s.session_id, s.title, s.user_id
+          GROUP BY s.session_id, s.title, s.user_id, s.lang
         ),
         fb AS (
           SELECT
@@ -66,6 +68,12 @@ def get_paginated_all_chats(
         where_sub.append("s.user_id = :uid")
         params["uid"] = user_id
 
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"en", "ja", "jp"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        where_sub.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        params["lang"] = lang_value
+
     if from_dt:
         where_outer.append("la.last_activity >= :from_dt")
         params["from_dt"] = from_dt
@@ -87,6 +95,7 @@ def get_paginated_all_chats(
         SELECT
           la.session_id,
           la.title,
+          la.lang,
           DATE(la.last_activity) AS session_date,
           COALESCE(fb.positive_feedback, 0) AS positive_feedback,
           COALESCE(fb.negative_feedback, 0) AS negative_feedback
