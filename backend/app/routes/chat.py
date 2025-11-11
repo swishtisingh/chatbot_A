@@ -276,6 +276,7 @@ def ask(
                 pipeline_meta = candidate
     cqa_status = str(pipeline_meta.get("cqa_status", "not_run"))
     rag_status = str(pipeline_meta.get("rag_status", "not_run"))
+    is_pipeline_fallback = bool(pipeline_meta.get("is_fallback"))
 
     answer_source = _canonical_source(src)
 
@@ -287,6 +288,7 @@ def ask(
         formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         answer_html = _render_answer_html(formatted_answer)
         answer_source = answer_source or "rag_v2"
+        is_pipeline_fallback = True
         bot_mid = insert_message(
             session_id,
             user_id,
@@ -316,6 +318,8 @@ def ask(
         )
         raise HTTPException(status_code=404, detail="No answer found")
 
+    response_mode = "fallback" if is_pipeline_fallback else "answer"
+
     bot_mid = insert_message(
         session_id,
         user_id,
@@ -325,6 +329,7 @@ def ask(
         answer_source=answer_source,
         confidence=conf,
         message_format="html",
+        is_failed=bool(is_pipeline_fallback),
     )
 
     logger.info(
@@ -347,7 +352,7 @@ def ask(
     )
 
     return AskResponse(
-        mode="answer",
+        mode=response_mode,
         answer=formatted_answer,
         message_id=bot_mid,
         source=answer_source,

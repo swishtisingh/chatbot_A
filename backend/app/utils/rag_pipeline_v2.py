@@ -45,6 +45,7 @@ AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
 AZURE_OPENAI_CHAT_DEPLOYMENT = os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")
 AZURE_OPENAI_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
+RAG_LOW_CONFIDENCE_THRESHOLD = float(os.getenv("RAG_LOW_CONFIDENCE_THRESHOLD", "0.03"))
 
 # Logging
 logging.basicConfig(
@@ -80,6 +81,7 @@ class RAGResponse:
     query_rewritten: Optional[str] = None
     generation_time_ms: int = 0
     retrieval_time_ms: int = 0
+    is_low_confidence: bool = False
 
 
 # ============================================================================
@@ -365,10 +367,14 @@ Using only the information above, provide a clear and helpful answer for the emp
             return fallback_msg, 0.4
 
         top_score = search_results[0].rerank_score or search_results[0].score or 0.0
-        avg_top3 = sum(
-            (res.rerank_score or res.score or 0.0) for res in search_results[:3]
-        ) / min(3, len(search_results))
-        confidence = min(0.95, max(0.4, (top_score + avg_top3) / 2))
+        confidence = top_score
+
+        fallback_strings = {
+            "i apologize, but i couldn't find specific information about that. please contact the hr service desk for assistance.",
+            "i do not have enough information.",
+        }
+        if answer_text.strip().lower() in fallback_strings:
+            confidence = 0.0
 
         return answer_text, confidence
 
@@ -440,6 +446,7 @@ Using only the information above, provide a clear and helpful answer for the emp
             conversation_context=conversation_context,
             language=language
         )
+        is_low_confidence = confidence < RAG_LOW_CONFIDENCE_THRESHOLD
 
         # Calculate total time
         total_time_ms = int((time.time() - start_time) * 1000)
@@ -452,7 +459,8 @@ Using only the information above, provide a clear and helpful answer for the emp
             search_results=search_results,
             query_rewritten=rewritten_query if rewritten_query != query else None,
             generation_time_ms=total_time_ms,
-            retrieval_time_ms=retrieval_time_ms
+            retrieval_time_ms=retrieval_time_ms,
+            is_low_confidence=is_low_confidence,
         )
 
         logger.info(f"✅ RAG complete in {total_time_ms}ms (confidence: {confidence:.2f})")
@@ -528,6 +536,7 @@ def get_answer_rag(
             "workflow": "rag_v2_only",
             "cqa_status": "not_run",
             "rag_status": "success",
+            "is_fallback": response.is_low_confidence,
         }
 
         return {
@@ -543,7 +552,15 @@ def get_answer_rag(
         return {
             "answer": error_msg,
             "confidenceScore": 0.0,
-            "source": "error"
+            "source": "error",
+            "metadata": {
+                "_pipeline": {
+                    "workflow": "rag_v2_error",
+                    "cqa_status": "not_run",
+                    "rag_status": "failed",
+                    "is_fallback": True,
+                }
+            },
         }
 
 
