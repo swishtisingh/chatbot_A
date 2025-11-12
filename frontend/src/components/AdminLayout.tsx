@@ -20,7 +20,9 @@ const AdminLayoutContent: React.FC = () => {
   const handleLogout = () => {
     localStorage.clear();
     sessionStorage.clear();
-    window.location.href = '/login';
+    // Redirect to OAuth2 logout to clear the OAuth session
+    // This will log out from Microsoft and redirect back to login page
+    window.location.href = '/oauth2/sign_out?rd=/login';
   };
 
   // Protect against manual URL changes

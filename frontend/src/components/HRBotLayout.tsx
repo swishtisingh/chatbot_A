@@ -48,6 +48,10 @@ const HRBotLayout = () => {
     setActiveSessionId(null);
     setCurrentSessionId('');
     console.log('🔴 User logged out - all session data cleared');
+
+    // Redirect to OAuth2 logout to clear the OAuth session
+    // This will log out from Microsoft and redirect back to login page
+    window.location.href = '/oauth2/sign_out?rd=/login';
   };
 
   // Protect against manual URL changes (but NOT for admin routes)
@@ -339,7 +343,7 @@ const HRBotLayout = () => {
 
   const handleLogout = () => {
     handleLogoutInternal();
-    safeNavigate("/login");
+    // No need to navigate here as handleLogoutInternal redirects to OAuth2 logout
   };
 
   const handleChatSelect = (sessionData) => {
