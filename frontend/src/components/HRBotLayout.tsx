@@ -26,7 +26,7 @@ const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState("English");
+  const [selectedLanguage, setSelectedLanguage] = useState("Japanese");
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     // Check localStorage for authentication state on component mount
     return localStorage.getItem('isAuthenticated') === 'true';
@@ -207,8 +207,8 @@ const HRBotLayout = () => {
         setSelectedLanguage("English");
         document.title = 'Jinji-san - HR Chatbot';
       } else if (location.pathname === "/") {
-        // Redirect root path to default English chatbot
-        safeNavigate("/hr-bot-en", { replace: true });
+        // Redirect root path to default Japanese chatbot
+        safeNavigate("/hr-bot-ja", { replace: true });
       }
     }
   }, [location.pathname, isAuthenticated, safeNavigate]);
@@ -265,8 +265,8 @@ const HRBotLayout = () => {
     console.log('🟢 Login - cleared old authorized path');
 
     setIsAuthenticated(true);
-    // Route to home page after login (default English)
-    safeNavigate("/hr-bot-en");
+    // Route to home page after login (default Japanese)
+    safeNavigate("/hr-bot-ja");
   };
 
   const handleLogout = () => {
