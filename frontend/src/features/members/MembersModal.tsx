@@ -50,18 +50,18 @@ export default function MembersModal({ trigger, onAdd, selectedLanguage }: Props
   const handleAdd = async () => {
     let valid = true;
     if (!name.trim()) {
-      setNameError("Full name is required field.");
+      setNameError(t('fullNameRequired'));
       valid = false;
     }
     if (!email.trim()) {
-      setEmailError("Email ID is required field.");
+      setEmailError(t('emailRequired'));
       valid = false;
     } else if (!emailRegex.test(email.trim())) {
-      setEmailError("Please enter a valid email address.");
+      setEmailError(t('validEmail'));
       valid = false;
     }
     if (!role) {
-      setRoleError("Role is required field.");
+      setRoleError(t('roleRequired'));
       valid = false;
     }
     if (!valid) return;
@@ -112,7 +112,7 @@ export default function MembersModal({ trigger, onAdd, selectedLanguage }: Props
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
-                setNameError(e.target.value.trim() ? "" : "Full name is required field.");
+                setNameError(e.target.value.trim() ? "" : t('fullNameRequired'));
               }}
               placeholder= {t('Enterfullname')}
               className="rounded-md border border-gray-200 px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -127,9 +127,9 @@ export default function MembersModal({ trigger, onAdd, selectedLanguage }: Props
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (!e.target.value.trim()) {
-                  setEmailError("Email ID is required field.");
+                  setEmailError(t('emailRequired'));
                 } else if (!emailRegex.test(e.target.value.trim())) {
-                  setEmailError("Please enter a valid email address.");
+                  setEmailError(t('validEmail'));
                 } else {
                   setEmailError("");
                 }

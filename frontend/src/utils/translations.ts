@@ -183,7 +183,12 @@ export const translations = {
     Enterfullname : "Enter full name",
     EnteremailID : "Enter email ID",
     Selectarole : "Select a role",
-    AddMember : " Add Member"
+    AddMember : " Add Member",
+    validEmail : "Please enter a valid email address.",
+    emailRequired : "Email ID is required field.",
+    fullNameRequired : "Full name is required field.",
+    memberMessage : "Only super admin can add members",
+    roleRequired : "Role is required field."
 
 
   },
@@ -371,7 +376,12 @@ export const translations = {
     Enterfullname : "フルネームを入力してください",
     EnteremailID : "メールIDを入力してください",
     Selectarole : "役割を選択してください",
-    AddMember : "メンバーを追加"
+    AddMember : "メンバーを追加",
+    validEmail : "有効なメールアドレスを入力してください。",
+    emailRequired : "メール ID は必須フィールドです。",
+    fullNameRequired : "フルネームは必須フィールドです。",
+    memberMessage : "スーパー管理者のみがメンバーを追加できます",
+    roleRequired : "役割は必須フィールドです。"
  
   }
 };

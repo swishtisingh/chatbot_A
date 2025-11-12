@@ -35,9 +35,9 @@ const Snackbar: React.FC<SnackbarProps> = ({
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-[60]">
+    <div className="fixed top-6 right-6 z-[60]">
       <div
-        className={`relative flex items-center gap-3 px-4 py-3 rounded-lg bg-white border border-gray-200 shadow-sm max-w-sm ${textColor[variant]}`}
+        className={`relative flex items-center gap-3 px-4 py-3 rounded-lg bg-white border border-gray-200 shadow-lg max-w-sm ${textColor[variant]}`}
         role="status"
         aria-live="polite"
       >

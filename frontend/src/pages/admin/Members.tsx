@@ -86,6 +86,12 @@ const Members: React.FC = () => {
   }, []);
 
   const handleAdd = async (name: string, email: string, role: string) => {
+    // Validate user role
+    if (userRole !== 'super_admin') {
+      setSnackbar({ open: true, message: t('memberMessage'), variant: "error" });
+      return;
+    }
+
     // Show loader for the whole add + refetch cycle (match Conversations pattern)
     setLoading(true);
     setError(null);
@@ -127,10 +133,14 @@ const Members: React.FC = () => {
       }
     } catch (err: any) {
       const code = err?.code || err?.message;
+      const errorMessage = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
+
       if (code === "email_already_exists") {
         setSnackbar({ open: true, message: "Email ID already exists", variant: "error" });
+      } else if (errorMessage.includes('forbidden') || errorMessage.includes('super_admin')) {
+        setSnackbar({ open: true, message: t('memberMessage'), variant: "error" });
       } else {
-        setError(err.message);
+        setSnackbar({ open: true, message: err.message || "Failed to add member", variant: "error" });
       }
     } finally {
       setLoading(false);
