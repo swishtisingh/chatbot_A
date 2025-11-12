@@ -272,11 +272,12 @@ export interface GetAllChatsResponse {
 // }
 
 // 8010 variant with user_id and date range
-export async function getAllChats({ page = 1, page_size = 10, adminEmail, user_id, from_date, to_date }: { page?: number; page_size?: number; adminEmail: string; user_id?: string | number; from_date?: string; to_date?: string; }): Promise<GetAllChatsResponse> {
+export async function getAllChats({ page = 1, page_size = 10, adminEmail, user_id, from_date, to_date, lang = 'all' }: { page?: number; page_size?: number; adminEmail: string; user_id?: string | number; from_date?: string; to_date?: string; lang?: string }): Promise<GetAllChatsResponse> {
   const userIdPart = user_id ? `&user_id=${encodeURIComponent(String(user_id))}` : '';
   const fromPart = from_date ? `&from_date=${encodeURIComponent(from_date)}` : '';
   const toPart = to_date ? `&to_date=${encodeURIComponent(to_date)}` : '';
-  const url = `${API_BASE_URL}/admin/allchats?page=${page}&page_size=${page_size}${userIdPart}${fromPart}${toPart}`;
+  const langPart = lang ? `&lang=${encodeURIComponent(lang)}` : '';
+  const url = `${API_BASE_URL}/admin/allchats?page=${page}&page_size=${page_size}${userIdPart}${fromPart}${toPart}${langPart}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
