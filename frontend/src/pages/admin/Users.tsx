@@ -154,7 +154,7 @@ const ICONS = {
                 }}
               >
                 <GoDownload className="text-base" aria-hidden="true" />
-                {t("export")}
+                {t("exportButton")}
               </button>
 
               {/* Status dropdown */}

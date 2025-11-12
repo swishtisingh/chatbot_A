@@ -261,7 +261,7 @@ const Members: React.FC = () => {
                       setOpenMenuId(null); // close after action
                     }}
                   >
-                    {row.is_active ? "Inactive" : "Active"}
+                    {row.is_active ? t('inactive') : t('active')}
                   </button>
                 </div>
               </div>
@@ -288,7 +288,7 @@ const Members: React.FC = () => {
         {/* Header row */}
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-5">
           <h2 className="text-2xl font-semibold">{t("members")}</h2>
-          {trigger && <MembersModal trigger={trigger} onAdd={handleAdd} />}
+          {trigger && <MembersModal trigger={trigger} onAdd={handleAdd} selectedLanguage={selectedLanguage} />}
         </div>
 
 

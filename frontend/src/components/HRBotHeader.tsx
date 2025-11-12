@@ -287,7 +287,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 className="flex items-center gap-2 px-3 py-2 bg-[#F6F6F6] hover:bg-gray-50 rounded-full transition-colors"
               >
                 <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
-                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>{t('Dashboard')} </span>
               </Button>
             ) : (
               // Show HR Chatbot button on dashboard page
@@ -297,7 +297,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 className="flex items-center gap-2 px-3 py-2 bg-[#F6F6F6] hover:bg-gray-100 rounded-full transition-colors"
               >
                 <MessageSquare className="w-4 h-4" style={{ color: '#006F88' }} />
-                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>HR Chatbot</span>
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>{t('HRChatbot')}</span>
               </Button>
             )}
           </>

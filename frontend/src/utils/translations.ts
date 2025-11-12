@@ -172,6 +172,20 @@ export const translations = {
     sortBy: "Sort By",
     allMessages: "All Messages",
 
+    Dashboard : "Dashboard",
+    HRChatbot : "HR Chatbot",
+    LanguageHR : "Language",
+    DateRange : "Date Range",
+    EnteruserID : "Enter user ID",
+    FullName : "Full Name",
+    EmailID : "Email ID",
+    Role : "Role",
+    Enterfullname : "Enter full name",
+    EnteremailID : "Enter email ID",
+    Selectarole : "Select a role",
+    AddMember : " Add Member"
+
+
   },
 
   Japanese: {
@@ -346,6 +360,19 @@ export const translations = {
     sortBy: "ソート",
     allMessages: "すべてのメッセージ",
 
+    Dashboard : "ダッシュボード",
+    HRChatbot : "人事チャットボット",
+    LanguageHR : "言語",
+    DateRange : "日付範囲",
+    EnteruserID : "ユーザーIDを入力してください",
+    FullName : "フルネーム",
+    EmailID : "メールID",
+    Role : "役割",
+    Enterfullname : "フルネームを入力してください",
+    EnteremailID : "メールIDを入力してください",
+    Selectarole : "役割を選択してください",
+    AddMember : "メンバーを追加"
+ 
   }
 };
 

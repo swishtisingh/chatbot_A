@@ -39,15 +39,16 @@ function ActionButton() {
 }
 
 export default function Conversations() {
-  const LANGUAGES = [
-    { value: "all", label: "All" },
-    { value: "en", label: "English" },
-    { value: "ja", label: "Japanese" },
-  ];
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const navigate = useSafeNavigate();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
+
+  const LANGUAGES = [
+    { value: "all", label: t('all') },
+    { value: "en", label: t('english') },
+    { value: "ja", label: t('japanese') },
+  ];
   
   // Get admin email from sessionStorage
   const adminEmail = getAdminEmail();
@@ -224,7 +225,7 @@ export default function Conversations() {
             </label>
             <input
               type="text"
-              placeholder="Enter user ID"
+              placeholder= {t('EnteruserID')}
               value={filters.userId}
               onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] focus:border-transparent"
@@ -234,13 +235,13 @@ export default function Conversations() {
 
           {/* Language Dropdown (Custom) */}
           <div className="w-full relative">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Language</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">{t('LanguageHR')} </label>
             <button
               type="button"
               className="px-3 py-2 rounded-md border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] text-left w-full flex items-center justify-between"
               onClick={() => setLangDropdownOpen((open) => !open)}
             >
-              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || "All"}</span>
+              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || t('all')}</span>
               <svg className="w-4 h-4 ml-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
             </button>
             <CustomDropdown
@@ -261,7 +262,7 @@ export default function Conversations() {
           {/* Date Range Filters */}
           <div className="w-full">
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Date Range
+              {t('DateRange')}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="relative rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
@@ -347,7 +348,7 @@ export default function Conversations() {
             </label>
             <input
               type="text"
-              placeholder="Enter user ID"
+              placeholder={t('EnteruserID')}
               value={filters.userId}
               onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] focus:border-transparent"
@@ -357,13 +358,13 @@ export default function Conversations() {
 
           {/* Language Dropdown (Custom) */}
           <div className="flex-1 relative">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Language</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">{t('LanguageHR')}</label>
             <button
               type="button"
               className="px-3 py-2 rounded-md border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] text-left w-full flex items-center justify-between"
               onClick={() => setLangDropdownOpen((open) => !open)}
             >
-              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || "All"}</span>
+              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || t('all')}</span>
               <svg className="w-4 h-4 ml-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
             </button>
             <CustomDropdown
@@ -384,7 +385,7 @@ export default function Conversations() {
           {/* Date Range Filters */}
           <div className="flex-1">
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Date Range
+              {t('DateRange')}
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1 rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
