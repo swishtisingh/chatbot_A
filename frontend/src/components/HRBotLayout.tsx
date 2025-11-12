@@ -42,11 +42,13 @@ const HRBotLayout = () => {
   // Handle logout
   const handleLogoutInternal = () => {
     setIsAuthenticated(false);
-    // Clear all storage including authorized path
-    localStorage.clear();
-    sessionStorage.clear();
     setActiveSessionId(null);
     setCurrentSessionId('');
+
+    // Clear all storage including authorized path and auth flags
+    localStorage.clear();
+    sessionStorage.clear();
+
     console.log('🔴 User logged out - all session data cleared');
 
     // Redirect to OAuth2 logout to clear the OAuth session
