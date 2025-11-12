@@ -126,20 +126,28 @@ def get_paginated_all_chats(
         "data": rows,
     }
 
-def export_all_sessions() -> bytes:
+def export_all_sessions(
+    *,
+    user_id: str | None = None,
+    from_dt: datetime | None = None,
+    to_dt: datetime | None = None,
+    lang: str | None = None,
+) -> bytes:
     """
     Return an Excel (xlsx) export of sessions matching the Conversations table.
     Columns: Chat Title, Date, Positive Ratings, Negative Ratings
     """
-    sql = text("""
+    base_cte = """
         WITH last_act AS (
           SELECT
             s.session_id,
             s.title,
+            s.user_id AS owner_user_id,
             COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
           FROM sessions s
           LEFT JOIN messages m ON m.session_id = s.session_id
-          GROUP BY s.session_id, s.title
+          {where_sessions}
+          GROUP BY s.session_id, s.title, s.user_id
         ),
         fb AS (
           SELECT
@@ -149,19 +157,56 @@ def export_all_sessions() -> bytes:
           FROM feedback f
           GROUP BY f.session_id
         )
+    """
+
+    where_sessions = []
+    where_final = [
+        "NULLIF(TRIM(la.title), '') IS NOT NULL",
+        "la.title <> 'New chat'",
+    ]
+    params: Dict[str, Any] = {}
+
+    if user_id:
+        where_sessions.append("s.user_id = :uid")
+        params["uid"] = user_id
+
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"ja", "jp", "en"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        where_sessions.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        params["lang"] = lang_value
+
+    if from_dt:
+        where_final.append("la.last_activity >= :from_dt")
+        params["from_dt"] = from_dt
+    if to_dt:
+        where_final.append("la.last_activity < :to_dt")
+        params["to_dt"] = to_dt
+
+    where_sessions_sql = ""
+    if where_sessions:
+        where_sessions_sql = "WHERE " + " AND ".join(where_sessions)
+
+    final_where_sql = ""
+    if where_final:
+        final_where_sql = "WHERE " + " AND ".join(where_final)
+
+    sql = text(f"""
+        {base_cte.format(where_sessions=where_sessions_sql)}
         SELECT
-          la.session_id,                                -- we SELECT it but won't write it
+          la.session_id,
           la.title,
           DATE(la.last_activity) AS session_date,
           COALESCE(fb.positive_feedback, 0) AS positive_feedback,
           COALESCE(fb.negative_feedback, 0) AS negative_feedback
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
+        {final_where_sql}
         ORDER BY la.last_activity DESC
     """)
 
     with ENGINE.begin() as conn:
-        rows = conn.execute(sql).mappings().all()
+        rows = conn.execute(sql, params).mappings().all()
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})

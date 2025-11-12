@@ -232,16 +232,18 @@ def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(defa
         ).mappings().first()
         target_chat_uid = tgt["user_id"] if tgt else None
 
+        existing_member = cx.execute(
+            text("SELECT id FROM project_members WHERE LOWER(email)=LOWER(:em) LIMIT 1"),
+            {"em": str(body.email).lower()},
+        ).scalar()
+        if existing_member:
+            raise HTTPException(status_code=400, detail="member_already_exists")
+
         cx.execute(
             text(
                 """
                 INSERT INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
                 VALUES (:n, :em, :r, :ia, :by, UTC_TIMESTAMP(), :cuid)
-                ON DUPLICATE KEY UPDATE
-                  role = VALUES(role),
-                  is_active = VALUES(is_active),
-                  name = COALESCE(VALUES(name), name),
-                  chat_user_id = COALESCE(VALUES(chat_user_id), chat_user_id)
                 """
             ),
             {
@@ -550,8 +552,33 @@ def get_all_chats(
     )
 
 @router.get("/admin/export_sessions")
-async def export_sessions_to_csv(_: str = Depends(admin_guard)):
-    xlsx_data = export_all_sessions()
+async def export_sessions_to_csv(
+    user_id: str | None = Query(None, description="User email ID"),
+    lang: str | None = Query(None, description="en | ja | all"),
+    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    _: str = Depends(admin_guard),
+):
+    canon_uid: str | None = None
+    if user_id:
+        email = user_id.strip()
+        with ENGINE.begin() as cx:
+            canon_uid = cx.execute(
+                text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
+                {"email": email},
+            ).scalar()
+            if not canon_uid:
+                raise HTTPException(status_code=404, detail="user_not_found")
+
+    from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
+    to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
+
+    xlsx_data = export_all_sessions(
+        user_id=canon_uid,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        lang=lang,
+    )
     return Response(
         content=xlsx_data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
