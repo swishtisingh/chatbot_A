@@ -163,8 +163,10 @@ def admin_members_list(
         params["status"] = int(status)
 
     if q:
-        where.append("(name LIKE CONCAT('%',:q,'%') OR email LIKE CONCAT('%',:q,'%'))")
-        params["q"] = q
+        q_norm = q.strip().lower()
+        if q_norm:
+            where.append("(LOWER(name) LIKE :qprefix OR LOWER(email) LIKE :qprefix)")
+            params["qprefix"] = f"{q_norm}%"
 
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
 
@@ -386,8 +388,12 @@ def users_list(
         wheres.append("pm.is_active = 0")
 
     if q:
-        wheres.append("(pm.name LIKE :q OR pm.email LIKE :q)")
-        params["q"] = f"%{q.strip()}%"
+        q_norm = q.strip().lower()
+        if q_norm:
+            wheres.append(
+                "(LOWER(pm.name) LIKE :qprefix OR LOWER(pm.email) LIKE :qprefix)"
+            )
+            params["qprefix"] = f"{q_norm}%"
 
     where_sql = ("WHERE " + " AND ".join(wheres)) if wheres else ""
 
