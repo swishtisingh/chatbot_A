@@ -26,7 +26,10 @@ const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState("Japanese");
+  const [selectedLanguage, setSelectedLanguage] = useState(() => {
+    // Initialize from localStorage, default to Japanese
+    return localStorage.getItem('appLanguage') || 'Japanese';
+  });
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     // Check localStorage for authentication state on component mount
     return localStorage.getItem('isAuthenticated') === 'true';
@@ -196,19 +199,75 @@ const HRBotLayout = () => {
     }
   }, [isAuthenticated, isCheckingAuth]);
 
+  // Listen for language changes from admin dashboard
+  useEffect(() => {
+    const handleLanguageChangeFromStorage = () => {
+      const newLanguage = localStorage.getItem('appLanguage');
+      if (newLanguage && newLanguage !== selectedLanguage) {
+        setSelectedLanguage(newLanguage);
+        // Update URL based on the new language
+        if (newLanguage === "Japanese") {
+          safeNavigate("/hr-bot-ja", { replace: true });
+        } else {
+          safeNavigate("/hr-bot-en", { replace: true });
+        }
+      }
+    };
+
+    window.addEventListener('languageChange', handleLanguageChangeFromStorage);
+    window.addEventListener('storage', handleLanguageChangeFromStorage);
+
+    return () => {
+      window.removeEventListener('languageChange', handleLanguageChangeFromStorage);
+      window.removeEventListener('storage', handleLanguageChangeFromStorage);
+    };
+  }, [selectedLanguage, safeNavigate]);
+
   // Set language based on URL - NOTE: Manual URL changes are blocked by useUrlProtection hook
   useEffect(() => {
     if (isAuthenticated) {
-      // Set language based on URL and update page title
+      // First check if we need to sync with localStorage (e.g., coming from admin dashboard)
+      const storedLanguage = localStorage.getItem('appLanguage');
+
+      // Determine which language should be active
+      let targetLanguage = null;
       if (location.pathname === "/hr-bot-ja") {
-        setSelectedLanguage("Japanese");
-        document.title = 'じんじさん - HRチャットボット';
+        targetLanguage = "Japanese";
       } else if (location.pathname === "/hr-bot-en") {
-        setSelectedLanguage("English");
-        document.title = 'Jinji-san - HR Chatbot';
+        targetLanguage = "English";
       } else if (location.pathname === "/") {
-        // Redirect root path to default Japanese chatbot
-        safeNavigate("/hr-bot-ja", { replace: true });
+        // Redirect to the language stored in localStorage or default Japanese
+        const langToUse = storedLanguage || "Japanese";
+        if (langToUse === "Japanese") {
+          safeNavigate("/hr-bot-ja", { replace: true });
+        } else {
+          safeNavigate("/hr-bot-en", { replace: true });
+        }
+        return;
+      }
+
+      // If we have a target language from URL
+      if (targetLanguage) {
+        // If stored language differs from URL, update URL to match stored language
+        if (storedLanguage && storedLanguage !== targetLanguage) {
+          if (storedLanguage === "Japanese") {
+            safeNavigate("/hr-bot-ja", { replace: true });
+          } else {
+            safeNavigate("/hr-bot-en", { replace: true });
+          }
+          return;
+        }
+
+        // Update state and localStorage
+        setSelectedLanguage(targetLanguage);
+        localStorage.setItem('appLanguage', targetLanguage);
+
+        // Update page title
+        if (targetLanguage === "Japanese") {
+          document.title = 'じんじさん - HRチャットボット';
+        } else {
+          document.title = 'Jinji-san - HR Chatbot';
+        }
       }
     }
   }, [location.pathname, isAuthenticated, safeNavigate]);
@@ -249,6 +308,10 @@ const HRBotLayout = () => {
       sidebarRef.current.setSelectedSession(null);
     }
 
+    // Save language to localStorage and dispatch event for admin dashboard
+    localStorage.setItem('appLanguage', language);
+    window.dispatchEvent(new Event('languageChange'));
+
     // Session creation removed - will be created when user clicks input box
 
     // Update URL based on language
@@ -263,6 +326,11 @@ const HRBotLayout = () => {
     // Clear any old session data from previous sessions
     sessionStorage.removeItem('hr_authorized_path');
     console.log('🟢 Login - cleared old authorized path');
+
+    // Set default language to Japanese on login if not already set
+    if (!localStorage.getItem('appLanguage')) {
+      localStorage.setItem('appLanguage', 'Japanese');
+    }
 
     setIsAuthenticated(true);
     // Route to home page after login (default Japanese)

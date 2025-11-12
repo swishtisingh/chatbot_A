@@ -50,6 +50,8 @@ const AdminLayoutContent: React.FC = () => {
 
   const handleLanguageChange = (language: string) => {
     setSelectedLanguage(language);
+    // Dispatch event to notify chatbot about language change
+    window.dispatchEvent(new Event('languageChange'));
   };
 
   return (
