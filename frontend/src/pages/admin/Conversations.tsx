@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import CustomDropdown from "./components/CustomDropdown";
 import DataTable from "./components/DataTable";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
@@ -38,6 +39,12 @@ function ActionButton() {
 }
 
 export default function Conversations() {
+  const LANGUAGES = [
+    { value: "all", label: "All" },
+    { value: "en", label: "English" },
+    { value: "ja", label: "Japanese" },
+  ];
+  const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const navigate = useSafeNavigate();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
@@ -48,6 +55,7 @@ export default function Conversations() {
     userId: "",
     fromDate: "",
     toDate: "",
+    lang: "all",
   });
   const [rows, setRows] = useState<ChatRow[]>([]);
   const [page, setPage] = useState(1);
@@ -163,6 +171,7 @@ export default function Conversations() {
         user_id: filters.userId ? filters.userId : undefined,
         from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
         to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+        lang: filters.lang || "all",
       });
       if (ignore) return;
       const filtered = (res.data || []).filter((d: any) => {
@@ -198,7 +207,7 @@ export default function Conversations() {
   }, [page]);
 
   const resetFilters = () => {
-    setFilters({ userId: "", fromDate: "", toDate: "" });
+    setFilters({ userId: "", fromDate: "", toDate: "", lang: "all" });
     setFilterError("");
   };
 
@@ -220,6 +229,25 @@ export default function Conversations() {
               onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] focus:border-transparent"
               aria-label="Filter by user ID"
+            />
+          </div>
+
+          {/* Language Dropdown (Custom) */}
+          <div className="w-full relative">
+            <label className="block text-sm font-medium text-gray-700 mb-2">Language</label>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-md border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] text-left w-full flex items-center justify-between"
+              onClick={() => setLangDropdownOpen((open) => !open)}
+            >
+              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || "All"}</span>
+              <svg className="w-4 h-4 ml-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+            </button>
+            <CustomDropdown
+              open={langDropdownOpen}
+              options={LANGUAGES}
+              onSelect={val => { setFilters({ ...filters, lang: val }); setLangDropdownOpen(false); }}
+              onClose={() => setLangDropdownOpen(false)}
             />
           </div>
 
@@ -327,12 +355,31 @@ export default function Conversations() {
             />
           </div>
 
+          {/* Language Dropdown (Custom) */}
+          <div className="flex-1 relative">
+            <label className="block text-sm font-medium text-gray-700 mb-2">Language</label>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-md border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] text-left w-full flex items-center justify-between"
+              onClick={() => setLangDropdownOpen((open) => !open)}
+            >
+              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || "All"}</span>
+              <svg className="w-4 h-4 ml-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+            </button>
+            <CustomDropdown
+              open={langDropdownOpen}
+              options={LANGUAGES}
+              onSelect={val => { setFilters({ ...filters, lang: val }); setLangDropdownOpen(false); }}
+              onClose={() => setLangDropdownOpen(false)}
+            />
+          </div>
+
           {/* Separator */}
-          <div className="flex items-center justify-center text-gray-500 text-xs font-medium py-3">
+          {/* <div className="flex items-center justify-center text-gray-500 text-xs font-medium py-3">
             <div className="h-px w-8 bg-gray-300" />
             <span className="mx-2 whitespace-nowrap">OR</span>
             <div className="h-px w-8 bg-gray-300" />
-          </div>
+          </div> */}
 
           {/* Date Range Filters */}
           <div className="flex-1">
