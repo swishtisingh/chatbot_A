@@ -154,8 +154,27 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       const hasHtmlTags = /<[^>]+>/.test(processed);
 
       if (hasHtmlTags) {
-        // Content already has HTML tags, return as-is
-        return { content: processed, isHtml: true };
+        // Content already has HTML tags, ensure links open in new tab
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = processed;
+
+        // Find all anchor tags and add target="_blank" if not present
+        const links = tempDiv.querySelectorAll('a');
+        links.forEach(link => {
+          const href = link.getAttribute('href');
+
+          // Only modify if href exists and is not empty
+          if (href && href !== 'undefined' && href.trim() !== '') {
+            if (!link.getAttribute('target')) {
+              link.setAttribute('target', '_blank');
+              link.setAttribute('rel', 'noopener noreferrer');
+            }
+          } else {
+            console.warn('Found link with invalid href:', link.outerHTML);
+          }
+        });
+
+        return { content: tempDiv.innerHTML, isHtml: true };
       }
 
       // Check if content has markdown formatting
@@ -164,13 +183,42 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
       if (hasMarkdown || processed.includes('\n')) {
         // Use marked library to convert markdown to HTML
         try {
+          // Configure custom renderer to open links in new tab
+          const renderer = new marked.Renderer();
+          const originalLinkRenderer = renderer.link.bind(renderer);
+
+          renderer.link = function(href, title, text) {
+            // Handle both old and new marked API - check if href is an object (new API)
+            let url, linkTitle, linkText;
+            if (typeof href === 'object' && href !== null) {
+              // New marked API (v4+)
+              url = href.href || '';
+              linkTitle = href.title || '';
+              linkText = href.text || '';
+            } else {
+              // Old marked API
+              url = href || '';
+              linkTitle = title || '';
+              linkText = text || '';
+            }
+
+            // Ensure url is not empty and is valid
+            if (!url || url === 'undefined') {
+              console.warn('Invalid link URL:', { href, title, text });
+              return linkText; // Return just the text if URL is invalid
+            }
+
+            const titleAttr = linkTitle ? ` title="${linkTitle}"` : '';
+            return `<a href="${url}"${titleAttr} target="_blank" rel="noopener noreferrer">${linkText}</a>`;
+          };
+
           // Configure marked options
-          marked.setOptions({
+          const html = marked.parse(processed, {
             breaks: true, // Convert line breaks to <br>
             gfm: true, // GitHub Flavored Markdown
+            renderer: renderer
           });
 
-          const html = marked.parse(processed);
           return { content: html, isHtml: true };
         } catch (error) {
           console.error('Error parsing markdown:', error);
