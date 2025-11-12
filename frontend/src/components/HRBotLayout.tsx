@@ -49,7 +49,14 @@ const HRBotLayout = () => {
     localStorage.clear();
     sessionStorage.clear();
 
-    console.log('🔴 User logged out - all session data cleared');
+    // Clear all cookies to ensure Microsoft session is terminated
+    document.cookie.split(";").forEach((c) => {
+      document.cookie = c
+        .replace(/^ +/, "")
+        .replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
+    });
+
+    console.log('🔴 User logged out - all session data and cookies cleared');
 
     // Redirect to OAuth2 logout to clear the OAuth session
     // This will log out from Microsoft and redirect back to login page
