@@ -28,7 +28,7 @@ export const translations = {
     // Login Page
     loginTitle: "Welcome to HR Q&A bot “Jinji-san”",
     loginSubtitle: "Please sign in to access your HR assistant",
-    loginButton: "Login Via Microsoft Account",
+    loginButton: "Microsoftアカウントでログイン",
     secureAuth: "Secure authentication powered by Microsoft",
     termsText: "By signing in, you agree to our terms of service and privacy policy",
 
@@ -55,9 +55,9 @@ export const translations = {
     policies: "Policies",
 
     // Welcome message variations
-    simplifyingWork: "Simplifying Work,",
-    oneQuery: "One Query at a Time",
-    oneStopAssistant: "Your one-stop assistant for all HR queries – salary, leave, benefits, and more.",
+    simplifyingWork: "作業の簡素化,",
+    oneQuery: "一度に 1 つのクエリ",
+    oneStopAssistant: "給与、休暇、福利厚生など、人事に関するあらゆる質問にワンストップで対応します。",
 
     //Feedback
     feedbackPositiveTitle : "Share your feedback",
