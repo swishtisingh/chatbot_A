@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { FaUsers, FaUserCheck, FaUserTimes, FaUserPlus } from "react-icons/fa";
 import { GoDownload } from "react-icons/go";
+import { FiSearch } from "react-icons/fi";
 import KpiGrid, { KpiItem } from "./components/KpiGrid";
 import CustomDropdown from "./components/CustomDropdown";
 import DataTable from "./components/DataTable";
@@ -45,6 +46,7 @@ const ICONS = {
     const pageSize = 20;
     const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all');
     const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
     // KPIs
     const [kpis, setKpis] = useState<KpiItem[]>([]);
 
@@ -130,12 +132,21 @@ const ICONS = {
     // Pagination logic
     const totalPages = Math.ceil(totalCount / pageSize);
   
-    // Map API users to table rows
-    const rows = users.map(u => ({
-      ...u,
-      status: u.is_active === 1 ? t("active") : t("inactive"),
-      avatar: `https://i.pravatar.cc/48?u=${u.email}`,
-    }));
+    // Map API users to table rows and filter by search query
+    const rows = users
+      .filter(u => {
+        if (!searchQuery.trim()) return true;
+        const query = searchQuery.toLowerCase();
+        return (
+          u.name.toLowerCase().includes(query) ||
+          u.email.toLowerCase().includes(query)
+        );
+      })
+      .map(u => ({
+        ...u,
+        status: u.is_active === 1 ? t("active") : t("inactive"),
+        avatar: `https://i.pravatar.cc/48?u=${u.email}`,
+      }));
   
     return (
       <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
@@ -147,6 +158,26 @@ const ICONS = {
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
             <h3 className="text-xl font-semibold">{t("usersList")}</h3>
             <div className="flex items-center gap-3">
+              {/* Search input */}
+              <div className="relative">
+                <input
+                  type="text"
+                  placeholder={t("EnteruserID")}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-3 pr-10 py-2 rounded-full border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] w-48"
+                />
+                <button
+                  className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-[#083F4B] text-white hover:opacity-95"
+                  onClick={() => {
+                    // Trigger search/filter
+                    setPage(1);
+                  }}
+                >
+                  <FiSearch className="w-4 h-4" />
+                </button>
+              </div>
+
               <button
                 className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
                 onClick={async () => {

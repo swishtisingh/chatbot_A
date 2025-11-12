@@ -478,7 +478,13 @@ export default function Conversations() {
             onClick={async () => {
               setLoading(true);
               try {
-                await exportSessionsAdmin2({ adminEmail: adminEmail });
+                await exportSessionsAdmin2({
+                  adminEmail: adminEmail,
+                  user_id: filters.userId || undefined,
+                  lang: filters.lang !== 'all' ? filters.lang : undefined,
+                  from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                  to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                });
               } finally {
                 setLoading(false);
               }
@@ -499,7 +505,13 @@ export default function Conversations() {
             onExport={async () => {
               setLoading(true);
               try {
-                await exportSessionsAdmin2({ adminEmail: adminEmail });
+                await exportSessionsAdmin2({
+                  adminEmail: adminEmail,
+                  user_id: filters.userId || undefined,
+                  lang: filters.lang !== 'all' ? filters.lang : undefined,
+                  from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                  to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                });
               } finally {
                 setLoading(false);
               }

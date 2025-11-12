@@ -309,8 +309,15 @@ export async function exportSessions({ adminEmail }: { adminEmail: string }): Pr
 }
 
 // Alternate export (admin service on port 8001)
-export async function exportSessionsAdmin2({ adminEmail }: { adminEmail: string }): Promise<void> {
-  const url = `${ADMIN_API2_BASE_URL}/admin/export_sessions`;
+export async function exportSessionsAdmin2({ adminEmail, user_id, lang, from_date, to_date }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string }): Promise<void> {
+  const userIdPart = user_id ? `user_id=${encodeURIComponent(user_id)}` : '';
+  const langPart = lang && lang !== 'all' ? `lang=${encodeURIComponent(lang)}` : '';
+  const fromPart = from_date ? `from_date=${encodeURIComponent(from_date)}` : '';
+  const toPart = to_date ? `to_date=${encodeURIComponent(to_date)}` : '';
+
+  const queryParams = [userIdPart, langPart, fromPart, toPart].filter(Boolean).join('&');
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_sessions${queryParams ? `?${queryParams}` : ''}`;
+
   const res = await fetch(url, {
     method: 'GET',
     headers: {

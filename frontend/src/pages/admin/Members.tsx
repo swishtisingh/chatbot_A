@@ -1,5 +1,6 @@
 // src/features/members/Members.tsx
 import React, { useEffect, useState } from "react";
+import { FiSearch } from "react-icons/fi";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import MembersModal from "../../features/members/MembersModal";
@@ -21,6 +22,7 @@ const Members: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 20;
+  const [searchQuery, setSearchQuery] = useState("");
 
   // ✅ Track which row's action menu is open (at most one)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -288,7 +290,28 @@ const Members: React.FC = () => {
         {/* Header row */}
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-5">
           <h2 className="text-2xl font-semibold">{t("members")}</h2>
-          {trigger && <MembersModal trigger={trigger} onAdd={handleAdd} selectedLanguage={selectedLanguage} />}
+          <div className="flex items-center gap-3">
+            {/* Search input */}
+            <div className="relative">
+              <input
+                type="text"
+                placeholder={t("EnteruserID")}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-3 pr-10 py-2 rounded-full border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] w-48"
+              />
+              <button
+                className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-[#083F4B] text-white hover:opacity-95"
+                onClick={() => {
+                  // Trigger search/filter
+                  setPage(1);
+                }}
+              >
+                <FiSearch className="w-4 h-4" />
+              </button>
+            </div>
+            {trigger && <MembersModal trigger={trigger} onAdd={handleAdd} selectedLanguage={selectedLanguage} />}
+          </div>
         </div>
 
 
@@ -305,7 +328,14 @@ const Members: React.FC = () => {
         <div>
           <DataTable
             columns={columns}
-            rows={members}
+            rows={members.filter(m => {
+              if (!searchQuery.trim()) return true;
+              const query = searchQuery.toLowerCase();
+              return (
+                m.name.toLowerCase().includes(query) ||
+                m.email.toLowerCase().includes(query)
+              );
+            })}
             initialSort={{ key: "name", dir: "asc" }}
             defaultPageSize={pageSize}
             onExport={{}}
