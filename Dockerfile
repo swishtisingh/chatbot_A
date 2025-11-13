@@ -75,10 +75,12 @@ COPY backend/requirements.txt ./backend/
 # ---- minimal changes start ----
 # Reuse preinstalled build deps for scikit-learn (no isolated env),
 # and preinstall numpy/scipy to satisfy sklearn build-time requirements.
-ENV PIP_NO_BUILD_ISOLATION=1
-RUN python3 -m pip install --no-cache-dir --upgrade pip && \
-    python3 -m pip install --no-cache-dir "numpy==1.26.4" "scipy==1.11.4" && \
-    python3 -m pip install --no-cache-dir -r ./backend/requirements.txt
+EENV PIP_NO_BUILD_ISOLATION=1
+RUN python3 -m venv /app/venv && \
+    /app/venv/bin/pip install --no-cache-dir --upgrade pip && \
+    /app/venv/bin/pip install --no-cache-dir "numpy==1.26.4" "scipy==1.11.4" && \
+    /app/venv/bin/pip install --no-cache-dir -r ./backend/requirements.txt
+
 # ---- minimal changes end ----
 
 # Copy backend application
