@@ -265,11 +265,15 @@ def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(defa
 def admin_members_set_status(
     member_id: int,
     body: MemberStatusIn,
-    _: str = Depends(super_guard),
+    caller_email: str = Depends(super_guard),
 ):
     target = int(body.is_active)
 
     with ENGINE.begin() as cx:
+        caller_row = cx.execute(
+            text("SELECT id FROM project_members WHERE LOWER(email)=:em LIMIT 1"),
+            {"em": caller_email},
+        ).mappings().first()
         row = cx.execute(
             text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
             {"i": member_id},
@@ -280,6 +284,10 @@ def admin_members_set_status(
 
         current = int(row["is_active"] or 0)
         role = (row["role"] or "").lower()
+        caller_id = caller_row.get("id") if caller_row else None
+
+        if caller_id and int(caller_id) == int(member_id):
+            raise HTTPException(status_code=400, detail="cannot_modify_self")
 
         if current == target:
             return {
@@ -667,10 +675,14 @@ def get_filtered_chats(
 def admin_members_set_role(
     member_id: int,
     body: MemberRoleIn,
-    _: str = Depends(super_guard),
+    caller_email: str = Depends(super_guard),
 ):
     new_role = body.role.value
     with ENGINE.begin() as cx:
+        caller_row = cx.execute(
+            text("SELECT id FROM project_members WHERE LOWER(email)=:em LIMIT 1"),
+            {"em": caller_email},
+        ).mappings().first()
         row = cx.execute(
             text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
             {"i": member_id},
@@ -680,6 +692,10 @@ def admin_members_set_role(
 
         current_role = (row["role"] or "").lower()
         is_active = int(row["is_active"] or 0)
+        caller_id = caller_row.get("id") if caller_row else None
+
+        if caller_id and int(caller_id) == int(member_id):
+            raise HTTPException(status_code=400, detail="cannot_modify_self")
 
         if current_role == new_role:
             return {"ok": True, "changed": False, "role": current_role}
