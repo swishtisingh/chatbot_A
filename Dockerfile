@@ -56,9 +56,15 @@ RUN apk add --no-cache \
     py3-pip \
     python3-dev \
     gcc \
+    g++\
+    make\
     musl-dev \
     linux-headers \
-    gettext
+    gettext\
+    gfortan\
+    openblas-dev \      
+    lapack-dev \         
+    libgomp   
 
 # Create application directory
 WORKDIR /app
