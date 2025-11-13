@@ -269,13 +269,11 @@ def admin_members_set_status(
 ):
     target = int(body.is_active)
 
+    caller_email_norm = (caller_email or "").strip().lower()
+
     with ENGINE.begin() as cx:
-        caller_row = cx.execute(
-            text("SELECT id FROM project_members WHERE LOWER(email)=:em LIMIT 1"),
-            {"em": caller_email},
-        ).mappings().first()
         row = cx.execute(
-            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
+            text("SELECT id, role, is_active, email FROM project_members WHERE id=:i"),
             {"i": member_id},
         ).mappings().first()
 
@@ -284,9 +282,9 @@ def admin_members_set_status(
 
         current = int(row["is_active"] or 0)
         role = (row["role"] or "").lower()
-        caller_id = caller_row.get("id") if caller_row else None
+        member_email = (row.get("email") or "").strip().lower()
 
-        if caller_id and int(caller_id) == int(member_id):
+        if member_email and member_email == caller_email_norm:
             raise HTTPException(status_code=400, detail="cannot_modify_self")
 
         if current == target:
@@ -678,13 +676,11 @@ def admin_members_set_role(
     caller_email: str = Depends(super_guard),
 ):
     new_role = body.role.value
+    caller_email_norm = (caller_email or "").strip().lower()
+
     with ENGINE.begin() as cx:
-        caller_row = cx.execute(
-            text("SELECT id FROM project_members WHERE LOWER(email)=:em LIMIT 1"),
-            {"em": caller_email},
-        ).mappings().first()
         row = cx.execute(
-            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
+            text("SELECT id, role, is_active, email FROM project_members WHERE id=:i"),
             {"i": member_id},
         ).mappings().first()
         if not row:
@@ -692,9 +688,9 @@ def admin_members_set_role(
 
         current_role = (row["role"] or "").lower()
         is_active = int(row["is_active"] or 0)
-        caller_id = caller_row.get("id") if caller_row else None
+        member_email = (row.get("email") or "").strip().lower()
 
-        if caller_id and int(caller_id) == int(member_id):
+        if member_email and member_email == caller_email_norm:
             raise HTTPException(status_code=400, detail="cannot_modify_self")
 
         if current_role == new_role:
