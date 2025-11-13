@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 
-from app.schemas.admin import MemberIn, MemberStatusIn, Role, UserStatusFilter
+from app.schemas.admin import MemberIn, MemberStatusIn, MemberRoleIn,  Role, UserStatusFilter
 from app.services.insights import (
     Granularity,
     compute_summary,
@@ -659,6 +659,49 @@ def get_filtered_chats(
 
     return get_filtered_chats_(chat_id, to_dt, from_dt, page=page, page_size=page_size)
 
+@router.put("/admin/members/{member_id}/role")
+def admin_members_set_role(
+    member_id: int,
+    body: MemberRoleIn,
+    _: str = Depends(super_guard),
+):
+    new_role = body.role.value
+    with ENGINE.begin() as cx:
+        row = cx.execute(
+            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
+            {"i": member_id},
+        ).mappings().first()
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+
+        current_role = (row["role"] or "").lower()
+        is_active = int(row["is_active"] or 0)
+
+        if current_role == new_role:
+            return {"ok": True, "changed": False, "role": current_role}
+
+        if current_role == "super_admin" and new_role != "super_admin" and is_active:
+            others = cx.execute(
+                text(
+                    """
+                    SELECT COUNT(*) FROM project_members
+                    WHERE role='super_admin' AND is_active=1 AND id<>:i
+                    """
+                ),
+                {"i": member_id},
+            ).scalar()
+            if int(others or 0) == 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="cannot_downgrade_last_super_admin",
+                )
+
+        cx.execute(
+            text("UPDATE project_members SET role=:r WHERE id=:i"),
+            {"r": new_role, "i": member_id},
+        )
+
+    return {"ok": True, "changed": True, "role": new_role}
 
 @router.get("/admin/get_all_messages")
 def list_all_messages(

@@ -23,7 +23,10 @@ class MemberStatusIn(BaseModel):
     is_active: Literal[0, 1]
 
 
+class MemberRoleIn(BaseModel):
+    role: Role
+
 UserStatusFilter = Literal["all", "active", "inactive"]
 
 
-__all__ = ["MemberIn", "MemberStatusIn", "Role", "UserStatusFilter"]
+__all__ = ["MemberIn", "MemberStatusIn", "Role", "UserStatusFilter,MemberRoleIn"]
