@@ -138,15 +138,26 @@ const HRBotLayout = () => {
               userData.preferredUsername || ''
             );
 
-            // For localhost, always assign super_admin role
-            const role = 'super_admin';
-            sessionStorage.setItem('userRole', role);
-            console.log('HRBotLayout: Local dev - User role set to super_admin');
+            // Store role and active status from API response (or fallback for localhost)
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? 'super_admin';
+              const isActive = createUserResponse.data.active ?? 1;
+              sessionStorage.setItem('userRole', role);
+              sessionStorage.setItem('isUserActive', String(isActive));
+              console.log('HRBotLayout: Local dev - User role set to:', role);
+              console.log('HRBotLayout: Local dev - User active status set to:', isActive);
+            } else {
+              // Fallback for localhost
+              sessionStorage.setItem('userRole', 'super_admin');
+              sessionStorage.setItem('isUserActive', '1');
+              console.log('HRBotLayout: Local dev - User role set to super_admin (fallback)');
+            }
           } catch (createUserError) {
             console.error("HRBotLayout: Failed to create user, but continuing with authentication:", createUserError);
-            // Even if API fails, set super_admin role for local dev
+            // Even if API fails, set super_admin role and active status for local dev
             sessionStorage.setItem('userRole', 'super_admin');
-            console.log('HRBotLayout: Local dev - User role set to super_admin (fallback)');
+            sessionStorage.setItem('isUserActive', '1');
+            console.log('HRBotLayout: Local dev - User role set to super_admin (error fallback)');
           }
 
           setIsAuthenticated(true);
@@ -186,11 +197,14 @@ const HRBotLayout = () => {
                 response.data.preferredUsername || ''
               );
 
-              // Store role in session storage (even if null)
+              // Store role and active status in session storage (even if null)
               if (createUserResponse.success && createUserResponse.data) {
                 const role = createUserResponse.data.role ?? null;
+                const isActive = createUserResponse.data.active ?? 1;
                 sessionStorage.setItem('userRole', role === null ? '' : role);
+                sessionStorage.setItem('isUserActive', String(isActive));
                 console.log('User role stored in session storage:', role);
+                console.log('User active status stored in session storage:', isActive);
               }
             } catch (createUserError) {
               console.error("Failed to create user, but continuing with authentication:", createUserError);

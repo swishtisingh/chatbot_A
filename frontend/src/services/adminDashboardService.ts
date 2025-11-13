@@ -459,7 +459,7 @@ export async function updateMemberRole({ id, role, adminEmail }: { id: string | 
     },
     body: JSON.stringify({ role }),
   });
-  if (!res.ok) throw new Error(`Failed to update member role: ${res.status}`);
+  if (!res.ok) throw new Error(`You cannot modify your own role.`);
   const data = await res.json();
   return data.item || data;
 }

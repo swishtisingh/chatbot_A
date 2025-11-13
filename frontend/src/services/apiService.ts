@@ -252,6 +252,7 @@ interface CreateUserResponse {
     email: string;
     username: string;
     role?: string;
+    active?: number;
   } | null;
 }
 
@@ -758,7 +759,8 @@ export const apiService = {
             user_id: data.user_id || user,
             email: data.email || email,
             username: data.username || preferredUsername,
-            role: data.role
+            role: data.role,
+            active: data.active ?? 1
           }
         };
       } else {

@@ -177,6 +177,8 @@ const Members: React.FC = () => {
       const errorMessage = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
       if (errorMessage.includes('forbidden') || errorMessage.includes('super_admin')) {
         setSnackbar({ open: true, message: t('memberMessage'), variant: "error" });
+      } else if (errorMessage.includes('cannot modify your own role') || errorMessage.includes('own role')) {
+        setSnackbar({ open: true, message: t('roleModify'), variant: "error" });
       } else {
         setSnackbar({ open: true, message: err.message || "Failed to update member role", variant: "error" });
       }

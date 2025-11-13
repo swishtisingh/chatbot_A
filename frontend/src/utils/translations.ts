@@ -191,7 +191,8 @@ export const translations = {
     memberMessage : "Only super admin can add members",
     roleRequired : "Role is required field.",
     Chats : "Chats",
-    Memberrole : "Member role updated successfully"
+    Memberrole : "Member role updated successfully",
+    roleModify: "You cannot modify your own role."
 
 
   },
@@ -387,7 +388,8 @@ export const translations = {
     memberMessage : "スーパー管理者のみがメンバーを追加できます",
     roleRequired : "役割は必須フィールドです。",
     Chats : "チャット",
-    Memberrole : "メンバーの役割が正常に更新されました"
+    Memberrole : "メンバーの役割が正常に更新されました",
+    roleModify: "自分自身の役割を変更することはできません。"
     
  
   }

@@ -184,17 +184,29 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               userData.preferredUsername || ''
             );
 
-            // For localhost, always assign super_admin role
-            const role = 'super_admin';
-            sessionStorage.setItem('userRole', role);
-            setUserRole(role);
-            console.log('HRBotHeader: Local dev - User role set to super_admin');
+            // Store role and active status from API response (or fallback for localhost)
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? 'super_admin';
+              const isActive = createUserResponse.data.active ?? 1;
+              sessionStorage.setItem('userRole', role);
+              sessionStorage.setItem('isUserActive', String(isActive));
+              setUserRole(role);
+              console.log('HRBotHeader: Local dev - User role set to:', role);
+              console.log('HRBotHeader: Local dev - User active status set to:', isActive);
+            } else {
+              // Fallback for localhost
+              sessionStorage.setItem('userRole', 'super_admin');
+              sessionStorage.setItem('isUserActive', '1');
+              setUserRole('super_admin');
+              console.log('HRBotHeader: Local dev - User role set to super_admin (fallback)');
+            }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Even if API fails, set super_admin role for local dev
+            // Even if API fails, set super_admin role and active status for local dev
             sessionStorage.setItem('userRole', 'super_admin');
+            sessionStorage.setItem('isUserActive', '1');
             setUserRole('super_admin');
-            console.log('HRBotHeader: Local dev - User role set to super_admin (fallback)');
+            console.log('HRBotHeader: Local dev - User role set to super_admin (error fallback)');
           }
 
           return;
@@ -237,12 +249,15 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 response.data.preferredUsername || ''
               );
 
-              // Store role in session storage (even if null)
+              // Store role and active status in session storage (even if null)
               if (createUserResponse.success && createUserResponse.data) {
                 const role = createUserResponse.data.role ?? null;
+                const isActive = createUserResponse.data.active ?? 1;
                 sessionStorage.setItem('userRole', role === null ? '' : role);
+                sessionStorage.setItem('isUserActive', String(isActive));
                 setUserRole(role === null ? '' : role);
                 console.log('HRBotHeader: User role stored in session storage:', role);
+                console.log('HRBotHeader: User active status stored in session storage:', isActive);
               }
             } catch (createUserError) {
               console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
@@ -299,7 +314,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
       <div className="flex items-center gap-2">
         {/* Show Dashboard button when on chat page, show HR Chatbot button when on dashboard page */}
-        {(userRole === 'super_admin' || userRole === 'admin') && (
+        {(userRole === 'super_admin' || userRole === 'admin') && sessionStorage.getItem('isUserActive') === '1' && (
           <>
             {!isAdminPage ? (
               // Show Dashboard button on chat page
