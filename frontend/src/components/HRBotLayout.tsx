@@ -41,6 +41,27 @@ const HRBotLayout = () => {
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
+  const clearAllCookies = () => {
+    // Get all cookies and delete them
+    const cookies = document.cookie.split(";");
+
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i];
+      const eqPos = cookie.indexOf("=");
+      const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+
+      // Delete cookie for current domain
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+
+      // Delete cookie for parent domain
+      const domain = window.location.hostname;
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + domain;
+
+      // Delete cookie for parent domain with leading dot
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=." + domain;
+    }
+  };
+
   // Handle logout
   const handleLogoutInternal = () => {
     setIsAuthenticated(false);
@@ -52,11 +73,7 @@ const HRBotLayout = () => {
     sessionStorage.clear();
 
     // Clear all cookies to ensure Microsoft session is terminated
-    document.cookie.split(";").forEach((c) => {
-      document.cookie = c
-        .replace(/^ +/, "")
-        .replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
-    });
+    clearAllCookies();
 
     console.log('🔴 User logged out - all session data and cookies cleared');
 

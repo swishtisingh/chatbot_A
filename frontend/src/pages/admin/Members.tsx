@@ -32,7 +32,7 @@ const Members: React.FC = () => {
   const adminEmail = getAdminEmail();
   const userRole = getUserRole();
 
-  // Fetch members with pagination
+  // Fetch members with pagination and search
   useEffect(() => {
     let ignore = false;
     async function fetchMembersPage() {
@@ -45,6 +45,7 @@ const Members: React.FC = () => {
           sort: "added_utc",
           order: "desc",
           adminEmail: adminEmail,
+          q: searchQuery.trim() || undefined,
         });
         if (ignore) return;
         // Expecting shape: { items, total_count }
@@ -70,7 +71,7 @@ const Members: React.FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page]);
+  }, [page, searchQuery]);
 
   // Close menus on outside click or Esc
   useEffect(() => {
@@ -422,14 +423,7 @@ const Members: React.FC = () => {
         <div>
           <DataTable
             columns={columns}
-            rows={members.filter(m => {
-              if (!searchQuery.trim()) return true;
-              const query = searchQuery.toLowerCase();
-              return (
-                m.name.toLowerCase().includes(query) ||
-                m.email.toLowerCase().includes(query)
-              );
-            })}
+            rows={members}
             initialSort={{ key: "name", dir: "asc" }}
             defaultPageSize={pageSize}
             onExport={{}}
