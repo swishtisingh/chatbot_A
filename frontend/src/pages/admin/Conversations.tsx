@@ -52,17 +52,48 @@ export default function Conversations() {
   
   // Get admin email from sessionStorage
   const adminEmail = getAdminEmail();
-  const [filters, setFilters] = useState({
-    userId: "",
-    fromDate: "",
-    toDate: "",
-    lang: "all",
+
+  // Initialize filters from sessionStorage or defaults
+  const [filters, setFilters] = useState(() => {
+    const savedFilters = sessionStorage.getItem('conversationsFilters');
+    if (savedFilters) {
+      try {
+        return JSON.parse(savedFilters);
+      } catch (e) {
+        return {
+          userId: "",
+          fromDate: "",
+          toDate: "",
+          lang: "all",
+        };
+      }
+    }
+    return {
+      userId: "",
+      fromDate: "",
+      toDate: "",
+      lang: "all",
+    };
   });
+
   const [rows, setRows] = useState<ChatRow[]>([]);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => {
+    const savedPage = sessionStorage.getItem('conversationsPage');
+    return savedPage ? parseInt(savedPage, 10) : 1;
+  });
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [filterError, setFilterError] = useState("");
+
+  // Save filters to sessionStorage whenever they change
+  useEffect(() => {
+    sessionStorage.setItem('conversationsFilters', JSON.stringify(filters));
+  }, [filters]);
+
+  // Save page to sessionStorage whenever it changes
+  useEffect(() => {
+    sessionStorage.setItem('conversationsPage', String(page));
+  }, [page]);
   
   // Columns need access to navigate, so define inside component
   const conversationColumns = [
@@ -207,9 +238,28 @@ export default function Conversations() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
+  // Clear filters when navigating to other sidebar tabs (not conversation details)
+  useEffect(() => {
+    return () => {
+      // Check if we're navigating to conversation detail or other tabs
+      const currentPath = window.location.pathname;
+      // If navigating to conversation detail, keep the filters
+      if (currentPath.includes('/admin/conversations/')) {
+        return;
+      }
+      // Otherwise (navigating to dashboard, users, members, etc.), clear filters
+      sessionStorage.removeItem('conversationsFilters');
+      sessionStorage.removeItem('conversationsPage');
+    };
+  }, []);
+
   const resetFilters = () => {
     setFilters({ userId: "", fromDate: "", toDate: "", lang: "all" });
     setFilterError("");
+    setPage(1);
+    // Clear saved filters from sessionStorage
+    sessionStorage.removeItem('conversationsFilters');
+    sessionStorage.removeItem('conversationsPage');
   };
 
   return (
