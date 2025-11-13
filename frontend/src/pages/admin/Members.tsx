@@ -172,7 +172,7 @@ const Members: React.FC = () => {
     try {
       const updated = await updateMemberRole({ id, role: newRole, adminEmail });
       setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)));
-      setSnackbar({ open: true, message: "Member role updated successfully", variant: "success" });
+      setSnackbar({ open: true, message: t('Memberrole'), variant: "success" });
     } catch (err: any) {
       const errorMessage = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
       if (errorMessage.includes('forbidden') || errorMessage.includes('super_admin')) {

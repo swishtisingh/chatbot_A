@@ -190,7 +190,8 @@ export const translations = {
     fullNameRequired : "Full name is required field.",
     memberMessage : "Only super admin can add members",
     roleRequired : "Role is required field.",
-     Chats : "Chats"
+    Chats : "Chats",
+    Memberrole : "Member role updated successfully"
 
 
   },
@@ -385,7 +386,8 @@ export const translations = {
     fullNameRequired : "フルネームは必須フィールドです。",
     memberMessage : "スーパー管理者のみがメンバーを追加できます",
     roleRequired : "役割は必須フィールドです。",
-    Chats : "チャット"
+    Chats : "チャット",
+    Memberrole : "メンバーの役割が正常に更新されました"
     
  
   }
