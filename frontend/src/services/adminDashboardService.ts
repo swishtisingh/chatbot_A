@@ -432,7 +432,7 @@ export async function addMember(params: AddMemberParams): Promise<AddMemberRespo
   return data;
 }
 
-export async function updateMemberStatus({ id, is_active, adminEmail }: { id: string | number; is_active: number; adminEmail: string }): Promise<MemberApi> {
+export async function updateMemberStatus({ id, is_active, adminEmail, language }: { id: string | number; is_active: number; adminEmail: string; language?: string }): Promise<MemberApi> {
   const url = `${API_BASE_URL}/admin/members/${id}/status`;
   const res = await fetch(url, {
     method: 'PUT',
@@ -443,7 +443,12 @@ export async function updateMemberStatus({ id, is_active, adminEmail }: { id: st
     },
     body: JSON.stringify({ is_active }),
   });
-  if (!res.ok) throw new Error(`Failed to update member status: ${res.status}`);
+  if (!res.ok) {
+    const errorMessage = language === 'Japanese'
+      ? `メンバーステータスの更新に失敗しました`
+      : `Failed to update member status`;
+    throw new Error(errorMessage);
+  }
   const data = await res.json();
   return data.item || data;
 }

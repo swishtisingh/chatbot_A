@@ -192,7 +192,8 @@ export const translations = {
     roleRequired : "Role is required field.",
     Chats : "Chats",
     Memberrole : "Member role updated successfully",
-    roleModify: "You cannot modify your own role."
+    roleModify: "You cannot modify your own role.",
+    memberStatus : "Failed to update member status"
 
 
   },
@@ -389,7 +390,8 @@ export const translations = {
     roleRequired : "役割は必須フィールドです。",
     Chats : "チャット",
     Memberrole : "メンバーの役割が正常に更新されました",
-    roleModify: "自分自身の役割を変更することはできません。"
+    roleModify: "自分自身の役割を変更することはできません。",
+    memberStatus : "メンバーステータスの更新に失敗しました"
     
  
   }
