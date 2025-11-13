@@ -64,7 +64,7 @@ export default function DataTable({
 
   return (
     <div className="bg-white border border-gray-200 overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto members-table" style={{ minHeight: '350px'}}>
         <table className="min-w-full border-spacing-0">
           <thead className="bg-[#F1FAFD]">
             <tr style={{  borderBottom: "1px solid #E7E7E7" }}>
