@@ -185,7 +185,8 @@ const Members: React.FC = () => {
     }
   };
 
-  const columns = [
+  // Base columns without Action
+  const baseColumns = [
     {
       key: "name",
       header: t("membersName"),
@@ -253,122 +254,122 @@ const Members: React.FC = () => {
 
       sortValue: (row: Member) => row.role.toLowerCase(),
     },
-    {
-      key: "action",
-      header: t("action"),
-      width: "min-w-[120px]",
-      align: "text-right",
-      render: (row: Member) => {
-        // Only show action button for super_admin users
-        if (userRole !== 'super_admin') {
-          return <span className="text-gray-400 text-sm">-</span>;
-        }
-        
-        const isOpen = openMenuId === row.id;
-        return (
-          <div className="relative inline-block text-left" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={isOpen}
-              title="Actions"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#0A3F49] hover:bg-gray-100"
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const spaceBelow = window.innerHeight - rect.bottom;
-                const spaceAbove = rect.top;
+  ];
 
-                // If less than 300px space below and more space above, show menu on top
-                if (spaceBelow < 300 && spaceAbove > spaceBelow) {
-                  setMenuPosition('top');
-                } else {
-                  setMenuPosition('bottom');
-                }
+  // Action column - only for super_admin
+  const actionColumn = {
+    key: "action",
+    header: t("action"),
+    width: "min-w-[120px]",
+    align: "text-right",
+    render: (row: Member) => {
+      const isOpen = openMenuId === row.id;
+      return (
+        <div className="relative inline-block text-left" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={isOpen}
+            title="Actions"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#0A3F49] hover:bg-gray-100"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const spaceBelow = window.innerHeight - rect.bottom;
+              const spaceAbove = rect.top;
 
-                setOpenMenuId((prev) => (prev === row.id ? null : row.id));
-              }}
+              // If less than 300px space below and more space above, show menu on top
+              if (spaceBelow < 300 && spaceAbove > spaceBelow) {
+                setMenuPosition('top');
+              } else {
+                setMenuPosition('bottom');
+              }
+
+              setOpenMenuId((prev) => (prev === row.id ? null : row.id));
+            }}
+          >
+            ⋮
+          </button>
+          {isOpen && (
+            <div
+              role="menu"
+              className={`absolute right-0 w-52 rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 z-10 ${
+                menuPosition === 'top'
+                  ? 'bottom-full mb-2 origin-bottom-right'
+                  : 'top-full mt-2 origin-top-right'
+              }`}
             >
-              ⋮
-            </button>
-            {isOpen && (
-              <div
-                role="menu"
-                className={`absolute right-0 w-52 rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 z-10 ${
-                  menuPosition === 'top'
-                    ? 'bottom-full mb-2 origin-bottom-right'
-                    : 'top-full mt-2 origin-top-right'
-                }`}
-              >
-                <div className="py-1">
-                  {/* Status Toggle */}
+              <div className="py-1">
+                {/* Status Toggle */}
+                <button
+                  role="menuitem"
+                  className={
+                    `w-full text-left px-4 py-2 text-sm hover:bg-gray-50 ` +
+                    (row.is_active
+                      ? "text-red-700"
+                      : "text-emerald-700")
+                  }
+                  onClick={async () => {
+                    await toggleActive(row.id, row.is_active);
+                    setOpenMenuId(null);
+                  }}
+                >
+                  {row.is_active ? `⊘ ${t('inactive')}` : `✓ ${t('active')}`}
+                </button>
+
+                <div className="border-t border-gray-100 my-1"></div>
+
+                {/* Role Change Section */}
+                <div className="px-4 py-1 text-xs text-gray-500 font-semibold">Change Role</div>
+
+                {row.role !== 'member' && (
                   <button
                     role="menuitem"
-                    className={
-                      `w-full text-left px-4 py-2 text-sm hover:bg-gray-50 ` +
-                      (row.is_active
-                        ? "text-red-700"
-                        : "text-emerald-700")
-                    }
+                    className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
                     onClick={async () => {
-                      await toggleActive(row.id, row.is_active);
+                      await changeRole(row.id, 'member');
                       setOpenMenuId(null);
                     }}
                   >
-                    {row.is_active ? `⊘ ${t('inactive')}` : `✓ ${t('active')}`}
+                    {t('member')}
                   </button>
+                )}
 
-                  <div className="border-t border-gray-100 my-1"></div>
+                {row.role !== 'admin' && (
+                  <button
+                    role="menuitem"
+                    className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                    onClick={async () => {
+                      await changeRole(row.id, 'admin');
+                      setOpenMenuId(null);
+                    }}
+                  >
+                    {t('admin')}
+                  </button>
+                )}
 
-                  {/* Role Change Section */}
-                  <div className="px-4 py-1 text-xs text-gray-500 font-semibold">Change Role</div>
-
-                  {row.role !== 'member' && (
-                    <button
-                      role="menuitem"
-                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                      onClick={async () => {
-                        await changeRole(row.id, 'member');
-                        setOpenMenuId(null);
-                      }}
-                    >
-                      {t('member')}
-                    </button>
-                  )}
-
-                  {row.role !== 'admin' && (
-                    <button
-                      role="menuitem"
-                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                      onClick={async () => {
-                        await changeRole(row.id, 'admin');
-                        setOpenMenuId(null);
-                      }}
-                    >
-                      {t('admin')}
-                    </button>
-                  )}
-
-                  {row.role !== 'super_admin' && (
-                    <button
-                      role="menuitem"
-                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                      onClick={async () => {
-                        await changeRole(row.id, 'super_admin');
-                        setOpenMenuId(null);
-                      }}
-                    >
-                      {t('superAdmin')}
-                    </button>
-                  )}
-                </div>
+                {row.role !== 'super_admin' && (
+                  <button
+                    role="menuitem"
+                    className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                    onClick={async () => {
+                      await changeRole(row.id, 'super_admin');
+                      setOpenMenuId(null);
+                    }}
+                  >
+                    {t('superAdmin')}
+                  </button>
+                )}
               </div>
-            )}
-          </div>
-        );
-      },
-      sortValue: () => "",
+            </div>
+          )}
+        </div>
+      );
     },
-  ];
+    sortValue: () => "",
+  };
+
+  // Conditionally include Action column only for super_admin
+  const columns = userRole === 'super_admin' ? [...baseColumns, actionColumn] : baseColumns;
 
   const trigger = userRole === 'super_admin' ? (
     <button
