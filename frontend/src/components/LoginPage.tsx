@@ -36,7 +36,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       console.log("Already authenticated, fetching user info...");
       fetchUserInfo();
     }
-  }, [onLogin]);
+  }, []);
 
   // Fetch user info from oauth2-proxy after successful authentication
   const fetchUserInfo = async () => {
@@ -123,6 +123,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const handleLocalLogin = async () => {
     console.log("Local development mode - bypassing OAuth...");
 
+    // Clear any existing auth state before starting new login
+    sessionStorage.clear();
+
     // Try to get user info from OAuth first (if available on localhost)
     try {
       const response = await axios.get('/oauth2/userinfo', {
@@ -192,6 +195,8 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   // OAuth login for dev/prod
   const handleMicrosoftLogin = () => {
     console.log("Initiating Microsoft login...");
+    // Clear any existing auth state before starting new login
+    sessionStorage.removeItem('authCompleted');
     window.location.href = "/oauth2/start";
   };
 

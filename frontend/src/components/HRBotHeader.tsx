@@ -55,10 +55,32 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     // window.open(pdf, '_blank');
   };
 
+  const clearAllCookies = () => {
+    // Get all cookies and delete them
+    const cookies = document.cookie.split(";");
+
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i];
+      const eqPos = cookie.indexOf("=");
+      const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+
+      // Delete cookie for current domain
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+
+      // Delete cookie for parent domain
+      const domain = window.location.hostname;
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + domain;
+
+      // Delete cookie for parent domain with leading dot
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=." + domain;
+    }
+  };
+
   const handleLogout = () => {
     setIsDropdownOpen(false);
     sessionStorage.clear();
     localStorage.clear();
+    clearAllCookies();
     // Redirect to OAuth2 sign out or login page
     window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
     if (onLogout) {
@@ -287,7 +309,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 className="flex items-center gap-2 px-3 py-2 bg-[#F6F6F6] hover:bg-gray-50 rounded-full transition-colors"
               >
                 <LayoutDashboard className="w-4 h-4" style={{ color: '#006F88' }} />
-                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>Dashboard</span>
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>{t('Dashboard')} </span>
               </Button>
             ) : (
               // Show HR Chatbot button on dashboard page
@@ -297,7 +319,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 className="flex items-center gap-2 px-3 py-2 bg-[#F6F6F6] hover:bg-gray-100 rounded-full transition-colors"
               >
                 <MessageSquare className="w-4 h-4" style={{ color: '#006F88' }} />
-                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>HR Chatbot</span>
+                <span className="text-sm font-medium hidden sm:inline" style={{ color: '#006F88' }}>{t('HRChatbot')}</span>
               </Button>
             )}
           </>

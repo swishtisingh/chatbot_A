@@ -16,11 +16,39 @@ const AdminLayoutContent: React.FC = () => {
   const userRole = sessionStorage.getItem('userRole');
   const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
 
+  const clearAllCookies = () => {
+    // Get all cookies and delete them
+    const cookies = document.cookie.split(";");
+
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i];
+      const eqPos = cookie.indexOf("=");
+      const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+
+      // Delete cookie for current domain
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+
+      // Delete cookie for parent domain
+      const domain = window.location.hostname;
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + domain;
+
+      // Delete cookie for parent domain with leading dot
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=." + domain;
+    }
+  };
+
   // Handle logout
   const handleLogout = () => {
+    // Clear all storage including auth flags
     localStorage.clear();
     sessionStorage.clear();
-    window.location.href = '/login';
+
+    // Clear all cookies to ensure Microsoft session is terminated
+    clearAllCookies();
+
+    // Redirect to OAuth2 logout to clear the OAuth session
+    // This will log out from Microsoft and redirect back to login page
+    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
   };
 
   // Protect against manual URL changes
@@ -50,6 +78,8 @@ const AdminLayoutContent: React.FC = () => {
 
   const handleLanguageChange = (language: string) => {
     setSelectedLanguage(language);
+    // Dispatch event to notify chatbot about language change
+    window.dispatchEvent(new Event('languageChange'));
   };
 
   return (

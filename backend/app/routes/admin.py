@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 
-from app.schemas.admin import MemberIn, MemberStatusIn, Role, UserStatusFilter
+from app.schemas.admin import MemberIn, MemberStatusIn, MemberRoleIn,  Role, UserStatusFilter
 from app.services.insights import (
     Granularity,
     compute_summary,
@@ -163,8 +163,10 @@ def admin_members_list(
         params["status"] = int(status)
 
     if q:
-        where.append("(name LIKE CONCAT('%',:q,'%') OR email LIKE CONCAT('%',:q,'%'))")
-        params["q"] = q
+        q_norm = q.strip().lower()
+        if q_norm:
+            where.append("(LOWER(name) LIKE :qprefix OR LOWER(email) LIKE :qprefix)")
+            params["qprefix"] = f"{q_norm}%"
 
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
 
@@ -232,16 +234,18 @@ def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(defa
         ).mappings().first()
         target_chat_uid = tgt["user_id"] if tgt else None
 
+        existing_member = cx.execute(
+            text("SELECT id FROM project_members WHERE LOWER(email)=LOWER(:em) LIMIT 1"),
+            {"em": str(body.email).lower()},
+        ).scalar()
+        if existing_member:
+            raise HTTPException(status_code=400, detail="member_already_exists")
+
         cx.execute(
             text(
                 """
                 INSERT INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
                 VALUES (:n, :em, :r, :ia, :by, UTC_TIMESTAMP(), :cuid)
-                ON DUPLICATE KEY UPDATE
-                  role = VALUES(role),
-                  is_active = VALUES(is_active),
-                  name = COALESCE(VALUES(name), name),
-                  chat_user_id = COALESCE(VALUES(chat_user_id), chat_user_id)
                 """
             ),
             {
@@ -384,8 +388,12 @@ def users_list(
         wheres.append("pm.is_active = 0")
 
     if q:
-        wheres.append("(pm.name LIKE :q OR pm.email LIKE :q)")
-        params["q"] = f"%{q.strip()}%"
+        q_norm = q.strip().lower()
+        if q_norm:
+            wheres.append(
+                "(LOWER(pm.name) LIKE :qprefix OR LOWER(pm.email) LIKE :qprefix)"
+            )
+            params["qprefix"] = f"{q_norm}%"
 
     where_sql = ("WHERE " + " AND ".join(wheres)) if wheres else ""
 
@@ -550,8 +558,33 @@ def get_all_chats(
     )
 
 @router.get("/admin/export_sessions")
-async def export_sessions_to_csv(_: str = Depends(admin_guard)):
-    xlsx_data = export_all_sessions()
+async def export_sessions_to_csv(
+    user_id: str | None = Query(None, description="User email ID"),
+    lang: str | None = Query(None, description="en | ja | all"),
+    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    _: str = Depends(admin_guard),
+):
+    canon_uid: str | None = None
+    if user_id:
+        email = user_id.strip()
+        with ENGINE.begin() as cx:
+            canon_uid = cx.execute(
+                text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
+                {"email": email},
+            ).scalar()
+            if not canon_uid:
+                raise HTTPException(status_code=404, detail="user_not_found")
+
+    from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
+    to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
+
+    xlsx_data = export_all_sessions(
+        user_id=canon_uid,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        lang=lang,
+    )
     return Response(
         content=xlsx_data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -626,6 +659,49 @@ def get_filtered_chats(
 
     return get_filtered_chats_(chat_id, to_dt, from_dt, page=page, page_size=page_size)
 
+@router.put("/admin/members/{member_id}/role")
+def admin_members_set_role(
+    member_id: int,
+    body: MemberRoleIn,
+    _: str = Depends(super_guard),
+):
+    new_role = body.role.value
+    with ENGINE.begin() as cx:
+        row = cx.execute(
+            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
+            {"i": member_id},
+        ).mappings().first()
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+
+        current_role = (row["role"] or "").lower()
+        is_active = int(row["is_active"] or 0)
+
+        if current_role == new_role:
+            return {"ok": True, "changed": False, "role": current_role}
+
+        if current_role == "super_admin" and new_role != "super_admin" and is_active:
+            others = cx.execute(
+                text(
+                    """
+                    SELECT COUNT(*) FROM project_members
+                    WHERE role='super_admin' AND is_active=1 AND id<>:i
+                    """
+                ),
+                {"i": member_id},
+            ).scalar()
+            if int(others or 0) == 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="cannot_downgrade_last_super_admin",
+                )
+
+        cx.execute(
+            text("UPDATE project_members SET role=:r WHERE id=:i"),
+            {"r": new_role, "i": member_id},
+        )
+
+    return {"ok": True, "changed": True, "role": new_role}
 
 @router.get("/admin/get_all_messages")
 def list_all_messages(

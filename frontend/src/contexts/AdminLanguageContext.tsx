@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
 
 interface AdminLanguageContextType {
   selectedLanguage: string;
@@ -12,7 +12,41 @@ interface AdminLanguageProviderProps {
 }
 
 export const AdminLanguageProvider: React.FC<AdminLanguageProviderProps> = ({ children }) => {
-  const [selectedLanguage, setSelectedLanguage] = useState("English");
+  // Initialize from localStorage, default to Japanese to match chatbot default
+  const [selectedLanguage, setSelectedLanguageState] = useState(() => {
+    return localStorage.getItem('appLanguage') || 'Japanese';
+  });
+
+  // Sync language changes to localStorage
+  const setSelectedLanguage = (language: string) => {
+    setSelectedLanguageState(language);
+    localStorage.setItem('appLanguage', language);
+  };
+
+  // Listen for storage changes from other tabs/windows or from chatbot
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'appLanguage' && e.newValue) {
+        setSelectedLanguageState(e.newValue);
+      }
+    };
+
+    // Listen for changes in the same window (from chatbot)
+    const handleLanguageChange = () => {
+      const newLanguage = localStorage.getItem('appLanguage');
+      if (newLanguage && newLanguage !== selectedLanguage) {
+        setSelectedLanguageState(newLanguage);
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    window.addEventListener('languageChange', handleLanguageChange);
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('languageChange', handleLanguageChange);
+    };
+  }, [selectedLanguage]);
 
   return (
     <AdminLanguageContext.Provider value={{ selectedLanguage, setSelectedLanguage }}>

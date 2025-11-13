@@ -14,6 +14,7 @@ export interface GetUsersParams {
   offset?: number;
   adminEmail: string;
   exportCsv?: boolean;
+  q?: string;
 }
 
 export interface GetUsersResponse {
@@ -33,9 +34,11 @@ export async function getUsers(params: GetUsersParams): Promise<GetUsersResponse
     offset = 0,
     adminEmail,
     exportCsv = false,
+    q,
   } = params;
-  const exportParam = exportCsv ? `&export=1` : '';
-  const url = `${API_BASE_URL}/admin/users?status=${status}&sort=${sort}&limit=${limit}&offset=${offset}${exportParam}`;
+  const exportParam = exportCsv ? `&export=1` : '&export=0';
+  const searchParam = q ? `&q=${encodeURIComponent(q)}` : '';
+  const url = `${API_BASE_URL}/admin/users?status=${status}&sort=${sort}&limit=${limit}&offset=${offset}${exportParam}${searchParam}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -204,6 +207,7 @@ export interface GetMembersParams {
   sort?: string;
   order?: string;
   adminEmail: string;
+  q?: string;
 }
 
 export interface GetMembersResponse {
@@ -221,9 +225,11 @@ export async function getMembers(params: GetMembersParams): Promise<GetMembersRe
     sort = 'added_utc',
     order = 'desc',
     adminEmail,
+    q,
   } = params;
 
-  const url = `${API_BASE_URL}/admin/members?only_active=${only_active}&limit=${limit}&offset=${offset}&sort=${sort}&order=${order}`;
+  const searchParam = q ? `&q=${encodeURIComponent(q)}` : '';
+  const url = `${API_BASE_URL}/admin/members?only_active=${only_active}&limit=${limit}&offset=${offset}&sort=${sort}&order=${order}${searchParam}`;
 
   const res = await fetch(url, {
     method: 'GET',
@@ -309,8 +315,15 @@ export async function exportSessions({ adminEmail }: { adminEmail: string }): Pr
 }
 
 // Alternate export (admin service on port 8001)
-export async function exportSessionsAdmin2({ adminEmail }: { adminEmail: string }): Promise<void> {
-  const url = `${ADMIN_API2_BASE_URL}/admin/export_sessions`;
+export async function exportSessionsAdmin2({ adminEmail, user_id, lang, from_date, to_date }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string }): Promise<void> {
+  const userIdPart = user_id ? `user_id=${encodeURIComponent(user_id)}` : '';
+  const langPart = lang && lang !== 'all' ? `lang=${encodeURIComponent(lang)}` : '';
+  const fromPart = from_date ? `from_date=${encodeURIComponent(from_date)}` : '';
+  const toPart = to_date ? `to_date=${encodeURIComponent(to_date)}` : '';
+
+  const queryParams = [userIdPart, langPart, fromPart, toPart].filter(Boolean).join('&');
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_sessions${queryParams ? `?${queryParams}` : ''}`;
+
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -329,18 +342,21 @@ export async function exportSessionsAdmin2({ adminEmail }: { adminEmail: string 
 }
 
 // ---- Conversation messages (admin) ----
+export interface Message {
+  id: number;
+  role: string;
+  message_text: string;
+  comments: string | null;
+  is_failed: number;
+  created_utc?: string;
+}
+
 export interface GetAllMessagesResponse {
   page: number;
   page_size: number;
   total_pages: number;
   total_msgs: number;
-  data: Array<{
-    id: number;
-    role: string;
-    message_text: string;
-    comments: string | null;
-    is_failed: number;
-  }>;
+  data: Message[];
 }
 
 export async function getAllMessages({ chat_id, page = 1, page_size = 10, adminEmail, status }: { chat_id: string; page?: number; page_size?: number; adminEmail: string; status?: 'success' | 'failed' }): Promise<GetAllMessagesResponse> {
@@ -428,6 +444,22 @@ export async function updateMemberStatus({ id, is_active, adminEmail }: { id: st
     body: JSON.stringify({ is_active }),
   });
   if (!res.ok) throw new Error(`Failed to update member status: ${res.status}`);
+  const data = await res.json();
+  return data.item || data;
+}
+
+export async function updateMemberRole({ id, role, adminEmail }: { id: string | number; role: string; adminEmail: string }): Promise<MemberApi> {
+  const url = `${API_BASE_URL}/admin/members/${id}/role`;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ role }),
+  });
+  if (!res.ok) throw new Error(`Failed to update member role: ${res.status}`);
   const data = await res.json();
   return data.item || data;
 }

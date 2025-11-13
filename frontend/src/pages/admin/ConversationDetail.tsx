@@ -16,7 +16,7 @@ export default function ConversationDetail() {
   const navigate = useSafeNavigate();
   const { chatId } = useParams();
   const [loading, setLoading] = useState(false);
-  const [conversations, setConversations] = useState<Message[][]>([]);
+  const [conversations, setConversations] = useState<Message[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | 'all' |undefined>('all');
@@ -288,7 +288,7 @@ export default function ConversationDetail() {
   };
 
   return (
-    <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
+    <div className="p-6 space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
       <div className="border border-gray-200 bg-white relative rounded-2xl">
         <div className="flex flex-col gap-4 px-4 py-4 border-b border-gray-200 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-3">

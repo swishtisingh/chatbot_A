@@ -1,8 +1,8 @@
 export const translations = {
   English: {
     // Welcome Screen
-    jinji: "HR Q&A bot “Jinji-san”",
-    welcomeTitle: "Welcome to HR Q&A bot “Jinji-san”",
+    jinji: 'HR Q&A bot "Jinji-san"',
+    welcomeTitle: 'Welcome to HR Q&A bot "Jinji-san"',
     welcomeSubtitle: "Your personal HR assistant for leave requests, payslips, and more.",
 
     // Chat Interface
@@ -26,11 +26,12 @@ export const translations = {
     logout: "Logout",
 
     // Login Page
-    loginTitle: "Welcome to HR Q&A bot “Jinji-san”",
+    loginTitle: 'Welcome to HR Q&A bot "Jinji-san"',
     loginSubtitle: "Please sign in to access your HR assistant",
-    loginButton: "Login Via Microsoft Account",
+    loginButton: "Microsoftアカウントでログイン",
     secureAuth: "Secure authentication powered by Microsoft",
     termsText: "By signing in, you agree to our terms of service and privacy policy",
+    checkingAuth: "Checking authentication...",
 
     // Other UI elements
     thumbsUp: "Thumbs up",
@@ -55,9 +56,9 @@ export const translations = {
     policies: "Policies",
 
     // Welcome message variations
-    simplifyingWork: "Simplifying Work,",
-    oneQuery: "One Query at a Time",
-    oneStopAssistant: "Your one-stop assistant for all HR queries – salary, leave, benefits, and more.",
+    simplifyingWork: "作業の簡素化,",
+    oneQuery: "一度に 1 つのクエリ",
+    oneStopAssistant: "給与、休暇、福利厚生など、人事に関するあらゆる質問にワンストップで対応します。",
 
     //Feedback
     feedbackPositiveTitle : "Share your feedback",
@@ -172,12 +173,33 @@ export const translations = {
     sortBy: "Sort By",
     allMessages: "All Messages",
 
+    Dashboard : "Dashboard",
+    HRChatbot : "HR Chatbot",
+    LanguageHR : "Language",
+    DateRange : "Date Range",
+    EnteruserID : "Enter user ID",
+    FullName : "Full Name",
+    EmailID : "Email ID",
+    Role : "Role",
+    Enterfullname : "Enter full name",
+    EnteremailID : "Enter email ID",
+    Selectarole : "Select a role",
+    AddMember : " Add Member",
+    validEmail : "Please enter a valid email address.",
+    emailRequired : "Email ID is required field.",
+    fullNameRequired : "Full name is required field.",
+    memberMessage : "Only super admin can add members",
+    roleRequired : "Role is required field.",
+    Chats : "Chats",
+    Memberrole : "Member role updated successfully"
+
+
   },
 
   Japanese: {
     // Welcome Screen
-    jinji : "HR Q&Aボット “人事さん”",
-    welcomeTitle: "HR Q&Aボット “人事さん”へようこそ",
+    jinji : 'HR Q&Aボット "人事さん"',
+    welcomeTitle: 'HR Q&Aボット "人事さん"へようこそ',
     welcomeSubtitle: "休暇申請、給与明細などのための個人HRアシスタント。",
 
     // Chat Interface
@@ -201,11 +223,12 @@ export const translations = {
     logout: "ログアウト",
 
     // Login Page
-    loginTitle: "HR Q&Aボット “人事さん”へようこそ",
+    loginTitle: 'HR Q&Aボット "人事さん"へようこそ',
     loginSubtitle: "HRアシスタントにアクセスするにはサインインしてください",
     loginButton: "Microsoftアカウントでログイン",
     secureAuth: "Microsoftによる安全な認証",
     termsText: "サインインすることで、利用規約とプライバシーポリシーに同意したものとみなします",
+    checkingAuth: "認証を確認中...",
 
     // Other UI elements
     thumbsUp: "いいね",
@@ -346,6 +369,27 @@ export const translations = {
     sortBy: "ソート",
     allMessages: "すべてのメッセージ",
 
+    Dashboard : "ダッシュボード",
+    HRChatbot : "人事チャットボット",
+    LanguageHR : "言語",
+    DateRange : "日付範囲",
+    EnteruserID : "ユーザーIDを入力してください",
+    FullName : "フルネーム",
+    EmailID : "メールID",
+    Role : "役割",
+    Enterfullname : "フルネームを入力してください",
+    EnteremailID : "メールIDを入力してください",
+    Selectarole : "役割を選択してください",
+    AddMember : "メンバーを追加",
+    validEmail : "有効なメールアドレスを入力してください。",
+    emailRequired : "メール ID は必須フィールドです。",
+    fullNameRequired : "フルネームは必須フィールドです。",
+    memberMessage : "スーパー管理者のみがメンバーを追加できます",
+    roleRequired : "役割は必須フィールドです。",
+    Chats : "チャット",
+    Memberrole : "メンバーの役割が正常に更新されました"
+    
+ 
   }
 };
 

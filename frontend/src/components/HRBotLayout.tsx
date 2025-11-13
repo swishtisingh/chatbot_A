@@ -7,6 +7,7 @@ import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
 import { createNewSession, setCurrentSessionId, apiService } from "@/services/apiService";
 import { useUrlProtection } from "@/hooks/useUrlProtection";
+import { useTranslation } from "@/utils/translations";
 
 interface WelcomeScreenRef {
   loadSessionMessages: (sessionData: any) => void;
@@ -26,7 +27,11 @@ const HRBotLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState("English");
+  const [selectedLanguage, setSelectedLanguage] = useState(() => {
+    // Initialize from localStorage, default to Japanese
+    return localStorage.getItem('appLanguage') || 'Japanese';
+  });
+  const { t } = useTranslation(selectedLanguage);
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     // Check localStorage for authentication state on component mount
     return localStorage.getItem('isAuthenticated') === 'true';
@@ -36,15 +41,45 @@ const HRBotLayout = () => {
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
+  const clearAllCookies = () => {
+    // Get all cookies and delete them
+    const cookies = document.cookie.split(";");
+
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i];
+      const eqPos = cookie.indexOf("=");
+      const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+
+      // Delete cookie for current domain
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+
+      // Delete cookie for parent domain
+      const domain = window.location.hostname;
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + domain;
+
+      // Delete cookie for parent domain with leading dot
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=." + domain;
+    }
+  };
+
   // Handle logout
   const handleLogoutInternal = () => {
     setIsAuthenticated(false);
-    // Clear all storage including authorized path
-    localStorage.clear();
-    sessionStorage.clear();
     setActiveSessionId(null);
     setCurrentSessionId('');
-    console.log('🔴 User logged out - all session data cleared');
+
+    // Clear all storage including authorized path and auth flags
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // Clear all cookies to ensure Microsoft session is terminated
+    clearAllCookies();
+
+    console.log('🔴 User logged out - all session data and cookies cleared');
+
+    // Redirect to OAuth2 logout to clear the OAuth session
+    // This will log out from Microsoft and redirect back to login page
+    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
   };
 
   // Protect against manual URL changes (but NOT for admin routes)
@@ -196,19 +231,75 @@ const HRBotLayout = () => {
     }
   }, [isAuthenticated, isCheckingAuth]);
 
+  // Listen for language changes from admin dashboard
+  useEffect(() => {
+    const handleLanguageChangeFromStorage = () => {
+      const newLanguage = localStorage.getItem('appLanguage');
+      if (newLanguage && newLanguage !== selectedLanguage) {
+        setSelectedLanguage(newLanguage);
+        // Update URL based on the new language
+        if (newLanguage === "Japanese") {
+          safeNavigate("/hr-bot-ja", { replace: true });
+        } else {
+          safeNavigate("/hr-bot-en", { replace: true });
+        }
+      }
+    };
+
+    window.addEventListener('languageChange', handleLanguageChangeFromStorage);
+    window.addEventListener('storage', handleLanguageChangeFromStorage);
+
+    return () => {
+      window.removeEventListener('languageChange', handleLanguageChangeFromStorage);
+      window.removeEventListener('storage', handleLanguageChangeFromStorage);
+    };
+  }, [selectedLanguage, safeNavigate]);
+
   // Set language based on URL - NOTE: Manual URL changes are blocked by useUrlProtection hook
   useEffect(() => {
     if (isAuthenticated) {
-      // Set language based on URL and update page title
+      // First check if we need to sync with localStorage (e.g., coming from admin dashboard)
+      const storedLanguage = localStorage.getItem('appLanguage');
+
+      // Determine which language should be active
+      let targetLanguage = null;
       if (location.pathname === "/hr-bot-ja") {
-        setSelectedLanguage("Japanese");
-        document.title = 'じんじさん - HRチャットボット';
+        targetLanguage = "Japanese";
       } else if (location.pathname === "/hr-bot-en") {
-        setSelectedLanguage("English");
-        document.title = 'Jinji-san - HR Chatbot';
+        targetLanguage = "English";
       } else if (location.pathname === "/") {
-        // Redirect root path to default English chatbot
-        safeNavigate("/hr-bot-en", { replace: true });
+        // Redirect to the language stored in localStorage or default Japanese
+        const langToUse = storedLanguage || "Japanese";
+        if (langToUse === "Japanese") {
+          safeNavigate("/hr-bot-ja", { replace: true });
+        } else {
+          safeNavigate("/hr-bot-en", { replace: true });
+        }
+        return;
+      }
+
+      // If we have a target language from URL
+      if (targetLanguage) {
+        // If stored language differs from URL, update URL to match stored language
+        if (storedLanguage && storedLanguage !== targetLanguage) {
+          if (storedLanguage === "Japanese") {
+            safeNavigate("/hr-bot-ja", { replace: true });
+          } else {
+            safeNavigate("/hr-bot-en", { replace: true });
+          }
+          return;
+        }
+
+        // Update state and localStorage
+        setSelectedLanguage(targetLanguage);
+        localStorage.setItem('appLanguage', targetLanguage);
+
+        // Update page title
+        if (targetLanguage === "Japanese") {
+          document.title = 'じんじさん - HRチャットボット';
+        } else {
+          document.title = 'Jinji-san - HR Chatbot';
+        }
       }
     }
   }, [location.pathname, isAuthenticated, safeNavigate]);
@@ -249,6 +340,10 @@ const HRBotLayout = () => {
       sidebarRef.current.setSelectedSession(null);
     }
 
+    // Save language to localStorage and dispatch event for admin dashboard
+    localStorage.setItem('appLanguage', language);
+    window.dispatchEvent(new Event('languageChange'));
+
     // Session creation removed - will be created when user clicks input box
 
     // Update URL based on language
@@ -264,14 +359,19 @@ const HRBotLayout = () => {
     sessionStorage.removeItem('hr_authorized_path');
     console.log('🟢 Login - cleared old authorized path');
 
+    // Set default language to Japanese on login if not already set
+    if (!localStorage.getItem('appLanguage')) {
+      localStorage.setItem('appLanguage', 'Japanese');
+    }
+
     setIsAuthenticated(true);
-    // Route to home page after login (default English)
-    safeNavigate("/hr-bot-en");
+    // Route to home page after login (default Japanese)
+    safeNavigate("/hr-bot-ja");
   };
 
   const handleLogout = () => {
     handleLogoutInternal();
-    safeNavigate("/login");
+    // No need to navigate here as handleLogoutInternal redirects to OAuth2 logout
   };
 
   const handleChatSelect = (sessionData) => {
@@ -336,7 +436,7 @@ const HRBotLayout = () => {
       <div className="h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Checking authentication...</p>
+          <p className="mt-4 text-gray-600">{t('checkingAuth')}</p>
         </div>
       </div>
     );

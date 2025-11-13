@@ -39,29 +39,61 @@ function ActionButton() {
 }
 
 export default function Conversations() {
-  const LANGUAGES = [
-    { value: "all", label: "All" },
-    { value: "en", label: "English" },
-    { value: "ja", label: "Japanese" },
-  ];
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const navigate = useSafeNavigate();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
+
+  const LANGUAGES = [
+    { value: "all", label: t('all') },
+    { value: "en", label: t('english') },
+    { value: "ja", label: t('japanese') },
+  ];
   
   // Get admin email from sessionStorage
   const adminEmail = getAdminEmail();
-  const [filters, setFilters] = useState({
-    userId: "",
-    fromDate: "",
-    toDate: "",
-    lang: "all",
+
+  // Initialize filters from sessionStorage or defaults
+  const [filters, setFilters] = useState(() => {
+    const savedFilters = sessionStorage.getItem('conversationsFilters');
+    if (savedFilters) {
+      try {
+        return JSON.parse(savedFilters);
+      } catch (e) {
+        return {
+          userId: "",
+          fromDate: "",
+          toDate: "",
+          lang: "all",
+        };
+      }
+    }
+    return {
+      userId: "",
+      fromDate: "",
+      toDate: "",
+      lang: "all",
+    };
   });
+
   const [rows, setRows] = useState<ChatRow[]>([]);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => {
+    const savedPage = sessionStorage.getItem('conversationsPage');
+    return savedPage ? parseInt(savedPage, 10) : 1;
+  });
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [filterError, setFilterError] = useState("");
+
+  // Save filters to sessionStorage whenever they change
+  useEffect(() => {
+    sessionStorage.setItem('conversationsFilters', JSON.stringify(filters));
+  }, [filters]);
+
+  // Save page to sessionStorage whenever it changes
+  useEffect(() => {
+    sessionStorage.setItem('conversationsPage', String(page));
+  }, [page]);
   
   // Columns need access to navigate, so define inside component
   const conversationColumns = [
@@ -206,9 +238,28 @@ export default function Conversations() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
+  // Clear filters when navigating to other sidebar tabs (not conversation details)
+  useEffect(() => {
+    return () => {
+      // Check if we're navigating to conversation detail or other tabs
+      const currentPath = window.location.pathname;
+      // If navigating to conversation detail, keep the filters
+      if (currentPath.includes('/admin/conversations/')) {
+        return;
+      }
+      // Otherwise (navigating to dashboard, users, members, etc.), clear filters
+      sessionStorage.removeItem('conversationsFilters');
+      sessionStorage.removeItem('conversationsPage');
+    };
+  }, []);
+
   const resetFilters = () => {
     setFilters({ userId: "", fromDate: "", toDate: "", lang: "all" });
     setFilterError("");
+    setPage(1);
+    // Clear saved filters from sessionStorage
+    sessionStorage.removeItem('conversationsFilters');
+    sessionStorage.removeItem('conversationsPage');
   };
 
   return (
@@ -224,7 +275,7 @@ export default function Conversations() {
             </label>
             <input
               type="text"
-              placeholder="Enter user ID"
+              placeholder= {t('EnteruserID')}
               value={filters.userId}
               onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] focus:border-transparent"
@@ -234,13 +285,13 @@ export default function Conversations() {
 
           {/* Language Dropdown (Custom) */}
           <div className="w-full relative">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Language</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">{t('LanguageHR')} </label>
             <button
               type="button"
               className="px-3 py-2 rounded-md border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] text-left w-full flex items-center justify-between"
               onClick={() => setLangDropdownOpen((open) => !open)}
             >
-              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || "All"}</span>
+              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || t('all')}</span>
               <svg className="w-4 h-4 ml-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
             </button>
             <CustomDropdown
@@ -261,7 +312,7 @@ export default function Conversations() {
           {/* Date Range Filters */}
           <div className="w-full">
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Date Range
+              {t('DateRange')}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="relative rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
@@ -347,7 +398,7 @@ export default function Conversations() {
             </label>
             <input
               type="text"
-              placeholder="Enter user ID"
+              placeholder={t('EnteruserID')}
               value={filters.userId}
               onChange={(e) => setFilters({ ...filters, userId: e.target.value })}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] focus:border-transparent"
@@ -357,13 +408,13 @@ export default function Conversations() {
 
           {/* Language Dropdown (Custom) */}
           <div className="flex-1 relative">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Language</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">{t('LanguageHR')}</label>
             <button
               type="button"
               className="px-3 py-2 rounded-md border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] text-left w-full flex items-center justify-between"
               onClick={() => setLangDropdownOpen((open) => !open)}
             >
-              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || "All"}</span>
+              <span>{LANGUAGES.find(l => l.value === filters.lang)?.label || t('all')}</span>
               <svg className="w-4 h-4 ml-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
             </button>
             <CustomDropdown
@@ -384,7 +435,7 @@ export default function Conversations() {
           {/* Date Range Filters */}
           <div className="flex-1">
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Date Range
+              {t('DateRange')}
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1 rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-[#1B8EA6] focus-within:border-transparent">
@@ -470,14 +521,20 @@ export default function Conversations() {
       {/* Conversations List */}
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
-          <h3 className="text-2xl font-semibold text-gray-900">Chats</h3>
+          <h3 className="text-2xl font-semibold text-gray-900">{t('Chats')} </h3>
           <div className="flex items-center gap-3">
           <button
             className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
             onClick={async () => {
               setLoading(true);
               try {
-                await exportSessionsAdmin2({ adminEmail: adminEmail });
+                await exportSessionsAdmin2({
+                  adminEmail: adminEmail,
+                  user_id: filters.userId || undefined,
+                  lang: filters.lang !== 'all' ? filters.lang : undefined,
+                  from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                  to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                });
               } finally {
                 setLoading(false);
               }
@@ -498,7 +555,13 @@ export default function Conversations() {
             onExport={async () => {
               setLoading(true);
               try {
-                await exportSessionsAdmin2({ adminEmail: adminEmail });
+                await exportSessionsAdmin2({
+                  adminEmail: adminEmail,
+                  user_id: filters.userId || undefined,
+                  lang: filters.lang !== 'all' ? filters.lang : undefined,
+                  from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                  to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                });
               } finally {
                 setLoading(false);
               }
