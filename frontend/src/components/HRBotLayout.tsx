@@ -138,6 +138,18 @@ const HRBotLayout = () => {
               userData.preferredUsername || ''
             );
 
+            // Check if user is inactive (from API error response)
+            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              console.log('HRBotLayout: User is inactive (API returned member_inactive), blocking access');
+              // Clear auth state
+              sessionStorage.clear();
+              localStorage.clear();
+              setIsAuthenticated(false);
+              setIsCheckingAuth(false);
+              alert('Your account is inactive. Please contact your administrator for access.');
+              return;
+            }
+
             // Store role and active status from API response
             if (createUserResponse.success && createUserResponse.data) {
               const role = createUserResponse.data.role ?? null;
@@ -146,6 +158,18 @@ const HRBotLayout = () => {
               sessionStorage.setItem('isUserActive', String(isActive));
               console.log('HRBotLayout: Local dev - User role set to:', role);
               console.log('HRBotLayout: Local dev - User active status set to:', isActive);
+
+              // Check if user is inactive (from active field)
+              if (isActive === 0) {
+                console.log('HRBotLayout: User is inactive (active=0), blocking access');
+                // Clear auth state
+                sessionStorage.clear();
+                localStorage.clear();
+                setIsAuthenticated(false);
+                setIsCheckingAuth(false);
+                alert('Your account is inactive. Please contact your administrator for access.');
+                return;
+              }
             } else {
               // Fallback on error
               sessionStorage.setItem('userRole', '');
@@ -197,6 +221,18 @@ const HRBotLayout = () => {
                 response.data.preferredUsername || ''
               );
 
+              // Check if user is inactive (from API error response)
+              if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+                console.log('HRBotLayout: User is inactive (API returned member_inactive), blocking access');
+                // Clear auth state
+                sessionStorage.clear();
+                localStorage.clear();
+                setIsAuthenticated(false);
+                setIsCheckingAuth(false);
+                alert('Your account is inactive. Please contact your administrator for access.');
+                return;
+              }
+
               // Store role and active status in session storage (even if null)
               if (createUserResponse.success && createUserResponse.data) {
                 const role = createUserResponse.data.role ?? null;
@@ -205,6 +241,18 @@ const HRBotLayout = () => {
                 sessionStorage.setItem('isUserActive', String(isActive));
                 console.log('User role stored in session storage:', role);
                 console.log('User active status stored in session storage:', isActive);
+
+                // Check if user is inactive (from active field)
+                if (isActive === 0) {
+                  console.log('HRBotLayout: User is inactive (active=0), blocking access');
+                  // Clear auth state
+                  sessionStorage.clear();
+                  localStorage.clear();
+                  setIsAuthenticated(false);
+                  setIsCheckingAuth(false);
+                  alert('Your account is inactive. Please contact your administrator for access.');
+                  return;
+                }
               }
             } catch (createUserError) {
               console.error("Failed to create user, but continuing with authentication:", createUserError);

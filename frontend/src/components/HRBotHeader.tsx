@@ -184,6 +184,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               userData.preferredUsername || ''
             );
 
+            // Check if user is inactive (from API error response)
+            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              console.log('HRBotHeader: User is inactive (API returned member_inactive), logging out');
+              // Clear auth state and logout
+              sessionStorage.clear();
+              localStorage.clear();
+              alert('Your account is inactive. Please contact your administrator for access.');
+              if (onLogout) {
+                onLogout();
+              }
+              return;
+            }
+
             // Store role and active status from API response
             if (createUserResponse.success && createUserResponse.data) {
               const role = createUserResponse.data.role ?? null;
@@ -193,6 +206,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               setUserRole(role === null ? '' : role);
               console.log('HRBotHeader: Local dev - User role set to:', role);
               console.log('HRBotHeader: Local dev - User active status set to:', isActive);
+
+              // Check if user is inactive (from active field)
+              if (isActive === 0) {
+                console.log('HRBotHeader: User is inactive (active=0), logging out');
+                // Clear auth state and logout
+                sessionStorage.clear();
+                localStorage.clear();
+                alert('Your account is inactive. Please contact your administrator for access.');
+                if (onLogout) {
+                  onLogout();
+                }
+                return;
+              }
             } else {
               // Fallback on error
               sessionStorage.setItem('userRole', '');
@@ -249,6 +275,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 response.data.preferredUsername || ''
               );
 
+              // Check if user is inactive (from API error response)
+              if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+                console.log('HRBotHeader: User is inactive (API returned member_inactive), logging out');
+                // Clear auth state and logout
+                sessionStorage.clear();
+                localStorage.clear();
+                alert('Your account is inactive. Please contact your administrator for access.');
+                if (onLogout) {
+                  onLogout();
+                }
+                return;
+              }
+
               // Store role and active status in session storage (even if null)
               if (createUserResponse.success && createUserResponse.data) {
                 const role = createUserResponse.data.role ?? null;
@@ -258,6 +297,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 setUserRole(role === null ? '' : role);
                 console.log('HRBotHeader: User role stored in session storage:', role);
                 console.log('HRBotHeader: User active status stored in session storage:', isActive);
+
+                // Check if user is inactive (from active field)
+                if (isActive === 0) {
+                  console.log('HRBotHeader: User is inactive (active=0), logging out');
+                  // Clear auth state and logout
+                  sessionStorage.clear();
+                  localStorage.clear();
+                  alert('Your account is inactive. Please contact your administrator for access.');
+                  if (onLogout) {
+                    onLogout();
+                  }
+                  return;
+                }
               }
             } catch (createUserError) {
               console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);

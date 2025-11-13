@@ -744,11 +744,20 @@ export const apiService = {
         })
       });
 
+      const data = await response.json();
+
+      // Check for member_inactive error
       if (!response.ok) {
+        if (data.detail === 'member_inactive') {
+          console.error('🔥 createUser: User is inactive');
+          return {
+            success: false,
+            message: 'member_inactive',
+            data: null
+          };
+        }
         throw new Error(`HTTP error! status: ${response.status}`);
       }
-
-      const data = await response.json();
 
       // Handle the API response structure
       if (data) {

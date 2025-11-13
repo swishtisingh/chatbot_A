@@ -68,6 +68,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
               userData.preferredUsername || ''
             );
 
+            // Check if user is inactive (from API error response)
+            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              console.log('LoginPage: User is inactive (API returned member_inactive), blocking login');
+              // Clear auth state
+              sessionStorage.clear();
+              localStorage.removeItem('isAuthenticated');
+              // Show alert and prevent login
+              alert('Your account is inactive. Please contact your administrator for access.');
+              return;
+            }
+
             // Store role and active status from API response
             if (createUserResponse.success && createUserResponse.data) {
               const role = createUserResponse.data.role ?? null;
@@ -76,6 +87,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
               sessionStorage.setItem('isUserActive', String(isActive));
               console.log('LoginPage: User role stored in session storage:', role);
               console.log('LoginPage: User active status stored in session storage:', isActive);
+
+              // Check if user is inactive (from active field)
+              if (isActive === 0) {
+                console.log('LoginPage: User is inactive (active=0), blocking login');
+                // Clear auth state
+                sessionStorage.clear();
+                localStorage.removeItem('isAuthenticated');
+                // Show alert and prevent login
+                alert('Your account is inactive. Please contact your administrator for access.');
+                return;
+              }
             }
           }
         } catch (createUserError) {
@@ -165,6 +187,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           userData.preferredUsername || ''
         );
 
+        // Check if user is inactive (from API error response)
+        if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+          console.log('LoginPage (Local): User is inactive (API returned member_inactive), blocking login');
+          // Clear auth state
+          sessionStorage.clear();
+          localStorage.removeItem('isAuthenticated');
+          // Show alert and prevent login
+          alert('Your account is inactive. Please contact your administrator for access.');
+          return;
+        }
+
         // Store role and active status from API response
         if (createUserResponse.success && createUserResponse.data) {
           const role = createUserResponse.data.role ?? null;
@@ -173,6 +206,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           sessionStorage.setItem('isUserActive', String(isActive));
           console.log('LoginPage (Local): User role set to:', role);
           console.log('LoginPage (Local): User active status set to:', isActive);
+
+          // Check if user is inactive (from active field)
+          if (isActive === 0) {
+            console.log('LoginPage (Local): User is inactive (active=0), blocking login');
+            // Clear auth state
+            sessionStorage.clear();
+            localStorage.removeItem('isAuthenticated');
+            // Show alert and prevent login
+            alert('Your account is inactive. Please contact your administrator for access.');
+            return;
+          }
         }
       }
     } catch (createUserError) {
