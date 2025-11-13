@@ -56,23 +56,30 @@ RUN apk add --no-cache \
     py3-pip \
     python3-dev \
     gcc \
-    g++\
-    make\
+    g++ \
+    make \
     musl-dev \
     linux-headers \
-    gettext\
-    gfortran\
-    openblas-dev \      
-    lapack-dev \         
-    libgomp   
+    gettext \
+    gfortran \
+    openblas-dev \
+    lapack-dev \
+    libgomp
 
 # Create application directory
 WORKDIR /app
 
 # Install Python dependencies directly in the final stage
 COPY backend/requirements.txt ./backend/
-RUN python3 -m pip install --no-cache-dir --upgrade pip --break-system-packages && \
-    python3 -m pip install --no-cache-dir -r ./backend/requirements.txt --break-system-packages
+
+# ---- minimal changes start ----
+# Reuse preinstalled build deps for scikit-learn (no isolated env),
+# and preinstall numpy/scipy to satisfy sklearn build-time requirements.
+ENV PIP_NO_BUILD_ISOLATION=1
+RUN python3 -m pip install --no-cache-dir --upgrade pip && \
+    python3 -m pip install --no-cache-dir "numpy==1.26.4" "scipy==1.11.4" && \
+    python3 -m pip install --no-cache-dir -r ./backend/requirements.txt
+# ---- minimal changes end ----
 
 # Copy backend application
 COPY --from=backend-builder /app/backend ./backend
