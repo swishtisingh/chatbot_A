@@ -184,29 +184,29 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               userData.preferredUsername || ''
             );
 
-            // Store role and active status from API response (or fallback for localhost)
+            // Store role and active status from API response
             if (createUserResponse.success && createUserResponse.data) {
-              const role = createUserResponse.data.role ?? 'super_admin';
+              const role = createUserResponse.data.role ?? null;
               const isActive = createUserResponse.data.active ?? 1;
-              sessionStorage.setItem('userRole', role);
+              sessionStorage.setItem('userRole', role === null ? '' : role);
               sessionStorage.setItem('isUserActive', String(isActive));
-              setUserRole(role);
+              setUserRole(role === null ? '' : role);
               console.log('HRBotHeader: Local dev - User role set to:', role);
               console.log('HRBotHeader: Local dev - User active status set to:', isActive);
             } else {
-              // Fallback for localhost
-              sessionStorage.setItem('userRole', 'super_admin');
+              // Fallback on error
+              sessionStorage.setItem('userRole', '');
               sessionStorage.setItem('isUserActive', '1');
-              setUserRole('super_admin');
-              console.log('HRBotHeader: Local dev - User role set to super_admin (fallback)');
+              setUserRole('');
+              console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
             }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Even if API fails, set super_admin role and active status for local dev
-            sessionStorage.setItem('userRole', 'super_admin');
+            // Set default values on error
+            sessionStorage.setItem('userRole', '');
             sessionStorage.setItem('isUserActive', '1');
-            setUserRole('super_admin');
-            console.log('HRBotHeader: Local dev - User role set to super_admin (error fallback)');
+            setUserRole('');
+            console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
           }
 
           return;
