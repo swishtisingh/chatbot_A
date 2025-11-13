@@ -61,7 +61,7 @@ RUN apk add --no-cache \
     musl-dev \
     linux-headers \
     gettext\
-    gfortan\
+    gfortran\
     openblas-dev \      
     lapack-dev \         
     libgomp   
