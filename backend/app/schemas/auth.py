@@ -19,6 +19,7 @@ class UserUpsertOutV2(BaseModel):
     auth_sub: Optional[str] = None
     created: bool
     role: Optional[str] = None
+    active: Optional[int] = None
 
 
 class UserInfoIn(BaseModel):

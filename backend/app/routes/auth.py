@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
 
@@ -112,6 +114,9 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
     email_col = ui.preferredUsername
     auth_sub = ui.user
 
+    role_val: Optional[str] = None
+    active_val: Optional[int] = None
+
     with ENGINE.begin() as cx:
         res = cx.execute(
             text(
@@ -128,11 +133,10 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
         )
         created = res.rowcount == 1
 
-        role_val = None
-        if email_col:
-            role_val = get_member_role(email_col)
         _ensure_project_member(email_col, user_pk)
         _ensure_member_is_active(email_col)
+        if email_col:
+            role_val, active_val = get_member_role(email_col)
 
     return UserUpsertOutV2(
         ok=True,
@@ -141,6 +145,7 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
         auth_sub=auth_sub,
         created=created,
         role=role_val,
+        active=active_val,
     )
 
 
