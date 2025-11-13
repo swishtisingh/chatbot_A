@@ -188,7 +188,8 @@ export const translations = {
     emailRequired : "Email ID is required field.",
     fullNameRequired : "Full name is required field.",
     memberMessage : "Only super admin can add members",
-    roleRequired : "Role is required field."
+    roleRequired : "Role is required field.",
+     Chats : "Chats"
 
 
   },
@@ -381,7 +382,9 @@ export const translations = {
     emailRequired : "メール ID は必須フィールドです。",
     fullNameRequired : "フルネームは必須フィールドです。",
     memberMessage : "スーパー管理者のみがメンバーを追加できます",
-    roleRequired : "役割は必須フィールドです。"
+    roleRequired : "役割は必須フィールドです。",
+    Chats : "チャット"
+    
  
   }
 };

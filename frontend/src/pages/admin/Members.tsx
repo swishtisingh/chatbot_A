@@ -5,7 +5,7 @@ import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import MembersModal from "../../features/members/MembersModal";
 import Snackbar from "./components/Snackbar";
-import { getMembers, addMember, MemberApi, updateMemberStatus } from "../../services/adminDashboardService";
+import { getMembers, addMember, MemberApi, updateMemberStatus, updateMemberRole } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail, getUserRole } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
@@ -26,6 +26,7 @@ const Members: React.FC = () => {
 
   // ✅ Track which row's action menu is open (at most one)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [menuPosition, setMenuPosition] = useState<'top' | 'bottom'>('bottom');
 
   // Get admin email and user role from sessionStorage
   const adminEmail = getAdminEmail();
@@ -155,8 +156,29 @@ const Members: React.FC = () => {
       const is_active = currentActive ? 0 : 1;
       const updated = await updateMemberStatus({ id, is_active, adminEmail });
       setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)));
+      setSnackbar({ open: true, message: "Member status updated successfully", variant: "success" });
     } catch (err: any) {
-      setError(err.message);
+      setSnackbar({ open: true, message: err.message || "Failed to update member status", variant: "error" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Update member role
+  const changeRole = async (id: string, newRole: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const updated = await updateMemberRole({ id, role: newRole, adminEmail });
+      setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)));
+      setSnackbar({ open: true, message: "Member role updated successfully", variant: "success" });
+    } catch (err: any) {
+      const errorMessage = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
+      if (errorMessage.includes('forbidden') || errorMessage.includes('super_admin')) {
+        setSnackbar({ open: true, message: t('memberMessage'), variant: "error" });
+      } else {
+        setSnackbar({ open: true, message: err.message || "Failed to update member role", variant: "error" });
+      }
     } finally {
       setLoading(false);
     }
@@ -250,31 +272,93 @@ const Members: React.FC = () => {
               aria-expanded={isOpen}
               title="Actions"
               className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#0A3F49] hover:bg-gray-100"
-              onClick={() => setOpenMenuId((prev) => (prev === row.id ? null : row.id))}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const spaceBelow = window.innerHeight - rect.bottom;
+                const spaceAbove = rect.top;
+
+                // If less than 300px space below and more space above, show menu on top
+                if (spaceBelow < 300 && spaceAbove > spaceBelow) {
+                  setMenuPosition('top');
+                } else {
+                  setMenuPosition('bottom');
+                }
+
+                setOpenMenuId((prev) => (prev === row.id ? null : row.id));
+              }}
             >
               ⋮
             </button>
             {isOpen && (
               <div
                 role="menu"
-                className="absolute right-0 bottom-full mb-2 w-44 origin-bottom-right rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 z-10"
+                className={`absolute right-0 w-52 rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 z-10 ${
+                  menuPosition === 'top'
+                    ? 'bottom-full mb-2 origin-bottom-right'
+                    : 'top-full mt-2 origin-top-right'
+                }`}
               >
-                <div className="">
+                <div className="py-1">
+                  {/* Status Toggle */}
                   <button
                     role="menuitem"
                     className={
-                      `w-full text-left inline-flex items-center gap-2 px-3 py-2 text-sm ring-1 font-semibold ` +
+                      `w-full text-left px-4 py-2 text-sm hover:bg-gray-50 ` +
                       (row.is_active
-                        ? "bg-red-50 text-red-700 ring-red-200 hover:bg-red-100"
-                        : "bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100")
+                        ? "text-red-700"
+                        : "text-emerald-700")
                     }
                     onClick={async () => {
                       await toggleActive(row.id, row.is_active);
-                      setOpenMenuId(null); // close after action
+                      setOpenMenuId(null);
                     }}
                   >
-                    {row.is_active ? t('inactive') : t('active')}
+                    {row.is_active ? `⊘ ${t('inactive')}` : `✓ ${t('active')}`}
                   </button>
+
+                  <div className="border-t border-gray-100 my-1"></div>
+
+                  {/* Role Change Section */}
+                  <div className="px-4 py-1 text-xs text-gray-500 font-semibold">Change Role</div>
+
+                  {row.role !== 'member' && (
+                    <button
+                      role="menuitem"
+                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                      onClick={async () => {
+                        await changeRole(row.id, 'member');
+                        setOpenMenuId(null);
+                      }}
+                    >
+                      {t('member')}
+                    </button>
+                  )}
+
+                  {row.role !== 'admin' && (
+                    <button
+                      role="menuitem"
+                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                      onClick={async () => {
+                        await changeRole(row.id, 'admin');
+                        setOpenMenuId(null);
+                      }}
+                    >
+                      {t('admin')}
+                    </button>
+                  )}
+
+                  {row.role !== 'super_admin' && (
+                    <button
+                      role="menuitem"
+                      className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                      onClick={async () => {
+                        await changeRole(row.id, 'super_admin');
+                        setOpenMenuId(null);
+                      }}
+                    >
+                      {t('superAdmin')}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

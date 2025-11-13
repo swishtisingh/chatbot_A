@@ -471,7 +471,7 @@ export default function Conversations() {
       {/* Conversations List */}
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
-          <h3 className="text-2xl font-semibold text-gray-900">Chats</h3>
+          <h3 className="text-2xl font-semibold text-gray-900">{t('Chats')} </h3>
           <div className="flex items-center gap-3">
           <button
             className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"

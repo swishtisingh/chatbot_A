@@ -438,3 +438,19 @@ export async function updateMemberStatus({ id, is_active, adminEmail }: { id: st
   const data = await res.json();
   return data.item || data;
 }
+
+export async function updateMemberRole({ id, role, adminEmail }: { id: string | number; role: string; adminEmail: string }): Promise<MemberApi> {
+  const url = `${API_BASE_URL}/admin/members/${id}/role`;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ role }),
+  });
+  if (!res.ok) throw new Error(`Failed to update member role: ${res.status}`);
+  const data = await res.json();
+  return data.item || data;
+}
