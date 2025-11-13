@@ -1,8 +1,8 @@
 export const translations = {
   English: {
     // Welcome Screen
-    jinji: "HR Q&A bot “Jinji-san”",
-    welcomeTitle: "Welcome to HR Q&A bot “Jinji-san”",
+    jinji: 'HR Q&A bot "Jinji-san"',
+    welcomeTitle: 'Welcome to HR Q&A bot "Jinji-san"',
     welcomeSubtitle: "Your personal HR assistant for leave requests, payslips, and more.",
 
     // Chat Interface
@@ -26,11 +26,12 @@ export const translations = {
     logout: "Logout",
 
     // Login Page
-    loginTitle: "Welcome to HR Q&A bot “Jinji-san”",
+    loginTitle: 'Welcome to HR Q&A bot "Jinji-san"',
     loginSubtitle: "Please sign in to access your HR assistant",
     loginButton: "Microsoftアカウントでログイン",
     secureAuth: "Secure authentication powered by Microsoft",
     termsText: "By signing in, you agree to our terms of service and privacy policy",
+    checkingAuth: "Checking authentication...",
 
     // Other UI elements
     thumbsUp: "Thumbs up",
@@ -196,8 +197,8 @@ export const translations = {
 
   Japanese: {
     // Welcome Screen
-    jinji : "HR Q&Aボット “人事さん”",
-    welcomeTitle: "HR Q&Aボット “人事さん”へようこそ",
+    jinji : 'HR Q&Aボット "人事さん"',
+    welcomeTitle: 'HR Q&Aボット "人事さん"へようこそ',
     welcomeSubtitle: "休暇申請、給与明細などのための個人HRアシスタント。",
 
     // Chat Interface
@@ -221,11 +222,12 @@ export const translations = {
     logout: "ログアウト",
 
     // Login Page
-    loginTitle: "HR Q&Aボット “人事さん”へようこそ",
+    loginTitle: 'HR Q&Aボット "人事さん"へようこそ',
     loginSubtitle: "HRアシスタントにアクセスするにはサインインしてください",
     loginButton: "Microsoftアカウントでログイン",
     secureAuth: "Microsoftによる安全な認証",
     termsText: "サインインすることで、利用規約とプライバシーポリシーに同意したものとみなします",
+    checkingAuth: "認証を確認中...",
 
     // Other UI elements
     thumbsUp: "いいね",

@@ -336,18 +336,21 @@ export async function exportSessionsAdmin2({ adminEmail, user_id, lang, from_dat
 }
 
 // ---- Conversation messages (admin) ----
+export interface Message {
+  id: number;
+  role: string;
+  message_text: string;
+  comments: string | null;
+  is_failed: number;
+  created_utc?: string;
+}
+
 export interface GetAllMessagesResponse {
   page: number;
   page_size: number;
   total_pages: number;
   total_msgs: number;
-  data: Array<{
-    id: number;
-    role: string;
-    message_text: string;
-    comments: string | null;
-    is_failed: number;
-  }>;
+  data: Message[];
 }
 
 export async function getAllMessages({ chat_id, page = 1, page_size = 10, adminEmail, status }: { chat_id: string; page?: number; page_size?: number; adminEmail: string; status?: 'success' | 'failed' }): Promise<GetAllMessagesResponse> {

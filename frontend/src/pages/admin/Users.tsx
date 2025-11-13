@@ -149,7 +149,7 @@ const ICONS = {
       }));
   
     return (
-      <div className="p-6 bg-white space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
+      <div className="p-6 space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
         <h2 className="text-2xl font-semibold">{t("users")}</h2>
         <div>
           <KpiGrid items={kpis} />
