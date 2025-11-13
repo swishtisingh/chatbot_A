@@ -14,6 +14,7 @@ export interface GetUsersParams {
   offset?: number;
   adminEmail: string;
   exportCsv?: boolean;
+  q?: string;
 }
 
 export interface GetUsersResponse {
@@ -33,9 +34,11 @@ export async function getUsers(params: GetUsersParams): Promise<GetUsersResponse
     offset = 0,
     adminEmail,
     exportCsv = false,
+    q,
   } = params;
-  const exportParam = exportCsv ? `&export=1` : '';
-  const url = `${API_BASE_URL}/admin/users?status=${status}&sort=${sort}&limit=${limit}&offset=${offset}${exportParam}`;
+  const exportParam = exportCsv ? `&export=1` : '&export=0';
+  const searchParam = q ? `&q=${encodeURIComponent(q)}` : '';
+  const url = `${API_BASE_URL}/admin/users?status=${status}&sort=${sort}&limit=${limit}&offset=${offset}${exportParam}${searchParam}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -204,6 +207,7 @@ export interface GetMembersParams {
   sort?: string;
   order?: string;
   adminEmail: string;
+  q?: string;
 }
 
 export interface GetMembersResponse {
@@ -221,9 +225,11 @@ export async function getMembers(params: GetMembersParams): Promise<GetMembersRe
     sort = 'added_utc',
     order = 'desc',
     adminEmail,
+    q,
   } = params;
 
-  const url = `${API_BASE_URL}/admin/members?only_active=${only_active}&limit=${limit}&offset=${offset}&sort=${sort}&order=${order}`;
+  const searchParam = q ? `&q=${encodeURIComponent(q)}` : '';
+  const url = `${API_BASE_URL}/admin/members?only_active=${only_active}&limit=${limit}&offset=${offset}&sort=${sort}&order=${order}${searchParam}`;
 
   const res = await fetch(url, {
     method: 'GET',

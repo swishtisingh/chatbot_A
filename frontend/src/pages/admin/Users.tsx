@@ -96,7 +96,14 @@ const ICONS = {
       async function fetchUsers() {
         setLoading(true);
         try {
-          const res = await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: adminEmail });
+          const res = await getUsers({
+            status,
+            sort: 'name_asc',
+            limit: pageSize,
+            offset: (page - 1) * pageSize,
+            adminEmail: adminEmail,
+            q: searchQuery.trim() || undefined
+          });
           if (ignore) return;
           setUsers(res.items);
           setTotalCount(res.total_count);
@@ -116,7 +123,7 @@ const ICONS = {
       }
       fetchUsers();
       return () => { ignore = true; };
-    }, [page, status]);
+    }, [page, status, searchQuery]);
 
     // Update KPI titles when language changes (without API call)
     React.useEffect(() => {
@@ -132,21 +139,12 @@ const ICONS = {
     // Pagination logic
     const totalPages = Math.ceil(totalCount / pageSize);
   
-    // Map API users to table rows and filter by search query
-    const rows = users
-      .filter(u => {
-        if (!searchQuery.trim()) return true;
-        const query = searchQuery.toLowerCase();
-        return (
-          u.name.toLowerCase().includes(query) ||
-          u.email.toLowerCase().includes(query)
-        );
-      })
-      .map(u => ({
-        ...u,
-        status: u.is_active === 1 ? t("active") : t("inactive"),
-        avatar: `https://i.pravatar.cc/48?u=${u.email}`,
-      }));
+    // Map API users to table rows
+    const rows = users.map(u => ({
+      ...u,
+      status: u.is_active === 1 ? t("active") : t("inactive"),
+      avatar: `https://i.pravatar.cc/48?u=${u.email}`,
+    }));
   
     return (
       <div className="p-6 space-y-6 h-full overflow-y-auto bg-[#F6F8F9] rounded-lg" style={{ scrollbarWidth: 'none' }}>
