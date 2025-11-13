@@ -214,7 +214,7 @@ const Members: React.FC = () => {
     {
       key: "is_active",
       header: t("status"),
-      width: "min-w-[120px]",
+      width: "min-w-[180px]",
       render: (row: Member) => (
         <span
           className={
