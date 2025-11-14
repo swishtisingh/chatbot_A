@@ -190,7 +190,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               // Clear auth state and logout
               sessionStorage.clear();
               localStorage.clear();
-              alert('Your account is inactive. Please contact your administrator for access.');
+              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
               if (onLogout) {
                 onLogout();
               }
@@ -213,7 +213,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 // Clear auth state and logout
                 sessionStorage.clear();
                 localStorage.clear();
-                alert('Your account is inactive. Please contact your administrator for access.');
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
                 if (onLogout) {
                   onLogout();
                 }
@@ -281,7 +281,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 // Clear auth state and logout
                 sessionStorage.clear();
                 localStorage.clear();
-                alert('Your account is inactive. Please contact your administrator for access.');
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
                 if (onLogout) {
                   onLogout();
                 }
@@ -304,7 +304,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                   // Clear auth state and logout
                   sessionStorage.clear();
                   localStorage.clear();
-                  alert('Your account is inactive. Please contact your administrator for access.');
+                  alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
                   if (onLogout) {
                     onLogout();
                   }

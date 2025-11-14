@@ -146,7 +146,7 @@ const HRBotLayout = () => {
               localStorage.clear();
               setIsAuthenticated(false);
               setIsCheckingAuth(false);
-              alert('Your account is inactive. Please contact your administrator for access.');
+              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
               return;
             }
 
@@ -167,7 +167,7 @@ const HRBotLayout = () => {
                 localStorage.clear();
                 setIsAuthenticated(false);
                 setIsCheckingAuth(false);
-                alert('Your account is inactive. Please contact your administrator for access.');
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
                 return;
               }
             } else {
@@ -229,7 +229,7 @@ const HRBotLayout = () => {
                 localStorage.clear();
                 setIsAuthenticated(false);
                 setIsCheckingAuth(false);
-                alert('Your account is inactive. Please contact your administrator for access.');
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
                 return;
               }
 
@@ -250,7 +250,7 @@ const HRBotLayout = () => {
                   localStorage.clear();
                   setIsAuthenticated(false);
                   setIsCheckingAuth(false);
-                  alert('Your account is inactive. Please contact your administrator for access.');
+                  alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
                   return;
                 }
               }

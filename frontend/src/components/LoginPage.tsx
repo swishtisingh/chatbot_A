@@ -75,7 +75,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
               sessionStorage.clear();
               localStorage.removeItem('isAuthenticated');
               // Show alert and prevent login
-              alert('Your account is inactive. Please contact your administrator for access.');
+              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
               return;
             }
 
@@ -95,7 +95,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
                 sessionStorage.clear();
                 localStorage.removeItem('isAuthenticated');
                 // Show alert and prevent login
-                alert('Your account is inactive. Please contact your administrator for access.');
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
                 return;
               }
             }
@@ -194,7 +194,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           sessionStorage.clear();
           localStorage.removeItem('isAuthenticated');
           // Show alert and prevent login
-          alert('Your account is inactive. Please contact your administrator for access.');
+          alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
           return;
         }
 
@@ -214,7 +214,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
             sessionStorage.clear();
             localStorage.removeItem('isAuthenticated');
             // Show alert and prevent login
-            alert('Your account is inactive. Please contact your administrator for access.');
+            alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
             return;
           }
         }
