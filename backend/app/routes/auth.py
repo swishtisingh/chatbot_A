@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
 
@@ -53,7 +55,7 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                 VALUES (:name, :email, :role, 1, :added_by, UTC_TIMESTAMP(), :uid)
                 ON DUPLICATE KEY UPDATE
                   role = VALUES(role),
-                  is_active = VALUES(is_active),
+                  is_active = COALESCE(project_members.is_active, VALUES(is_active)),
                   chat_user_id = COALESCE(project_members.chat_user_id, VALUES(chat_user_id)),
                   name = COALESCE(project_members.name, VALUES(name))
                 """
@@ -68,6 +70,27 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
         )
 
 
+def _ensure_member_is_active(email: str | None) -> None:
+    """Raise 403 if the member entry is inactive."""
+    email_norm = (email or "").strip().lower()
+    if not email_norm:
+        return
+    with ENGINE.begin() as cx:
+        row = cx.execute(
+            text(
+                """
+                SELECT is_active
+                FROM project_members
+                WHERE LOWER(email)=:em
+                LIMIT 1
+                """
+            ),
+            {"em": email_norm},
+        ).mappings().first()
+    if row and int(row.get("is_active") or 0) == 0:
+        raise HTTPException(status_code=403, detail="member_inactive")
+
+
 @router.post("/auth/callback", response_model=AuthResponse)
 def auth_callback(ui: UserInfoIn) -> AuthResponse:
     email = ui.preferredUsername or (ui.email if (ui.email and "@" in ui.email) else None)
@@ -77,6 +100,7 @@ def auth_callback(ui: UserInfoIn) -> AuthResponse:
 
     user_id = upsert_user_return_id(email=email, auth_sub=auth_sub)
     _ensure_project_member(email, user_id)
+    _ensure_member_is_active(email)
     token = create_jwt(user_id=user_id, email=email, auth_sub=auth_sub)
     return AuthResponse(access_token=token, user_id=user_id, email=email)
 
@@ -89,6 +113,9 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
     user_pk = ui.email
     email_col = ui.preferredUsername
     auth_sub = ui.user
+
+    role_val: Optional[str] = None
+    active_val: Optional[int] = None
 
     with ENGINE.begin() as cx:
         res = cx.execute(
@@ -106,10 +133,10 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
         )
         created = res.rowcount == 1
 
-        role_val = None
-        if email_col:
-            role_val = get_member_role(email_col)
         _ensure_project_member(email_col, user_pk)
+        _ensure_member_is_active(email_col)
+        if email_col:
+            role_val, active_val = get_member_role(email_col)
 
     return UserUpsertOutV2(
         ok=True,
@@ -118,6 +145,7 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
         auth_sub=auth_sub,
         created=created,
         role=role_val,
+        active=active_val,
     )
 
 

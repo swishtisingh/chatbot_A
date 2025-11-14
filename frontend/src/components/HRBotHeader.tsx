@@ -184,17 +184,55 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               userData.preferredUsername || ''
             );
 
-            // For localhost, always assign super_admin role
-            const role = 'super_admin';
-            sessionStorage.setItem('userRole', role);
-            setUserRole(role);
-            console.log('HRBotHeader: Local dev - User role set to super_admin');
+            // Check if user is inactive (from API error response)
+            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              console.log('HRBotHeader: User is inactive (API returned member_inactive), logging out');
+              // Clear auth state and logout
+              sessionStorage.clear();
+              localStorage.clear();
+              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+              if (onLogout) {
+                onLogout();
+              }
+              return;
+            }
+
+            // Store role and active status from API response
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? null;
+              const isActive = createUserResponse.data.active ?? 1;
+              sessionStorage.setItem('userRole', role === null ? '' : role);
+              sessionStorage.setItem('isUserActive', String(isActive));
+              setUserRole(role === null ? '' : role);
+              console.log('HRBotHeader: Local dev - User role set to:', role);
+              console.log('HRBotHeader: Local dev - User active status set to:', isActive);
+
+              // Check if user is inactive (from active field)
+              if (isActive === 0) {
+                console.log('HRBotHeader: User is inactive (active=0), logging out');
+                // Clear auth state and logout
+                sessionStorage.clear();
+                localStorage.clear();
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                if (onLogout) {
+                  onLogout();
+                }
+                return;
+              }
+            } else {
+              // Fallback on error
+              sessionStorage.setItem('userRole', '');
+              sessionStorage.setItem('isUserActive', '1');
+              setUserRole('');
+              console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
+            }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Even if API fails, set super_admin role for local dev
-            sessionStorage.setItem('userRole', 'super_admin');
-            setUserRole('super_admin');
-            console.log('HRBotHeader: Local dev - User role set to super_admin (fallback)');
+            // Set default values on error
+            sessionStorage.setItem('userRole', '');
+            sessionStorage.setItem('isUserActive', '1');
+            setUserRole('');
+            console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
           }
 
           return;
@@ -237,12 +275,41 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 response.data.preferredUsername || ''
               );
 
-              // Store role in session storage (even if null)
+              // Check if user is inactive (from API error response)
+              if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+                console.log('HRBotHeader: User is inactive (API returned member_inactive), logging out');
+                // Clear auth state and logout
+                sessionStorage.clear();
+                localStorage.clear();
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                if (onLogout) {
+                  onLogout();
+                }
+                return;
+              }
+
+              // Store role and active status in session storage (even if null)
               if (createUserResponse.success && createUserResponse.data) {
                 const role = createUserResponse.data.role ?? null;
+                const isActive = createUserResponse.data.active ?? 1;
                 sessionStorage.setItem('userRole', role === null ? '' : role);
+                sessionStorage.setItem('isUserActive', String(isActive));
                 setUserRole(role === null ? '' : role);
                 console.log('HRBotHeader: User role stored in session storage:', role);
+                console.log('HRBotHeader: User active status stored in session storage:', isActive);
+
+                // Check if user is inactive (from active field)
+                if (isActive === 0) {
+                  console.log('HRBotHeader: User is inactive (active=0), logging out');
+                  // Clear auth state and logout
+                  sessionStorage.clear();
+                  localStorage.clear();
+                  alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                  if (onLogout) {
+                    onLogout();
+                  }
+                  return;
+                }
               }
             } catch (createUserError) {
               console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
@@ -299,7 +366,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
       <div className="flex items-center gap-2">
         {/* Show Dashboard button when on chat page, show HR Chatbot button when on dashboard page */}
-        {(userRole === 'super_admin' || userRole === 'admin') && (
+        {(userRole === 'super_admin' || userRole === 'admin') && sessionStorage.getItem('isUserActive') === '1' && (
           <>
             {!isAdminPage ? (
               // Show Dashboard button on chat page

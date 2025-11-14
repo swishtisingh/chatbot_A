@@ -41,3 +41,9 @@ export const getUserData = (): any => {
   }
   return null;
 };
+
+// Utility function to get user active status from sessionStorage
+export const getUserActiveStatus = (): number => {
+  const isActive = sessionStorage.getItem('isUserActive');
+  return isActive ? parseInt(isActive, 10) : 1;
+};

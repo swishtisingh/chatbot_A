@@ -155,11 +155,17 @@ const Members: React.FC = () => {
     setError(null);
     try {
       const is_active = currentActive ? 0 : 1;
-      const updated = await updateMemberStatus({ id, is_active, adminEmail });
+      const updated = await updateMemberStatus({ id, is_active, adminEmail, language: selectedLanguage });
       setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)));
-      setSnackbar({ open: true, message: "Member status updated successfully", variant: "success" });
+      const successMessage = selectedLanguage === 'Japanese'
+        ? 'メンバーステータスが正常に更新されました'
+        : 'Member status updated successfully';
+      setSnackbar({ open: true, message: successMessage, variant: "success" });
     } catch (err: any) {
-      setSnackbar({ open: true, message: err.message || "Failed to update member status", variant: "error" });
+      const fallbackMessage = selectedLanguage === 'Japanese'
+        ? 'メンバーステータスの更新に失敗しました'
+        : 'Failed to update member status';
+      setSnackbar({ open: true, message: err.message || fallbackMessage, variant: "error" });
     } finally {
       setLoading(false);
     }
@@ -177,6 +183,8 @@ const Members: React.FC = () => {
       const errorMessage = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
       if (errorMessage.includes('forbidden') || errorMessage.includes('super_admin')) {
         setSnackbar({ open: true, message: t('memberMessage'), variant: "error" });
+      } else if (errorMessage.includes('cannot modify your own role') || errorMessage.includes('own role')) {
+        setSnackbar({ open: true, message: t('roleModify'), variant: "error" });
       } else {
         setSnackbar({ open: true, message: err.message || "Failed to update member role", variant: "error" });
       }

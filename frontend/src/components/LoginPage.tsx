@@ -68,32 +68,44 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
               userData.preferredUsername || ''
             );
 
-            // Check if localhost to assign super_admin role
-            const isLocalhost = window.location.hostname === 'localhost' ||
-                               window.location.hostname === '127.0.0.1';
+            // Check if user is inactive (from API error response)
+            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              console.log('LoginPage: User is inactive (API returned member_inactive), blocking login');
+              // Clear auth state
+              sessionStorage.clear();
+              localStorage.removeItem('isAuthenticated');
+              // Show alert and prevent login
+              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+              return;
+            }
 
-            if (isLocalhost) {
-              // For localhost, always assign super_admin role
-              sessionStorage.setItem('userRole', 'super_admin');
-              console.log('LoginPage: Local dev - User role set to super_admin');
-            } else {
-              // For production, use role from API response
-              if (createUserResponse.success && createUserResponse.data) {
-                const role = createUserResponse.data.role ?? null;
-                sessionStorage.setItem('userRole', role === null ? '' : role);
-                console.log('User role stored in session storage:', role);
+            // Store role and active status from API response
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? null;
+              const isActive = createUserResponse.data.active ?? 1;
+              sessionStorage.setItem('userRole', role === null ? '' : role);
+              sessionStorage.setItem('isUserActive', String(isActive));
+              console.log('LoginPage: User role stored in session storage:', role);
+              console.log('LoginPage: User active status stored in session storage:', isActive);
+
+              // Check if user is inactive (from active field)
+              if (isActive === 0) {
+                console.log('LoginPage: User is inactive (active=0), blocking login');
+                // Clear auth state
+                sessionStorage.clear();
+                localStorage.removeItem('isAuthenticated');
+                // Show alert and prevent login
+                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                return;
               }
             }
           }
         } catch (createUserError) {
           console.error("Failed to create user, but continuing with login:", createUserError);
-          // Check if localhost and set super_admin role even on error
-          const isLocalhost = window.location.hostname === 'localhost' ||
-                             window.location.hostname === '127.0.0.1';
-          if (isLocalhost) {
-            sessionStorage.setItem('userRole', 'super_admin');
-            console.log('LoginPage: Local dev - User role set to super_admin (fallback)');
-          }
+          // Set default values on error
+          sessionStorage.setItem('userRole', '');
+          sessionStorage.setItem('isUserActive', '1');
+          console.log('LoginPage: Error during create_user - set default role (empty) and active status (1)');
           // Continue with login even if create_user fails
         }
 
@@ -175,16 +187,44 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           userData.preferredUsername || ''
         );
 
-        // For localhost, always assign super_admin role
-        const role = 'super_admin';
-        sessionStorage.setItem('userRole', role);
-        console.log('LoginPage (Local): User role set to super_admin');
+        // Check if user is inactive (from API error response)
+        if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+          console.log('LoginPage (Local): User is inactive (API returned member_inactive), blocking login');
+          // Clear auth state
+          sessionStorage.clear();
+          localStorage.removeItem('isAuthenticated');
+          // Show alert and prevent login
+          alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+          return;
+        }
+
+        // Store role and active status from API response
+        if (createUserResponse.success && createUserResponse.data) {
+          const role = createUserResponse.data.role ?? null;
+          const isActive = createUserResponse.data.active ?? 1;
+          sessionStorage.setItem('userRole', role === null ? '' : role);
+          sessionStorage.setItem('isUserActive', String(isActive));
+          console.log('LoginPage (Local): User role set to:', role);
+          console.log('LoginPage (Local): User active status set to:', isActive);
+
+          // Check if user is inactive (from active field)
+          if (isActive === 0) {
+            console.log('LoginPage (Local): User is inactive (active=0), blocking login');
+            // Clear auth state
+            sessionStorage.clear();
+            localStorage.removeItem('isAuthenticated');
+            // Show alert and prevent login
+            alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+            return;
+          }
+        }
       }
     } catch (createUserError) {
       console.error("Failed to create user, but continuing with login:", createUserError);
-      // Even if API fails, set super_admin role for local dev
-      sessionStorage.setItem('userRole', 'super_admin');
-      console.log('LoginPage (Local): User role set to super_admin (fallback)');
+      // Set default values on error
+      sessionStorage.setItem('userRole', '');
+      sessionStorage.setItem('isUserActive', '1');
+      console.log('LoginPage (Local): Error during create_user - set default role (empty) and active status (1)');
     }
 
     if (onLogin) {

@@ -265,13 +265,15 @@ def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(defa
 def admin_members_set_status(
     member_id: int,
     body: MemberStatusIn,
-    _: str = Depends(super_guard),
+    caller_email: str = Depends(super_guard),
 ):
     target = int(body.is_active)
 
+    caller_email_norm = (caller_email or "").strip().lower()
+
     with ENGINE.begin() as cx:
         row = cx.execute(
-            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
+            text("SELECT id, role, is_active, email FROM project_members WHERE id=:i"),
             {"i": member_id},
         ).mappings().first()
 
@@ -280,6 +282,10 @@ def admin_members_set_status(
 
         current = int(row["is_active"] or 0)
         role = (row["role"] or "").lower()
+        member_email = (row.get("email") or "").strip().lower()
+
+        if member_email and member_email == caller_email_norm:
+            raise HTTPException(status_code=400, detail="cannot_modify_self")
 
         if current == target:
             return {
@@ -439,7 +445,10 @@ def users_list(
         sql_paginated = sql_items_base + " LIMIT :lim OFFSET :off"
         with ENGINE.begin() as cx:
             rows = cx.execute(text(sql_paginated), {**params, "lim": limit, "off": offset}).mappings().all()
-            total_count = cx.execute(text(sql_count), params).scalar() or 0
+            filtered_count = cx.execute(text(sql_count), params).scalar() or 0
+            total_overall_count = cx.execute(
+                text("SELECT COUNT(*) FROM project_members")
+            ).scalar() or 0
             total_active_count = cx.execute(
                 text("SELECT COUNT(*) FROM project_members WHERE is_active = 1")
             ).scalar() or 0
@@ -447,7 +456,8 @@ def users_list(
                 text("SELECT COUNT(*) FROM project_members WHERE is_active = 0")
             ).scalar() or 0
         return {
-            "total_count": int(total_count),
+            "total_count": int(total_overall_count),
+            "filtered_count": int(filtered_count),
             "total_active_count": int(total_active_count),
             "total_inActive_count": int(total_inactive_count),
             "limit": limit,
@@ -663,12 +673,14 @@ def get_filtered_chats(
 def admin_members_set_role(
     member_id: int,
     body: MemberRoleIn,
-    _: str = Depends(super_guard),
+    caller_email: str = Depends(super_guard),
 ):
     new_role = body.role.value
+    caller_email_norm = (caller_email or "").strip().lower()
+
     with ENGINE.begin() as cx:
         row = cx.execute(
-            text("SELECT id, role, is_active FROM project_members WHERE id=:i"),
+            text("SELECT id, role, is_active, email FROM project_members WHERE id=:i"),
             {"i": member_id},
         ).mappings().first()
         if not row:
@@ -676,6 +688,10 @@ def admin_members_set_role(
 
         current_role = (row["role"] or "").lower()
         is_active = int(row["is_active"] or 0)
+        member_email = (row.get("email") or "").strip().lower()
+
+        if member_email and member_email == caller_email_norm:
+            raise HTTPException(status_code=400, detail="cannot_modify_self")
 
         if current_role == new_role:
             return {"ok": True, "changed": False, "role": current_role}

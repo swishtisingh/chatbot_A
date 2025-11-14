@@ -191,7 +191,10 @@ export const translations = {
     memberMessage : "Only super admin can add members",
     roleRequired : "Role is required field.",
     Chats : "Chats",
-    Memberrole : "Member role updated successfully"
+    Memberrole : "Member role updated successfully",
+    roleModify: "You cannot modify your own role.",
+    inactiveUser : "Your account is inactive. Please contact your administrator for access.",
+    or : "OR"
 
 
   },
@@ -387,7 +390,11 @@ export const translations = {
     memberMessage : "スーパー管理者のみがメンバーを追加できます",
     roleRequired : "役割は必須フィールドです。",
     Chats : "チャット",
-    Memberrole : "メンバーの役割が正常に更新されました"
+    Memberrole : "メンバーの役割が正常に更新されました",
+    roleModify: "自分自身の役割を変更することはできません。",
+    memberStatus : "メンバーステータスの更新に失敗しました",
+    inactiveUser : "あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。",
+    or : "または"
     
  
   }

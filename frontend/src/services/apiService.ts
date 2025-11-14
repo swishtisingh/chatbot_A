@@ -252,6 +252,7 @@ interface CreateUserResponse {
     email: string;
     username: string;
     role?: string;
+    active?: number;
   } | null;
 }
 
@@ -743,11 +744,20 @@ export const apiService = {
         })
       });
 
+      const data = await response.json();
+
+      // Check for member_inactive error
       if (!response.ok) {
+        if (data.detail === 'member_inactive') {
+          console.error('🔥 createUser: User is inactive');
+          return {
+            success: false,
+            message: 'member_inactive',
+            data: null
+          };
+        }
         throw new Error(`HTTP error! status: ${response.status}`);
       }
-
-      const data = await response.json();
 
       // Handle the API response structure
       if (data) {
@@ -758,7 +768,8 @@ export const apiService = {
             user_id: data.user_id || user,
             email: data.email || email,
             username: data.username || preferredUsername,
-            role: data.role
+            role: data.role,
+            active: data.active ?? 1
           }
         };
       } else {

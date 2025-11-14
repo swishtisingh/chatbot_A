@@ -305,7 +305,7 @@ export default function Conversations() {
           {/* Separator */}
           <div className="flex items-center justify-center text-gray-500 text-xs font-medium">
             <div className="h-px flex-1 bg-gray-300" />
-            <span className="mx-4 whitespace-nowrap">OR</span>
+            <span className="mx-4 whitespace-nowrap">{t('or')} </span>
             <div className="h-px flex-1 bg-gray-300" />
           </div>
 
