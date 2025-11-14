@@ -749,7 +749,6 @@ export const apiService = {
       // Check for member_inactive error
       if (!response.ok) {
         if (data.detail === 'member_inactive') {
-          console.error('🔥 createUser: User is inactive');
           return {
             success: false,
             message: 'member_inactive',
