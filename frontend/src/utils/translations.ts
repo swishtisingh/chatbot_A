@@ -193,7 +193,8 @@ export const translations = {
     Chats : "Chats",
     Memberrole : "Member role updated successfully",
     roleModify: "You cannot modify your own role.",
-    inactiveUser : "Your account is inactive. Please contact your administrator for access."
+    inactiveUser : "Your account is inactive. Please contact your administrator for access.",
+    or : "OR"
 
 
   },
@@ -392,7 +393,8 @@ export const translations = {
     Memberrole : "メンバーの役割が正常に更新されました",
     roleModify: "自分自身の役割を変更することはできません。",
     memberStatus : "メンバーステータスの更新に失敗しました",
-    inactiveUser : "あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。"
+    inactiveUser : "あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。",
+    or : "または"
     
  
   }
