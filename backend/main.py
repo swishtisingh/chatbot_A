@@ -1,8 +1,11 @@
 import os
 import logging
+import time
+import uuid
 from pathlib import Path
 
-from fastapi import FastAPI
+from logging.handlers import RotatingFileHandler
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
@@ -12,6 +15,14 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+_LOG_DIR = Path(__file__).resolve().parent / "logs"
+_LOG_DIR.mkdir(parents=True, exist_ok=True)
+_LOG_FILE = _LOG_DIR / "app.log"
+
+file_handler = RotatingFileHandler(_LOG_FILE, maxBytes=5_000_000, backupCount=3)
+file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
+logging.getLogger().addHandler(file_handler)
 
 logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -133,6 +144,76 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_LOG_BODY_LIMIT = 800
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """
+    Log every API call with selected headers, optional body preview, and duration.
+    """
+    request_id = uuid.uuid4().hex
+    request.state.request_id = request_id
+    start_ts = time.perf_counter()
+    path = request.url.path
+    method = request.method
+    query = request.url.query
+    client = request.client.host if request.client else "-"
+
+    headers_of_interest = {
+        "x-user-id": request.headers.get("x-user-id"),
+        "x-session-id": request.headers.get("x-session-id"),
+        "x-admin-email": request.headers.get("x-admin-email"),
+    }
+
+    body_preview = ""
+    if method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+        try:
+            body_bytes = await request.body()
+            if body_bytes:
+                body_text = body_bytes.decode("utf-8", errors="replace").strip()
+                if len(body_text) > _LOG_BODY_LIMIT:
+                    extra = len(body_text) - _LOG_BODY_LIMIT
+                    body_text = f"{body_text[:_LOG_BODY_LIMIT]}... <truncated {extra} chars>"
+                body_preview = body_text
+        except Exception:
+            body_preview = "<unavailable>"
+
+    logger.info(
+        "[API] start req_id=%s method=%s path=%s client=%s query=%s headers=%s body=%s",
+        request_id,
+        method,
+        path,
+        client,
+        query,
+        {k: v for k, v in headers_of_interest.items() if v},
+        body_preview,
+    )
+
+    try:
+        response = await call_next(request)
+        duration_ms = (time.perf_counter() - start_ts) * 1000
+        logger.info(
+            "[API] done  req_id=%s method=%s path=%s status=%s duration_ms=%.1f",
+            request_id,
+            method,
+            path,
+            response.status_code,
+            duration_ms,
+        )
+        return response
+    except Exception:
+        duration_ms = (time.perf_counter() - start_ts) * 1000
+        logger.exception(
+            "[API] error req_id=%s method=%s path=%s duration_ms=%.1f",
+            request_id,
+            method,
+            path,
+            duration_ms,
+        )
+        raise
+
 app.include_router(system_router)
 app.include_router(sessions_router)
 app.include_router(auth_router)
