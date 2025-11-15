@@ -19,9 +19,9 @@ def _mask(s: str, keep: int = 3) -> str:
 # ---- ENV variables ----
 HOST = os.getenv("MYSQL_HOST")
 PORT = int(os.getenv("MYSQL_PORT", "3306"))
-USER = os.getenv("MYSQL_USER")      # e.g. hrchatbotdev@amq-jpeast-genai-hrchatbot-dev-mysql
-PASS = os.getenv("MYSQL_PASS")      # e.g. Password#123!
-DB   = os.getenv("MYSQL_DB")        # e.g. hrchatbot
+USER = os.getenv("MYSQL_USER")      
+PASS = os.getenv("MYSQL_PASS")      
+DB   = os.getenv("MYSQL_DB")        
 
 
 # ---- Debug (mask) ----
@@ -45,8 +45,8 @@ if DB_URL_ENV:
         pool_size=10,
         max_overflow=20,
         pool_timeout=5,
-        pool_recycle=1800,
-        pool_pre_ping=True,
+        pool_recycle=3600,
+        #pool_pre_ping=True,
         pool_use_lifo=True,
         isolation_level="READ COMMITTED",
         future=True,
@@ -64,11 +64,11 @@ else:
 
     ENGINE = create_engine(
         url,
-        pool_size=30,        # 10 → 30
-        max_overflow=100,    # 20 → 100
-        pool_timeout=2,      # 5 → 2 (fail fast; hung nahi hoga)
-        pool_recycle=1200,   # 1800 → 1200
-        pool_pre_ping=True,
+        pool_size=10,        
+        max_overflow=10,    
+        pool_timeout=5,      
+        pool_recycle=3600,   
+        #pool_pre_ping=True,
         pool_use_lifo=True,
         isolation_level="READ COMMITTED",
         future=True,
