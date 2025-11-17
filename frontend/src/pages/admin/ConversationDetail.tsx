@@ -32,95 +32,148 @@ export default function ConversationDetail() {
     try {
       const input = raw || '';
 
-      // Check if the input contains HTML tags
+      // Quick check for HTML
       const containsHtml = /<[a-z][\s\S]*>/i.test(input);
 
+      // If it looks like HTML, parse and transform safely using DOM methods
       if (containsHtml) {
-        // Fix common HTML issues
-        let processed = input
-          // Fix unclosed or malformed links
-          .replace(/<a\s+href="([^"]+)"\s+target="[^"]*"\s*([^>]*)>/g, 
-            '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">')
-          // Add proper classes to bold tags
-          .replace(/<b>/g, '<strong class="text-lg font-semibold block mb-4">')
-          .replace(/<\/b>/g, '</strong>')
-          // Remove nested and empty paragraphs
-          .replace(/<p>\s*<p>/g, '<p>')
-          .replace(/<\/p>\s*<\/p>/g, '</p>')
-          .replace(/<p>\s*<\/p>/g, '')
-          // Add proper spacing and structure to paragraphs
-          .replace(/<p>/g, '<div class="space-y-2">');
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = input;
 
-        // Process Japanese bullet points and structure
-        processed = processed.replace(/・([^・\n]+)/g, 
-          '<div class="flex gap-2 ml-4">・<span>$1</span></div>'
-        );
+        // Replace <b> with <strong> and keep classes
+        wrapper.querySelectorAll('b').forEach(b => {
+          const strong = document.createElement('strong');
+          strong.className = 'text-lg font-semibold block mb-4';
+          strong.innerHTML = b.innerHTML;
+          b.replaceWith(strong);
+        });
 
-        // Fix numbered sections and improve structure
-        processed = processed.replace(/(\d+\))\s*([^・\n]+)/g, 
-          '<div class="font-semibold mt-4 mb-2">$1 $2</div>'
-        );
-
-        // Clean up the final HTML structure
-        const div = document.createElement('div');
-        div.innerHTML = processed;
-        
-        // Ensure all links have proper attributes and styling
-        div.querySelectorAll('a').forEach(a => {
+        // Ensure links are safe and styled
+        wrapper.querySelectorAll('a').forEach(a => {
           a.setAttribute('target', '_blank');
           a.setAttribute('rel', 'noopener noreferrer');
-          if (!a.classList.contains('text-blue-600')) {
+          const existing = a.className || '';
+          if (!existing.includes('text-blue-600')) {
             a.classList.add('text-blue-600', 'hover:underline');
           }
-          // Add proper spacing around the link
           a.classList.add('inline-block', 'mt-2');
         });
 
-        return `<div class="space-y-2">${div.innerHTML}</div>`;
+        // Process paragraphs but skip those inside tables (keep table structure intact)
+        wrapper.querySelectorAll('p').forEach(p => {
+          if (p.closest('table')) {
+            // leave <p> inside tables as-is to preserve layout
+            return;
+          }
+
+          // Handle bullet points (Japanese ・) and numbered lines inside non-table paragraphs
+          const text = p.innerHTML || '';
+          // If paragraph contains Japanese bullets, transform into flex rows
+          if (/・/.test(text)) {
+            const frag = document.createDocumentFragment();
+            const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
+            lines.forEach(line => {
+              if (line.startsWith('・')) {
+                const row = document.createElement('div');
+                row.className = 'flex gap-2 ml-4';
+                row.innerHTML = `・<span>${line.substring(1).trim()}</span>`;
+                frag.appendChild(row);
+              } else {
+                const d = document.createElement('div');
+                d.className = 'mb-4';
+                d.innerHTML = line;
+                frag.appendChild(d);
+              }
+            });
+            p.replaceWith(frag);
+            return;
+          }
+
+          // Handle numbered section like `1) Title`
+          if (/^\s*\d+\)\s*/.test(text)) {
+            const d = document.createElement('div');
+            d.className = 'font-semibold mt-4 mb-2';
+            d.innerHTML = text.replace(/^(\s*\d+\))\s*/, '$1 ');
+            p.replaceWith(d);
+            return;
+          }
+
+          // Otherwise convert plain <p> to a div with spacing (outside tables)
+          const div = document.createElement('div');
+          div.className = 'space-y-2';
+          div.innerHTML = text;
+          p.replaceWith(div);
+        });
+
+        // Style tables: wrap in responsive container and add utility classes to table/cells
+        wrapper.querySelectorAll('table').forEach(table => {
+          // If not already wrapped, wrap to allow horizontal scroll on small screens
+          const parent = table.parentElement;
+          if (!parent || !parent.classList || !parent.classList.contains('overflow-auto')) {
+            const wrap = document.createElement('div');
+            wrap.className = 'overflow-auto my-2';
+            table.replaceWith(wrap);
+            wrap.appendChild(table);
+          }
+
+          // Add basic table styling classes
+          table.classList.add('min-w-full', 'border-collapse');
+          table.querySelectorAll('th, td').forEach(cell => {
+            // Avoid overwriting existing inline styles but add padding/border classes
+            cell.classList.add('border', 'p-2', 'align-top');
+          });
+        });
+
+        return `<div class="space-y-2">${wrapper.innerHTML}</div>`;
       }
 
-      // If not HTML, process as markdown
+      // If not HTML, treat as markdown/plain text (unchanged behavior with small improvements)
       let processed = input;
 
-      // Process markdown links
-      processed = processed.replace(
-        /\[([^\]]+)\]\(([^)]+)\)/g,
-        (_, text, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">${text}</a>`
+      // Convert JS-like arrays in plain text to a human-friendly bulleted list.
+      // Examples handled:
+      //   "Available categories: ['A', 'B']"
+      //   "['A','B','C']"
+      // The header (text before ':') is preserved as a bold label if present.
+      processed = processed.replace(/([^\n\[]*?):?\s*\[([^\]]+)\]/g, (_match, maybeHeader, listContent) => {
+        const header = (maybeHeader || '').trim();
+        // Split on commas, trim whitespace and surrounding quotes
+        const items = listContent.split(',').map(s => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+        const headerHtml = header && header !== '' ? `<div class="font-semibold mb-2">${header.replace(/:\s*$/,'')}:</div>` : '';
+        const itemsHtml = items.map(i => `<div class="flex items-start py-1.5 px-0 my-1"><span class="text-gray-400 mr-2">•</span><span>${i}</span></div>`).join('');
+        return `${headerHtml}${itemsHtml}`;
+      });
+
+      // Markdown links to styled anchors
+      processed = processed.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_: string, text: string, url: string) =>
+        `<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline inline-block mt-2">${text}</a>`
       );
 
-      // Process bold text
-      processed = processed.replace(
-        /\*\*([^*]+)\*\*/g,
-        '<strong class="font-semibold">$1</strong>'
-      );
+      // Bold
+      processed = processed.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold">$1</strong>');
 
-      // Process text into paragraphs first
+      // Convert double-newline paragraphs and handle simple bullets
       processed = processed
         .split('\n\n')
         .map(para => {
-          // Handle bullet points within each paragraph
           if (para.includes('•')) {
-            const lines = para.split('\n');
-            return lines.map(line => {
-              const trimmed = line.trim();
-              if (trimmed.startsWith('•')) {
-                return `<div class="flex items-center py-1.5 px-4 my-1 hover:bg-gray-50 rounded-lg transition-colors">
-                  <span class="text-gray-400 mr-2">•</span>
-                  <span>${trimmed.substring(1).trim()}</span>
-                </div>`;
-              }
-              return `<div class="mb-4">${line}</div>`;
-            }).join('');
+            return para
+              .split('\n')
+              .map(line => {
+                const trimmed = line.trim();
+                if (trimmed.startsWith('•')) {
+                  return `<div class="flex items-center py-1.5 px-4 my-1 hover:bg-gray-50 rounded-lg transition-colors"><span class="text-gray-400 mr-2">•</span><span>${trimmed.substring(1).trim()}</span></div>`;
+                }
+                return `<div class="mb-4">${line}</div>`;
+              })
+              .join('');
           }
           return `<div class="mb-4">${para}</div>`;
         })
         .join('\n');
 
-      // Ensure proper styling for the entire content
       const div = document.createElement('div');
       div.innerHTML = processed;
-
-      // Style links
       div.querySelectorAll('a').forEach(a => {
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener noreferrer');
