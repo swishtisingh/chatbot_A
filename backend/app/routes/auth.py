@@ -53,7 +53,11 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                     text(
                         """
                         UPDATE project_members
-                        SET role = :role,
+                        SET role = CASE
+                                        WHEN project_members.role IS NULL OR project_members.role = ''
+                                            THEN :role
+                                        ELSE project_members.role
+                                   END,
                             is_active = 1,
                             chat_user_id = COALESCE(project_members.chat_user_id, :uid),
                             name = COALESCE(project_members.name, :name)
