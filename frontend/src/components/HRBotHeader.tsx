@@ -10,6 +10,7 @@ import HRIcon from "@/assets/fuso-logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
 import { apiService } from "@/services/apiService";
+import InactiveUserAlert from "./InactiveUserAlert";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
@@ -27,6 +28,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const [userEmail, setUserEmail] = useState('');
   const [userRole, setUserRole] = useState('');
   const [isAdminPage, setIsAdminPage] = useState(false);
+  const [showInactiveAlert, setShowInactiveAlert] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Check if we're on admin page
@@ -186,11 +188,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
             // Check if user is inactive (from API error response)
             if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-              console.log('HRBotHeader: User is inactive (API returned member_inactive), logging out');
               // Clear auth state and logout
               sessionStorage.clear();
               localStorage.clear();
-              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+              setShowInactiveAlert(true);
               if (onLogout) {
                 onLogout();
               }
@@ -209,11 +210,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
-                console.log('HRBotHeader: User is inactive (active=0), logging out');
                 // Clear auth state and logout
                 sessionStorage.clear();
                 localStorage.clear();
-                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                setShowInactiveAlert(true);
                 if (onLogout) {
                   onLogout();
                 }
@@ -277,11 +277,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
               // Check if user is inactive (from API error response)
               if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-                console.log('HRBotHeader: User is inactive (API returned member_inactive), logging out');
                 // Clear auth state and logout
                 sessionStorage.clear();
                 localStorage.clear();
-                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                setShowInactiveAlert(true);
                 if (onLogout) {
                   onLogout();
                 }
@@ -300,11 +299,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
                 // Check if user is inactive (from active field)
                 if (isActive === 0) {
-                  console.log('HRBotHeader: User is inactive (active=0), logging out');
                   // Clear auth state and logout
                   sessionStorage.clear();
                   localStorage.clear();
-                  alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                  setShowInactiveAlert(true);
                   if (onLogout) {
                     onLogout();
                   }
@@ -342,7 +340,11 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   }, [isDropdownOpen]);
 
   return (
-    <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-5" style={{zIndex:'20'}}>
+    <>
+      {showInactiveAlert && (
+        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
+      )}
+      <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-5" style={{zIndex:'20'}}>
       <div className="flex items-center gap-2">
         {/* Mobile Menu Button - only shown on mobile */}
         {showMobileMenu && (
@@ -454,6 +456,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
         </div>
       </div>
     </header>
+    </>
   );
 };
 

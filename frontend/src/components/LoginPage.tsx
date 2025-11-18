@@ -1,13 +1,15 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import Login from '@/assets/login.svg';
 import { useTranslation } from '@/utils/translations';
 import Background from "@/assets/Background.svg";
 import { apiService } from '@/services/apiService';
+import InactiveUserAlert from './InactiveUserAlert';
 
 
 const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const { t } = useTranslation(selectedLanguage || 'English');
+  const [showInactiveAlert, setShowInactiveAlert] = useState(false);
 
   // Set page title and clear any authorized path
   useEffect(() => {
@@ -70,12 +72,11 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
             // Check if user is inactive (from API error response)
             if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-              console.log('LoginPage: User is inactive (API returned member_inactive), blocking login');
               // Clear auth state
               sessionStorage.clear();
               localStorage.removeItem('isAuthenticated');
               // Show alert and prevent login
-              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+              setShowInactiveAlert(true);
               return;
             }
 
@@ -90,12 +91,11 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
-                console.log('LoginPage: User is inactive (active=0), blocking login');
                 // Clear auth state
                 sessionStorage.clear();
                 localStorage.removeItem('isAuthenticated');
                 // Show alert and prevent login
-                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                setShowInactiveAlert(true);
                 return;
               }
             }
@@ -189,12 +189,11 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
         // Check if user is inactive (from API error response)
         if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-          console.log('LoginPage (Local): User is inactive (API returned member_inactive), blocking login');
           // Clear auth state
           sessionStorage.clear();
           localStorage.removeItem('isAuthenticated');
           // Show alert and prevent login
-          alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+          setShowInactiveAlert(true);
           return;
         }
 
@@ -209,12 +208,11 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
           // Check if user is inactive (from active field)
           if (isActive === 0) {
-            console.log('LoginPage (Local): User is inactive (active=0), blocking login');
             // Clear auth state
             sessionStorage.clear();
             localStorage.removeItem('isAuthenticated');
             // Show alert and prevent login
-            alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+            setShowInactiveAlert(true);
             return;
           }
         }
@@ -241,9 +239,13 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   };
 
   return (
-    <div  style={{
-            backgroundImage: `url(${Background})`}}
-             className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
+    <>
+      {showInactiveAlert && (
+        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
+      )}
+      <div  style={{
+              backgroundImage: `url(${Background})`}}
+               className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
       {/* Language Toggle - Fixed position */}
       {/* <div className="fixed top-4 right-4 z-50">
         <div className="flex bg-gray-200 rounded-full p-1">
@@ -356,6 +358,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         </div>
       </div>
     </div>
+    </>
   );
 };
 

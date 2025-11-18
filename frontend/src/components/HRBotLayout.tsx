@@ -5,6 +5,7 @@ import HRBotHeader from "./HRBotHeader";
 import ChatSidebar from "./ChatSidebar";
 import WelcomeScreen from "./WelcomeScreen";
 import LoginPage from "./LoginPage";
+import InactiveUserAlert from "./InactiveUserAlert";
 import { createNewSession, setCurrentSessionId, apiService } from "@/services/apiService";
 import { useUrlProtection } from "@/hooks/useUrlProtection";
 import { useTranslation } from "@/utils/translations";
@@ -38,6 +39,7 @@ const HRBotLayout = () => {
   });
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [activeSessionId, setActiveSessionId] = useState(null);
+  const [showInactiveAlert, setShowInactiveAlert] = useState(false);
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
@@ -140,13 +142,12 @@ const HRBotLayout = () => {
 
             // Check if user is inactive (from API error response)
             if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-              console.log('HRBotLayout: User is inactive (API returned member_inactive), blocking access');
               // Clear auth state
               sessionStorage.clear();
               localStorage.clear();
               setIsAuthenticated(false);
               setIsCheckingAuth(false);
-              alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+              setShowInactiveAlert(true);
               return;
             }
 
@@ -161,13 +162,12 @@ const HRBotLayout = () => {
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
-                console.log('HRBotLayout: User is inactive (active=0), blocking access');
                 // Clear auth state
                 sessionStorage.clear();
                 localStorage.clear();
                 setIsAuthenticated(false);
                 setIsCheckingAuth(false);
-                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                setShowInactiveAlert(true);
                 return;
               }
             } else {
@@ -223,13 +223,12 @@ const HRBotLayout = () => {
 
               // Check if user is inactive (from API error response)
               if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-                console.log('HRBotLayout: User is inactive (API returned member_inactive), blocking access');
                 // Clear auth state
                 sessionStorage.clear();
                 localStorage.clear();
                 setIsAuthenticated(false);
                 setIsCheckingAuth(false);
-                alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                setShowInactiveAlert(true);
                 return;
               }
 
@@ -244,13 +243,12 @@ const HRBotLayout = () => {
 
                 // Check if user is inactive (from active field)
                 if (isActive === 0) {
-                  console.log('HRBotLayout: User is inactive (active=0), blocking access');
                   // Clear auth state
                   sessionStorage.clear();
                   localStorage.clear();
                   setIsAuthenticated(false);
                   setIsCheckingAuth(false);
-                  alert('あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。');
+                  setShowInactiveAlert(true);
                   return;
                 }
               }
@@ -515,7 +513,11 @@ const HRBotLayout = () => {
   }
 
   return (
-    <div className="h-screen bg-white flex">
+    <>
+      {showInactiveAlert && (
+        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
+      )}
+      <div className="h-screen bg-white flex">
       {/* Left Sidebar - Desktop: Always visible, Mobile: Overlay when open */}
       {!isMobile && (
         <ChatSidebar
@@ -566,6 +568,7 @@ const HRBotLayout = () => {
         </main>
       </div>
     </div>
+    </>
   );
 };
 

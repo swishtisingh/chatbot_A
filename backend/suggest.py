@@ -30,6 +30,7 @@ STOPWORDS = {
     "should",
     "need",
     "regarding",
+    "is"
 }
 class SuggestIndex:
     def __init__(self):

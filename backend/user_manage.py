@@ -329,6 +329,8 @@ def _html_to_excel_text(value: str) -> str:
 
 
 _PARA_SPLIT_RE = re.compile(r"\n{2,}")
+_LINK_MD_RE = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
+_LINK_HTML_RE = re.compile(r'<a[^>]*href=["\'](https?://[^"\']+)["\'][^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
 
 
 def _split_for_rows(text: str, max_len: int = 1800) -> list[str]:
@@ -357,6 +359,31 @@ def _split_for_rows(text: str, max_len: int = 1800) -> list[str]:
         if remainder:
             chunks.append(remainder)
     return chunks or [""]
+
+
+def _extract_links(text: str) -> tuple[str, list[tuple[str, str]]]:
+    """
+    Replace markdown/html links with their labels while collecting link targets.
+    """
+    links: list[tuple[str, str]] = []
+
+    def _md_repl(match: re.Match[str]) -> str:
+        label = match.group(1).strip()
+        url = match.group(2).strip()
+        if url:
+            links.append((url, label))
+        return label
+
+    def _html_repl(match: re.Match[str]) -> str:
+        url = (match.group(1) or "").strip()
+        label = (match.group(2) or "").strip()
+        if url:
+            links.append((url, label))
+        return label
+
+    text = _LINK_MD_RE.sub(_md_repl, text)
+    text = _LINK_HTML_RE.sub(_html_repl, text)
+    return text, links
 
 
 def export_all_messages(session_id: str):
@@ -390,14 +417,18 @@ def export_all_messages(session_id: str):
     user_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
     bot_meta_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top"})
     user_meta_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top"})
+    bot_link_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
+    user_link_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
 
     ws.write(0, 0, "Conversation", hdr)
     ws.write(0, 1, "Comments", hdr)
     ws.write(0, 2, "Status", hdr)
+    ws.write(0, 3, "Links", hdr)
 
     ws.set_column(0, 0, 80)
     ws.set_column(1, 1, 30)
     ws.set_column(2, 2, 12)
+    ws.set_column(3, 3, 60)
 
     row_idx = 1
     for row in rows:
@@ -407,12 +438,15 @@ def export_all_messages(session_id: str):
         raw_html = row.get("message_html")
         raw_text = row.get("MESSAGE_TEXT") or ""
         source_text = raw_html or raw_text
-        message_body = _html_to_excel_text(source_text)
+        cleaned_source, links = _extract_links(source_text or "")
+        message_body = _html_to_excel_text(cleaned_source)
         status = "Failed" if int(row.get("is_failed") or 0) else "Success"
         fmt = bot_fmt if is_bot else user_fmt
         meta_fmt = bot_meta_fmt if is_bot else user_meta_fmt
+        link_fmt = bot_link_fmt if is_bot else user_link_fmt
 
         paragraphs = _split_for_rows(message_body)
+        link_pairs = links.copy()
         for idx, chunk in enumerate(paragraphs):
             ws.write(row_idx, 0, chunk, fmt)
             if idx == 0:
@@ -421,7 +455,22 @@ def export_all_messages(session_id: str):
             else:
                 ws.write(row_idx, 1, "", meta_fmt)
                 ws.write(row_idx, 2, "", meta_fmt)
+
+            if is_bot and link_pairs:
+                url, label = link_pairs.pop(0)
+                ws.write_url(row_idx, 3, url, link_fmt, label or url)
+            else:
+                ws.write(row_idx, 3, "", link_fmt)
             row_idx += 1
+
+        if is_bot and link_pairs:
+            for url, label in link_pairs:
+                ws.write(row_idx, 0, "", fmt)
+                ws.write(row_idx, 1, "", meta_fmt)
+                ws.write(row_idx, 2, "", meta_fmt)
+                ws.write_url(row_idx, 3, url, link_fmt, label or url)
+                row_idx += 1
+
 
     wb.close()
     buf.seek(0)
