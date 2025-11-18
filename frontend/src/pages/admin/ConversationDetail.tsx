@@ -119,9 +119,39 @@ export default function ConversationDetail() {
           // Add basic table styling classes
           table.classList.add('min-w-full', 'border-collapse');
           table.querySelectorAll('th, td').forEach(cell => {
-            // Avoid overwriting existing inline styles but add padding/border classes
             cell.classList.add('border', 'p-2', 'align-top');
           });
+        });
+
+        // Ensure anchors are safe & styled, and remove duplicate raw URLs that immediately follow anchors
+        wrapper.querySelectorAll('a').forEach(a => {
+          a.setAttribute('target', '_blank');
+          a.setAttribute('rel', 'noopener noreferrer');
+          const existing = a.className || '';
+          if (!existing.includes('text-blue-600')) {
+            a.classList.add('text-blue-600', 'hover:underline');
+          }
+          a.classList.add('inline-block', 'mt-2');
+
+          // Remove a following plain-text URL identical to the anchor href
+          try {
+            const href = a.getAttribute('href');
+            let next = a.nextSibling;
+            if (href && next && next.nodeType === Node.TEXT_NODE) {
+              const txt = (next.nodeValue || '');
+              const m = txt.match(/^\s*\(?\s*(https?:\/\/[^\s)]+)\s*\)?(\s*)/);
+              if (m && m[1] === href) {
+                const remainder = txt.replace(/^\s*\(?\s*(https?:\/\/[^\s)]+)\s*\)?(\s*)/, '');
+                if (remainder.trim() === '') {
+                  next.parentNode!.removeChild(next);
+                } else {
+                  next.nodeValue = remainder;
+                }
+              }
+            }
+          } catch (e) {
+            // ignore
+          }
         });
 
         return `<div class="space-y-2">${wrapper.innerHTML}</div>`;
@@ -131,11 +161,12 @@ export default function ConversationDetail() {
       let processed = input;
 
       // Convert JS-like arrays in plain text to a human-friendly bulleted list.
+      // Only match bracketed lists that contain commas or quoted items (to avoid matching markdown links like [Label](url)).
       // Examples handled:
       //   "Available categories: ['A', 'B']"
       //   "['A','B','C']"
       // The header (text before ':') is preserved as a bold label if present.
-      processed = processed.replace(/([^\n\[]*?):?\s*\[([^\]]+)\]/g, (_match, maybeHeader, listContent) => {
+      processed = processed.replace(/([^\n\[]*?):?\s*\[([^\]]*['\"][^\]]*|[^\]]*,[^\]]*)\](?!\()/g, (_match, maybeHeader, listContent) => {
         const header = (maybeHeader || '').trim();
         // Split on commas, trim whitespace and surrounding quotes
         const items = listContent.split(',').map(s => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
@@ -174,11 +205,84 @@ export default function ConversationDetail() {
 
       const div = document.createElement('div');
       div.innerHTML = processed;
+
+      // Style existing anchors
       div.querySelectorAll('a').forEach(a => {
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener noreferrer');
-        if (!a.classList.contains('text-blue-600')) {
+        const existing = a.className || '';
+        if (!existing.includes('text-blue-600')) {
           a.classList.add('text-blue-600', 'hover:underline');
+        }
+        a.classList.add('inline-block', 'mt-2');
+      });
+
+      // Convert bare URLs in text nodes (not already inside an <a>) into anchors
+      try {
+        const urlRegex = /(https?:\/\/[^\s<)]+)/g;
+        const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT, null);
+        const textNodes: Text[] = [];
+        while (walker.nextNode()) {
+          textNodes.push(walker.currentNode as Text);
+        }
+
+        // Cache existing anchors in this container to avoid duplicating the same URL
+        const existingAnchors = Array.from(div.querySelectorAll('a')).map(a => a.getAttribute('href'));
+
+        textNodes.forEach(textNode => {
+          if (!textNode.nodeValue) return;
+          if ((textNode.parentElement && textNode.parentElement.closest('a'))) return;
+          if (!urlRegex.test(textNode.nodeValue)) return;
+
+          const frag = document.createDocumentFragment();
+          let lastIndex = 0;
+          textNode.nodeValue.replace(urlRegex, (match, url, offset) => {
+            const before = textNode.nodeValue!.slice(lastIndex, offset);
+            if (before) frag.appendChild(document.createTextNode(before));
+
+            // If this URL already exists as an anchor in the same container, do NOT render the raw URL
+            const exists = existingAnchors.some(h => h === url);
+            if (!exists) {
+              const a = document.createElement('a');
+              a.setAttribute('href', url);
+              a.setAttribute('target', '_blank');
+              a.setAttribute('rel', 'noopener noreferrer');
+              a.classList.add('text-blue-600', 'hover:underline', 'inline-block', 'mt-2');
+              a.textContent = url;
+              frag.appendChild(a);
+            }
+
+            lastIndex = offset + match.length;
+            return match;
+          });
+          const rest = textNode.nodeValue.slice(lastIndex);
+          if (rest) frag.appendChild(document.createTextNode(rest));
+          textNode.parentNode!.replaceChild(frag, textNode);
+        });
+      } catch (e) {
+        // non-fatal
+      }
+
+      // Remove duplicate raw URL text that may appear immediately after an anchor with the same href
+      div.querySelectorAll('a').forEach(a => {
+        try {
+          const href = a.getAttribute('href');
+          let next = a.nextSibling;
+          if (!href || !next) return;
+          if (next.nodeType === Node.TEXT_NODE) {
+            const txt = (next.nodeValue || '');
+            const m = txt.match(/^\s*\(?\s*(https?:\/\/[^\s)]+)\s*\)?(\s*)/);
+            if (m && m[1] === href) {
+              const remainder = txt.replace(/^\s*\(?\s*(https?:\/\/[^\s)]+)\s*\)?(\s*)/, '');
+              if (remainder.trim() === '') {
+                next.parentNode!.removeChild(next);
+              } else {
+                next.nodeValue = remainder;
+              }
+            }
+          }
+        } catch (e) {
+          // ignore
         }
       });
 
