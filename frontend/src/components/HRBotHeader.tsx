@@ -44,8 +44,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleChatbotClick = () => {
     // Navigate back to HR chatbot
-    console.log('🎯 Chatbot button clicked - navigating to /hr-bot-en');
-    navigate('/hr-bot-en');
+    console.log('🎯 Chatbot button clicked - navigating to /en');
+    navigate('/en');
   };
 
   const handleEmailClick = () => {

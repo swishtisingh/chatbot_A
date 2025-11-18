@@ -33,11 +33,23 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       sessionStorage.setItem('authCompleted', 'true');
       window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
     }
-    // If already authenticated, fetch user info and redirect to app
-    else if (sessionStorage.getItem('authCompleted')) {
-      console.log("Already authenticated, fetching user info...");
-      fetchUserInfo();
-    }
+
+    // Otherwise, check if a valid oauth2-proxy cookie already exists
+    // This handles the case where oauth2-proxy redirects back after successful auth
+    (async () => {
+      try {
+        const response = await axios.get('/oauth2/userinfo', {
+          withCredentials: true
+        });
+        if (response.data) {
+          console.log("Valid session found, fetching user info...");
+          await fetchUserInfo();
+        }
+      } catch (error) {
+        // No valid session, user needs to log in
+        console.log("No valid session found");
+      }
+    })();
   }, []);
 
   // Fetch user info from oauth2-proxy after successful authentication
@@ -119,11 +131,8 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       }
     } catch (error) {
       console.error("Failed to fetch user info:", error);
-      // If userinfo fails, clear auth and try again
-      sessionStorage.removeItem('authCompleted');
+      // If userinfo fails, clear auth
       localStorage.removeItem('isAuthenticated');
-      // Optionally redirect to OAuth start again
-      // window.location.href = "/oauth2/start";
     }
   };
 
@@ -146,14 +155,12 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
       if (response.data && response.data.email) {
         // Use actual OAuth user info
-        sessionStorage.setItem('authCompleted', 'true');
         sessionStorage.setItem('userEmail', response.data.email);
         sessionStorage.setItem('userinfo', response.data.preferredUsername || response.data.email);
         sessionStorage.setItem('userData', JSON.stringify(response.data));
         console.log("Local login with OAuth user:", response.data.email);
       } else {
         // Fallback for local dev without OAuth
-        sessionStorage.setItem('authCompleted', 'true');
         sessionStorage.setItem('userEmail', 'u-admin-000000000000000000000001');
         sessionStorage.setItem('userinfo', 'sub-admin-1');
         sessionStorage.setItem('userData', JSON.stringify({
@@ -165,7 +172,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       }
     } catch (error) {
       // OAuth not available, use fallback for local dev
-      sessionStorage.setItem('authCompleted', 'true');
       sessionStorage.setItem('userEmail', 'local-dev-user-id');
       sessionStorage.setItem('userinfo', 'admin@localhost.com');
       sessionStorage.setItem('userData', JSON.stringify({
@@ -234,7 +240,8 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const handleMicrosoftLogin = () => {
     console.log("Initiating Microsoft login...");
     // Clear any existing auth state before starting new login
-    sessionStorage.removeItem('authCompleted');
+    sessionStorage.clear();
+    localStorage.removeItem('isAuthenticated');
     window.location.href = "/oauth2/start";
   };
 
