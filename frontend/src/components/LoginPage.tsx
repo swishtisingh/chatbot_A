@@ -28,10 +28,14 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     console.log("URL Params:", { code: code ? 'present' : 'missing', state: state ? 'present' : 'missing' });
 
     // If we have code and state from OAuth callback, redirect to oauth2-proxy callback
-    if (code && state && !sessionStorage.getItem('authCompleted')) {
+    // Use window.location.replace to prevent back button issues and avoid double redirects
+    if (code && state) {
       console.log("OAuth callback detected, redirecting to /oauth2/callback...");
-      sessionStorage.setItem('authCompleted', 'true');
-      window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
+      const url = new URL("/oauth2/callback", window.location.origin);
+      url.searchParams.set("code", code);
+      url.searchParams.set("state", state);
+      window.location.replace(url.toString());
+      return;
     }
     // If already authenticated, fetch user info and redirect to app
     else if (sessionStorage.getItem('authCompleted')) {
