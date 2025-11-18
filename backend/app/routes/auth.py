@@ -2,16 +2,19 @@ from __future__ import annotations
 
 from typing import Optional
 
+import logging
+import time
+
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
-
-from app.auth import create_jwt
+from sqlalchemy.exc import DatabaseError
 from app.db_users import upsert_user_return_id
 from app.schemas.auth import AuthResponse, UserInfoIn, UserUpsertOutV2
 from app.services.members import get_member_role
 from db import ENGINE
 
 router = APIRouter(tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 def _ensure_project_member(email: str | None, chat_user_id: int | str | None) -> None:
@@ -27,47 +30,50 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
     chat_user_id_str = str(chat_user_id) if chat_user_id is not None else None
     display_name = email_norm.split("@")[0] if "@" in email_norm else email_norm
 
-    with ENGINE.begin() as cx:
-        row = cx.execute(
-            text(
-                """
-                SELECT id, chat_user_id
-                FROM project_members
-                WHERE LOWER(email)=:em
-                LIMIT 1
-                """
-            ),
-            {"em": email_norm},
-        ).mappings().first()
-
-        if row:
-            if chat_user_id_str and not row.get("chat_user_id"):
+    attempts = 3
+    for attempt in range(attempts):
+        try:
+            with ENGINE.begin() as cx:
                 cx.execute(
-                    text("UPDATE project_members SET chat_user_id = :uid WHERE id = :id"),
-                    {"uid": chat_user_id_str, "id": row["id"]},
+                    text(
+                        """
+                        INSERT IGNORE INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
+                        VALUES (:name, :email, :role, 1, NULL, UTC_TIMESTAMP(), :uid)
+                        """
+                    ),
+                    {
+                        "name": display_name,
+                        "email": email_norm,
+                        "role": "member",
+                        "added_by": None,
+                        "uid": chat_user_id_str,
+                    },
+                )
+                cx.execute(
+                    text(
+                        """
+                        UPDATE project_members
+                        SET role = :role,
+                            is_active = 1,
+                            chat_user_id = COALESCE(project_members.chat_user_id, :uid),
+                            name = COALESCE(project_members.name, :name)
+                        WHERE LOWER(email)=:email
+                        """
+                    ),
+                    {
+                        "role": "member",
+                        "uid": chat_user_id_str,
+                        "name": display_name,
+                        "email": email_norm,
+                    },
                 )
             return
-
-        cx.execute(
-            text(
-                """
-                INSERT INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
-                VALUES (:name, :email, :role, 1, :added_by, UTC_TIMESTAMP(), :uid)
-                ON DUPLICATE KEY UPDATE
-                  role = VALUES(role),
-                  is_active = COALESCE(project_members.is_active, VALUES(is_active)),
-                  chat_user_id = COALESCE(project_members.chat_user_id, VALUES(chat_user_id)),
-                  name = COALESCE(project_members.name, VALUES(name))
-                """
-            ),
-            {
-                "name": display_name,
-                "email": email_norm,
-                "role": "member",
-                "added_by": chat_user_id_str,
-                "uid": chat_user_id_str,
-            },
-        )
+        except DatabaseError as exc:
+            msg = str(exc).lower()
+            if "lock wait timeout exceeded" in msg and attempt < attempts - 1:
+                time.sleep(0.5)
+                continue
+            raise
 
 
 def _ensure_member_is_active(email: str | None) -> None:
@@ -101,42 +107,45 @@ def auth_callback(ui: UserInfoIn) -> AuthResponse:
     user_id = upsert_user_return_id(email=email, auth_sub=auth_sub)
     _ensure_project_member(email, user_id)
     _ensure_member_is_active(email)
-    token = create_jwt(user_id=user_id, email=email, auth_sub=auth_sub)
-    return AuthResponse(access_token=token, user_id=user_id, email=email)
+    return AuthResponse(access_token="", user_id=user_id, email=email)
 
 
 @router.post("/auth/create_user", response_model=UserUpsertOutV2)
 def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
-    if not ui.email:
-        raise HTTPException(status_code=400, detail="userinfo.email is required to map into users.user_id")
+    primary_email = (ui.preferredUsername or ui.email or "").strip().lower()
+    user_pk = (ui.email or primary_email or "").strip().lower()
+    if not primary_email or not user_pk:
+        raise HTTPException(status_code=400, detail="userinfo payload missing email/preferredUsername")
 
-    user_pk = ui.email
-    email_col = ui.preferredUsername
+    email_col = primary_email
     auth_sub = ui.user
 
     role_val: Optional[str] = None
     active_val: Optional[int] = None
 
-    with ENGINE.begin() as cx:
-        res = cx.execute(
-            text(
-                """
-                INSERT INTO users (user_id, email, auth_sub, first_seen_utc, last_seen_utc)
-                VALUES (:uid, :email, :sub, UTC_TIMESTAMP(), UTC_TIMESTAMP())
-                ON DUPLICATE KEY UPDATE
-                  email = VALUES(email),
-                  auth_sub = COALESCE(VALUES(auth_sub), auth_sub),
-                  last_seen_utc = UTC_TIMESTAMP()
-                """
-            ),
-            {"uid": user_pk, "email": email_col, "sub": auth_sub},
-        )
-        created = res.rowcount == 1
+    try:
+        with ENGINE.begin() as cx:
+            res = cx.execute(
+                text(
+                    """
+                    INSERT INTO users (user_id, email, auth_sub, first_seen_utc, last_seen_utc)
+                    VALUES (:uid, :email, :sub, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                    ON DUPLICATE KEY UPDATE
+                      email = VALUES(email),
+                      auth_sub = COALESCE(VALUES(auth_sub), auth_sub),
+                      last_seen_utc = UTC_TIMESTAMP()
+                    """
+                ),
+                {"uid": user_pk, "email": email_col, "sub": auth_sub},
+            )
+            created = res.rowcount == 1
 
-        _ensure_project_member(email_col, user_pk)
-        _ensure_member_is_active(email_col)
-        if email_col:
+            _ensure_project_member(email_col, user_pk)
+            _ensure_member_is_active(email_col)
             role_val, active_val = get_member_role(email_col)
+    except Exception as exc:
+        logger.exception("Failed to create user for email=%s user_id=%s", email_col, user_pk)
+        raise HTTPException(status_code=500, detail="could_not_create_user") from exc
 
     return UserUpsertOutV2(
         ok=True,
