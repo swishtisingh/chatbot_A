@@ -27,8 +27,8 @@ const App = () => (
             {/* Public routes */}
             <Route path="/login" element={<Index />} />
             <Route path="/" element={<Index />} />
-            <Route path="/hr-bot-ja" element={<Index />} />
-            <Route path="/hr-bot-en" element={<Index />} />
+            <Route path="/ja" element={<Index />} />
+            <Route path="/en" element={<Index />} />
 
             {/* Admin routes - protected */}
             <Route element={<RequireAdmin />}>

@@ -299,9 +299,9 @@ const HRBotLayout = () => {
         setSelectedLanguage(newLanguage);
         // Update URL based on the new language
         if (newLanguage === "Japanese") {
-          safeNavigate("/hr-bot-ja", { replace: true });
+          safeNavigate("/ja", { replace: true });
         } else {
-          safeNavigate("/hr-bot-en", { replace: true });
+          safeNavigate("/en", { replace: true });
         }
       }
     };
@@ -323,17 +323,17 @@ const HRBotLayout = () => {
 
       // Determine which language should be active
       let targetLanguage = null;
-      if (location.pathname === "/hr-bot-ja") {
+      if (location.pathname === "/ja") {
         targetLanguage = "Japanese";
-      } else if (location.pathname === "/hr-bot-en") {
+      } else if (location.pathname === "/en") {
         targetLanguage = "English";
       } else if (location.pathname === "/") {
         // Redirect to the language stored in localStorage or default Japanese
         const langToUse = storedLanguage || "Japanese";
         if (langToUse === "Japanese") {
-          safeNavigate("/hr-bot-ja", { replace: true });
+          safeNavigate("/ja", { replace: true });
         } else {
-          safeNavigate("/hr-bot-en", { replace: true });
+          safeNavigate("/en", { replace: true });
         }
         return;
       }
@@ -343,9 +343,9 @@ const HRBotLayout = () => {
         // If stored language differs from URL, update URL to match stored language
         if (storedLanguage && storedLanguage !== targetLanguage) {
           if (storedLanguage === "Japanese") {
-            safeNavigate("/hr-bot-ja", { replace: true });
+            safeNavigate("/ja", { replace: true });
           } else {
-            safeNavigate("/hr-bot-en", { replace: true });
+            safeNavigate("/en", { replace: true });
           }
           return;
         }
@@ -408,9 +408,9 @@ const HRBotLayout = () => {
 
     // Update URL based on language
     if (language === "Japanese") {
-      safeNavigate("/hr-bot-ja");
+      safeNavigate("/ja");
     } else {
-      safeNavigate("/hr-bot-en");
+      safeNavigate("/en");
     }
   };
 
@@ -426,7 +426,7 @@ const HRBotLayout = () => {
 
     setIsAuthenticated(true);
     // Route to home page after login (default Japanese)
-    safeNavigate("/hr-bot-ja");
+    safeNavigate("/ja");
   };
 
   const handleLogout = () => {
