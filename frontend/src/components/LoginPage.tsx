@@ -36,6 +36,12 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
     // Otherwise, check if a valid oauth2-proxy cookie already exists
     // This handles the case where oauth2-proxy redirects back after successful auth
+    // Skip if user was previously marked as inactive to prevent infinite loop
+    if (sessionStorage.getItem('userMarkedInactive')) {
+      console.log("User was marked as inactive, skipping auto-login check");
+      return;
+    }
+
     (async () => {
       try {
         const response = await axios.get('/oauth2/userinfo', {
@@ -84,8 +90,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
             // Check if user is inactive (from API error response)
             if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-              // Clear auth state
+              // Clear auth state but mark user as inactive to prevent auto-login loop
               sessionStorage.clear();
+              sessionStorage.setItem('userMarkedInactive', 'true');
               localStorage.removeItem('isAuthenticated');
               // Show alert and prevent login
               setShowInactiveAlert(true);
@@ -103,8 +110,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
-                // Clear auth state
+                // Clear auth state but mark user as inactive to prevent auto-login loop
                 sessionStorage.clear();
+                sessionStorage.setItem('userMarkedInactive', 'true');
                 localStorage.removeItem('isAuthenticated');
                 // Show alert and prevent login
                 setShowInactiveAlert(true);
@@ -120,6 +128,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           console.log('LoginPage: Error during create_user - set default role (empty) and active status (1)');
           // Continue with login even if create_user fails
         }
+
+        // Clear inactive marker on successful login
+        sessionStorage.removeItem('userMarkedInactive');
 
         // Mark as authenticated
         localStorage.setItem('isAuthenticated', 'true');
@@ -145,6 +156,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     console.log("Local development mode - bypassing OAuth...");
 
     // Clear any existing auth state before starting new login
+    // Also clear inactive marker to allow fresh login attempt
     sessionStorage.clear();
 
     // Try to get user info from OAuth first (if available on localhost)
@@ -195,8 +207,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
         // Check if user is inactive (from API error response)
         if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-          // Clear auth state
+          // Clear auth state but mark user as inactive to prevent auto-login loop
           sessionStorage.clear();
+          sessionStorage.setItem('userMarkedInactive', 'true');
           localStorage.removeItem('isAuthenticated');
           // Show alert and prevent login
           setShowInactiveAlert(true);
@@ -214,8 +227,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
           // Check if user is inactive (from active field)
           if (isActive === 0) {
-            // Clear auth state
+            // Clear auth state but mark user as inactive to prevent auto-login loop
             sessionStorage.clear();
+            sessionStorage.setItem('userMarkedInactive', 'true');
             localStorage.removeItem('isAuthenticated');
             // Show alert and prevent login
             setShowInactiveAlert(true);
@@ -231,6 +245,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       console.log('LoginPage (Local): Error during create_user - set default role (empty) and active status (1)');
     }
 
+    // Clear inactive marker on successful login
+    sessionStorage.removeItem('userMarkedInactive');
+
     if (onLogin) {
       onLogin();
     }
@@ -240,6 +257,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const handleMicrosoftLogin = () => {
     console.log("Initiating Microsoft login...");
     // Clear any existing auth state before starting new login
+    // Also clear inactive marker to allow fresh login attempt
     sessionStorage.clear();
     localStorage.removeItem('isAuthenticated');
     window.location.href = "/oauth2/start";
