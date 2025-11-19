@@ -149,6 +149,8 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
             _ensure_project_member(email_col, user_pk)
             _ensure_member_is_active(email_col)
             role_val, active_val = get_member_role(email_col)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Failed to create user for email=%s user_id=%s", email_col, user_pk)
         raise HTTPException(status_code=500, detail="could_not_create_user") from exc
