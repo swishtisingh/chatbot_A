@@ -28,9 +28,33 @@ const Members: React.FC = () => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState<'top' | 'bottom'>('bottom');
 
-  // Get admin email and user role from sessionStorage
+  // Get admin email from sessionStorage
   const adminEmail = getAdminEmail();
-  const userRole = getUserRole();
+
+  // Track user role as state to handle updates after page refresh
+  const [userRole, setUserRole] = useState<string>(getUserRole());
+
+  // Update userRole when sessionStorage changes (after auth check completes)
+  useEffect(() => {
+    const checkRole = () => {
+      const currentRole = getUserRole();
+      if (currentRole !== userRole) {
+        setUserRole(currentRole);
+      }
+    };
+
+    // Check immediately
+    checkRole();
+
+    // Also check periodically for a short time after mount (to catch async auth updates)
+    const interval = setInterval(checkRole, 100);
+    const timeout = setTimeout(() => clearInterval(interval), 2000);
+
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timeout);
+    };
+  }, [userRole]);
 
   // Fetch members with pagination and search
   useEffect(() => {
