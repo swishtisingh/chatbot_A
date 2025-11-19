@@ -20,7 +20,12 @@ _LOG_DIR = Path(__file__).resolve().parent / "logs"
 _LOG_DIR.mkdir(parents=True, exist_ok=True)
 _LOG_FILE = _LOG_DIR / "app.log"
 
-file_handler = RotatingFileHandler(_LOG_FILE, maxBytes=5_000_000, backupCount=3)
+file_handler = RotatingFileHandler(
+    _LOG_FILE,
+    maxBytes=5_000_000,
+    backupCount=3,
+    encoding="utf-8",
+)
 file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
 logging.getLogger().addHandler(file_handler)
 
@@ -193,7 +198,29 @@ async def log_requests(request: Request, call_next):
 
     try:
         response = await call_next(request)
+    except Exception as exc:
         duration_ms = (time.perf_counter() - start_ts) * 1000
+        logger.exception(
+            "[API] error req_id=%s method=%s path=%s duration_ms=%.1f err=%s",
+            request_id,
+            method,
+            path,
+            duration_ms,
+            exc,
+        )
+        raise
+
+    duration_ms = (time.perf_counter() - start_ts) * 1000
+    if response.status_code >= 500:
+        logger.error(
+            "[API] fail  req_id=%s method=%s path=%s status=%s duration_ms=%.1f",
+            request_id,
+            method,
+            path,
+            response.status_code,
+            duration_ms,
+        )
+    else:
         logger.info(
             "[API] done  req_id=%s method=%s path=%s status=%s duration_ms=%.1f",
             request_id,
@@ -202,17 +229,7 @@ async def log_requests(request: Request, call_next):
             response.status_code,
             duration_ms,
         )
-        return response
-    except Exception:
-        duration_ms = (time.perf_counter() - start_ts) * 1000
-        logger.exception(
-            "[API] error req_id=%s method=%s path=%s duration_ms=%.1f",
-            request_id,
-            method,
-            path,
-            duration_ms,
-        )
-        raise
+    return response
 
 app.include_router(system_router)
 app.include_router(sessions_router)

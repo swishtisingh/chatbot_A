@@ -217,7 +217,13 @@ def ask(
             session_id=session_id,
         )
     except Exception as e:
-        logger.exception("[ASK] get_answer_rag failed: %s", e)
+        logger.exception(
+            "[ASK] get_answer_rag failed | session=%s | user=%s | question=%s | err=%s",
+            session_id,
+            user_id,
+            req.question,
+            e,
+        )
         ans_result = None
         ans_text = None
         conf = 0.0
@@ -268,9 +274,13 @@ def ask(
     t_norm = time.perf_counter()
 
     pipeline_meta: Dict[str, Any] = {}
+    doc_audit: list[Any] = []
     if isinstance(ans_result, dict):
         meta_field = ans_result.get("metadata")
         if isinstance(meta_field, dict):
+            doc_candidates = meta_field.get("search_results")
+            if isinstance(doc_candidates, list):
+                doc_audit = doc_candidates
             candidate = meta_field.get("_pipeline")
             if isinstance(candidate, dict):
                 pipeline_meta = candidate
@@ -279,6 +289,28 @@ def ask(
     is_pipeline_fallback = bool(pipeline_meta.get("is_fallback"))
 
     answer_source = _canonical_source(src)
+
+    if doc_audit:
+        doc_lines = "\n".join(
+            f"   - {idx+1}. intent={doc.get('intent_id')} "
+            f"score={doc.get('score')} rerank={doc.get('rerank_score')} "
+            f"source={doc.get('source') or 'n/a'} snippet={(doc.get('snippet') or '')[:160]}"
+            for idx, doc in enumerate(doc_audit[:3])
+        )
+        logger.info(
+            "[ASK][RAG DOCS] session=%s | user=%s | source=%s\n%s",
+            session_id,
+            user_id,
+            answer_source,
+            doc_lines,
+        )
+    else:
+        logger.info(
+            "[ASK][RAG DOCS] session=%s | user=%s | source=%s | docs=none",
+            session_id,
+            user_id,
+            answer_source,
+        )
 
     ans_text = _replace_input_placeholder(ans_text, req.question)
     formatted_answer = _format_answer_text(ans_text)
@@ -319,6 +351,16 @@ def ask(
         raise HTTPException(status_code=404, detail="No answer found")
 
     response_mode = "fallback" if is_pipeline_fallback else "answer"
+
+    logger.info(
+        "[ASK][RAG ANSWER] session=%s | user=%s | mode=%s | source=%s | conf=%.2f | snippet=%s",
+        session_id,
+        user_id,
+        response_mode,
+        answer_source,
+        conf,
+        (formatted_answer or "")[:160].replace("\n", " "),
+    )
 
     bot_mid = insert_message(
         session_id,

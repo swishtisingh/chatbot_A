@@ -450,19 +450,19 @@ def get_answer_rag(
             timeout=10.0,          # keep bounded; your A/B showed ~2s with topic
             topic=topic_override    # << only set for the 19 questions
         )
-        print("**********************")
-        print(qna_response)
-        print("**********************")
+        logger.info("QnA raw response for query='%s': %s", query, qna_response)
         if "error" in qna_response or len(qna_response) == 0:
-            print(f"�s��,? QnA failed or returned no results: {qna_response.get('error', 'empty response')}")
+            logger.warning("QnA failed or returned no results for query='%s': %s",
+                           query,
+                           qna_response.get("error", "empty response"),
+            )
             try:
                 result = get_answer_rag_v2(
                     query=query,
                     language=language,
                 )
-            except Exception as e:
-                print(e)
-                traceback.print_exc()
+            except Exception:
+                logger.exception("Fallback RAG call failed for query='%s'", query)
                 result = {
                     "answer": "I do not have enough information.",
                     "confidenceScore": 0.0,
@@ -486,9 +486,8 @@ def get_answer_rag(
             pipeline_state.setdefault("is_fallback", False)
             rag_meta["_pipeline"] = pipeline_state
             result["metadata"] = rag_meta
-            print(result)
+            logger.info("Fallback RAG response for query='%s': %s", query, result)
             return result
-        print(f"📥 QnA raw response: {qna_response}")
         if qna_response and isinstance(qna_response.get("answers"), list) and qna_response["answers"]:
             # pick the best candidate by confidenceScore
             best_answer = max(
