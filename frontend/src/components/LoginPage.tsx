@@ -10,14 +10,6 @@ import InactiveUserAlert from './InactiveUserAlert';
 const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const [showInactiveAlert, setShowInactiveAlert] = useState(false);
-  const [isCheckingAuth, setIsCheckingAuth] = useState(false);
-
-  // Handle closing inactive alert - sign out from OAuth to prevent loop
-  const handleInactiveAlertClose = () => {
-    setShowInactiveAlert(false);
-    // Sign out from OAuth to clear the session cookie and prevent re-authentication loop
-    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
-  };
 
   // Set page title and clear any authorized path
   useEffect(() => {
@@ -45,12 +37,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     // Otherwise, check if a valid oauth2-proxy cookie already exists
     // This handles the case where oauth2-proxy redirects back after successful auth
     (async () => {
-      // Prevent multiple auth checks and skip if already showing inactive alert
-      if (isCheckingAuth || showInactiveAlert) {
-        return;
-      }
-      setIsCheckingAuth(true);
-
       try {
         const response = await axios.get('/oauth2/userinfo', {
           withCredentials: true
@@ -62,11 +48,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       } catch (error) {
         // No valid session, user needs to log in
         console.log("No valid session found");
-      } finally {
-        setIsCheckingAuth(false);
       }
     })();
-  }, [showInactiveAlert]);
+  }, []);
 
   // Fetch user info from oauth2-proxy after successful authentication
   const fetchUserInfo = async () => {
@@ -264,7 +248,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   return (
     <>
       {showInactiveAlert && (
-        <InactiveUserAlert onClose={handleInactiveAlertClose} />
+        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
       )}
       <div  style={{
               backgroundImage: `url(${Background})`}}
