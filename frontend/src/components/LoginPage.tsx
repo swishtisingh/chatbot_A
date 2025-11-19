@@ -32,16 +32,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       console.log("OAuth callback detected, redirecting to /oauth2/callback...");
       sessionStorage.setItem('authCompleted', 'true');
       window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
+      return;
     }
 
-    // Otherwise, check if a valid oauth2-proxy cookie already exists
-    // This handles the case where oauth2-proxy redirects back after successful auth
-    // Skip if user was previously marked as inactive to prevent infinite loop
+    // Skip auto-login check if user was previously marked as inactive to prevent infinite loop
     if (sessionStorage.getItem('userMarkedInactive')) {
       console.log("User was marked as inactive, skipping auto-login check");
       return;
     }
 
+    // Otherwise, check if a valid oauth2-proxy cookie already exists
+    // This handles the case where oauth2-proxy redirects back after successful auth
     (async () => {
       try {
         const response = await axios.get('/oauth2/userinfo', {
@@ -155,8 +156,13 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   const handleLocalLogin = async () => {
     console.log("Local development mode - bypassing OAuth...");
 
+    // Check if user was previously marked as inactive - if so, just show the alert
+    if (sessionStorage.getItem('userMarkedInactive')) {
+      setShowInactiveAlert(true);
+      return;
+    }
+
     // Clear any existing auth state before starting new login
-    // Also clear inactive marker to allow fresh login attempt
     sessionStorage.clear();
 
     // Try to get user info from OAuth first (if available on localhost)
