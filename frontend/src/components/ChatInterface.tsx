@@ -447,7 +447,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               try {
                 recognitionInstance.start();
               } catch (e) {
-                console.log('Recognition restart prevented:', e);
+                // console.log('Recognition restart prevented:', e);
               }
             }
           };
@@ -954,7 +954,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         try {
           const sessionResponse = await createNewSession();
           if (sessionResponse.success && sessionResponse.sessionId) {
-            console.log('New session created on input click:', sessionResponse.sessionId);
+            // console.log('New session created on input click:', sessionResponse.sessionId);
             // Notify parent component about the new session
             if (onSessionCreated) {
               onSessionCreated(sessionResponse.sessionId);
@@ -1004,7 +1004,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     };
 
     const handleThumbsUp = (messageIndex) => {
-      console.log("Thumbs up for message:", messageIndex);
+      // console.log("Thumbs up for message:", messageIndex);
       // Handle welcome message specially
       const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
 
@@ -1030,7 +1030,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     };
 
     const handleThumbsDown = (messageIndex) => {
-      console.log("Thumbs down for message:", messageIndex);
+      // console.log("Thumbs down for message:", messageIndex);
       // Handle welcome message specially
       const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
 
@@ -1082,7 +1082,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             comments
           );
           if (response.success) {
-            console.log("Feedback submitted successfully");
+            // console.log("Feedback submitted successfully");
 
             // Show success toast
             toast({

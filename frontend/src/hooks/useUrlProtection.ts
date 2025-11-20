@@ -25,7 +25,7 @@ export const useUrlProtection = ({
 
   // Track ONLY safe programmatic navigation
   const safeNavigate = (to: string, options?: any) => {
-    console.log('🔐 safeNavigate called to:', to);
+    // console.log('🔐 safeNavigate called to:', to);
     isSafeNavigating = true;
 
     // Store the authorized path in sessionStorage
@@ -41,17 +41,17 @@ export const useUrlProtection = ({
     // Reset flag after navigation completes
     navigationTimeout = setTimeout(() => {
       isSafeNavigating = false;
-      console.log('🔓 safeNavigate flag cleared');
+      // console.log('🔓 safeNavigate flag cleared');
     }, 300);
   };
 
   // Main effect: Check for unauthorized URL changes on EVERY render
   useEffect(() => {
-    console.log('⚡ useEffect fired! location.pathname:', location.pathname, 'location.key:', location.key);
+    // console.log('⚡ useEffect fired! location.pathname:', location.pathname, 'location.key:', location.key);
 
     // Skip if not authenticated or logout in progress
     if (!isAuthenticated || logoutInProgressRef.current) {
-      console.log('⏭️ Skipping: not authenticated or logout in progress');
+      // console.log('⏭️ Skipping: not authenticated or logout in progress');
       // Clear authorized path when not authenticated
       if (!isAuthenticated) {
         sessionStorage.removeItem(AUTHORIZED_PATH_KEY);
@@ -70,19 +70,19 @@ export const useUrlProtection = ({
       if (!authorizedPath) {
         // No authorized path exists - this is first time after login
         sessionStorage.setItem(AUTHORIZED_PATH_KEY, currentPath);
-        console.log('🟢 Initial setup - authorized path set to:', currentPath);
+        // console.log('🟢 Initial setup - authorized path set to:', currentPath);
         return;
       }
 
       // Authorized path exists - check if current path matches
-      console.log('🟢 Component initialized - authorized path already exists:', authorizedPath);
+      // console.log('🟢 Component initialized - authorized path already exists:', authorizedPath);
     }
 
-    console.log('🔍 PATH CHECK:');
-    console.log('  Authorized path:', authorizedPath);
-    console.log('  Current path:', currentPath);
-    console.log('  isSafeNavigating:', isSafeNavigating);
-    console.log('  isNavLinkSafe:', getNavigationSafetyStatus());
+    // console.log('🔍 PATH CHECK:');
+    // console.log('  Authorized path:', authorizedPath);
+    // console.log('  Current path:', currentPath);
+    // console.log('  isSafeNavigating:', isSafeNavigating);
+    // console.log('  isNavLinkSafe:', getNavigationSafetyStatus());
 
     // If current path doesn't match authorized path, check if navigation is safe
     if (authorizedPath !== currentPath) {
@@ -111,10 +111,10 @@ export const useUrlProtection = ({
       }
 
       // Navigation is authorized - update the authorized path
-      console.log('✅ Authorized navigation approved - updating authorized path');
+      // console.log('✅ Authorized navigation approved - updating authorized path');
       sessionStorage.setItem(AUTHORIZED_PATH_KEY, currentPath);
     } else {
-      console.log('✅ Path matches authorized path - no navigation');
+      // console.log('✅ Path matches authorized path - no navigation');
     }
 
   }, [location, location.pathname, location.key, isAuthenticated, onLogout]);

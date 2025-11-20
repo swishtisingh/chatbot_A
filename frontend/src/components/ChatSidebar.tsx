@@ -135,15 +135,15 @@ const ChatSidebar = forwardRef<any, ChatSidebarProps>(({
 
       if (userEmail) {
         // User email is set, fetch history
-        console.log('ChatSidebar: userEmail found, fetching history with userId:', userEmail);
+        // console.log('ChatSidebar: userEmail found, fetching history with userId:', userEmail);
         fetchHistory();
       } else if (attempts < maxAttempts) {
         // Check again after a short delay
-        console.log('ChatSidebar: Waiting for userEmail to be set... (attempt', attempts, ')');
+        // console.log('ChatSidebar: Waiting for userEmail to be set... (attempt', attempts, ')');
         timeoutId = setTimeout(checkAndFetchHistory, 100);
       } else {
         // Timeout reached, fetch anyway with fallback
-        console.log('ChatSidebar: Timeout reached, fetching history with fallback userId');
+        // console.log('ChatSidebar: Timeout reached, fetching history with fallback userId');
         fetchHistory();
       }
     };

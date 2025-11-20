@@ -9,13 +9,13 @@ let currentSessionId = '';
 // Get user ID from sessionStorage (stored in 'userEmail' key)
 const getUserId = (): string => {
   let userId = sessionStorage.getItem('userEmail');
-  console.log('🔥 getUserId called, userEmail from sessionStorage:', userId);
+  // console.log('🔥 getUserId called, userEmail from sessionStorage:', userId);
 
   // In development mode, '9876' is a valid fallback user ID
   const isDevelopment = process.env.NODE_ENV === "development";
   
   if (isDevelopment && userId === '9876') {
-    console.log('✅ Using development user ID: 9876');
+    // console.log('✅ Using development user ID: 9876');
     return userId;
   }
 
@@ -29,7 +29,7 @@ const getUserId = (): string => {
       try {
         const parsedData = JSON.parse(userData);
         if (parsedData.email) {
-          console.log('✅ Recovered user ID from userData:', parsedData.email);
+          // console.log('✅ Recovered user ID from userData:', parsedData.email);
           userId = parsedData.email;
           sessionStorage.setItem('userEmail', userId); // Fix the session storage
         }
@@ -46,7 +46,7 @@ const getUserId = (): string => {
     
     // In development, fall back to '9876'
     if (isDevelopment) {
-      console.log('⚙️ Development mode: Falling back to user ID 9876');
+      // console.log('⚙️ Development mode: Falling back to user ID 9876');
       return '9876';
     }
     
@@ -63,13 +63,13 @@ const getValidUserId = (userId?: string): string => {
   
   // In development mode, '9876' is valid
   if (isDevelopment && userId === '9876') {
-    console.log('✅ getValidUserId: Using development user ID: 9876');
+    // console.log('✅ getValidUserId: Using development user ID: 9876');
     return userId;
   }
   
   // If userId is not provided or is an invalid fallback value, get from sessionStorage
   if (!userId || userId === '9876' || userId === 'local-dev-user-id' || userId.trim() === '') {
-    console.log('🔍 getValidUserId: Invalid userId passed, fetching from sessionStorage');
+    // console.log('🔍 getValidUserId: Invalid userId passed, fetching from sessionStorage');
     return getUserId();
   }
   // Return the valid userId
@@ -89,15 +89,15 @@ export const getUserSession = () => ({
 // Set the current session ID (used when loading a chat from history)
 export const setCurrentSessionId = (sessionId: string) => {
   currentSessionId = sessionId;
-  console.log('Session ID updated in apiService:', sessionId);
+  // console.log('Session ID updated in apiService:', sessionId);
 };
 
 // Create new session
 export const createNewSession = async (userId?: string): Promise<{success: boolean, sessionId?: string, message?: string}> => {
   try {
     const finalUserId = getValidUserId(userId);
-    console.log('🔥 createNewSession: About to call API with userId:', finalUserId);
-    console.log('🔥 createNewSession: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
+    // console.log('🔥 createNewSession: About to call API with userId:', finalUserId);
+    // console.log('🔥 createNewSession: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
     const response = await fetch(`${API_BASE_URL}/sessions/new`, {
       method: 'POST',
@@ -261,7 +261,7 @@ export const apiService = {
     try {
       const finalUserId = getValidUserId(userId);
       const finalSessionId = sessionId || currentSessionId;
-      console.log('🔥 getCategories: About to call API with userId:', finalUserId);
+      // console.log('🔥 getCategories: About to call API with userId:', finalUserId);
 
       const response = await fetch(`${API_BASE_URL}/categories?lang=${language}&active_id=${activeId}`, {
         method: 'GET',
@@ -457,8 +457,8 @@ export const apiService = {
     try {
       const finalUserId = getValidUserId(userId);
       const finalSessionId = sessionId || currentSessionId;
-      console.log('🔥 askQuestion: About to call API with userId:', finalUserId);
-      console.log('🔥 askQuestion: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
+      // console.log('🔥 askQuestion: About to call API with userId:', finalUserId);
+      // console.log('🔥 askQuestion: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
       const response = await fetch(`${API_BASE_URL}/ask`, {
         method: 'POST',
@@ -557,8 +557,8 @@ export const apiService = {
   async getHistory(userId?: string, limit = 100, offset = 0): Promise<HistoryResponse> {
     try {
       const finalUserId = getValidUserId(userId);
-      console.log('🔥 getHistory: About to call API with userId:', finalUserId);
-      console.log('🔥 getHistory: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
+      // console.log('🔥 getHistory: About to call API with userId:', finalUserId);
+      // console.log('🔥 getHistory: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
       const response = await fetch(`${API_BASE_URL}/history?limit=${limit}&offset=${offset}`, {
         method: 'GET',
@@ -568,7 +568,7 @@ export const apiService = {
         }
       });
 
-      console.log('🔥 getHistory: Request sent with header x-user-id:', finalUserId);
+      // console.log('🔥 getHistory: Request sent with header x-user-id:', finalUserId);
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -617,8 +617,8 @@ export const apiService = {
   async getSessionMessages(sessionId: string, userId?: string, limit = 500): Promise<SessionMessagesResponse> {
     try {
       const finalUserId = getValidUserId(userId);
-      console.log('🔥 getSessionMessages: About to call API with userId:', finalUserId);
-      console.log('🔥 getSessionMessages: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
+      // console.log('🔥 getSessionMessages: About to call API with userId:', finalUserId);
+      // console.log('🔥 getSessionMessages: sessionStorage.userEmail =', sessionStorage.getItem('userEmail'));
 
       const response = await fetch(`${API_BASE_URL}/sessions/${sessionId}/messages?limit=${limit}`, {
         method: 'GET',
@@ -693,7 +693,7 @@ export const apiService = {
   async submitFeedback(messageId: number, rating: number, comments: string = '', userId?: string): Promise<{success: boolean, message?: string}> {
     try {
       const finalUserId = getValidUserId(userId);
-      console.log('🔥 submitFeedback: About to call API with userId:', finalUserId);
+      // console.log('🔥 submitFeedback: About to call API with userId:', finalUserId);
 
       const response = await fetch(`${API_BASE_URL}/feedback`, {
         method: 'POST',
@@ -729,7 +729,7 @@ export const apiService = {
   // New method for creating user
   async createUser(user: string, email: string, preferredUsername: string): Promise<CreateUserResponse> {
     try {
-      console.log('🔥 createUser: About to call API with user data:', { user, email, preferredUsername });
+      // console.log('🔥 createUser: About to call API with user data:', { user, email, preferredUsername });
 
       const response = await fetch(`${API_BASE_URL}/auth/create_user`, {
         method: 'POST',

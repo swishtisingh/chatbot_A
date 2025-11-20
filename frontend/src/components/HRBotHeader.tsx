@@ -38,13 +38,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleDashboardClick = () => {
     // Navigate to admin page using safe navigation
-    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    // console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
     navigate('/admin/dashboard');
   };
 
   const handleChatbotClick = () => {
     // Navigate back to HR chatbot
-    console.log('🎯 Chatbot button clicked - navigating to /en');
+    // console.log('🎯 Chatbot button clicked - navigating to /en');
     navigate('/en');
   };
 
@@ -105,13 +105,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       // Load user role
       if (storedUserRole !== null) {
         setUserRole(storedUserRole);
-        console.log("Loaded user role from session:", storedUserRole);
+        // console.log("Loaded user role from session:", storedUserRole);
       }
 
       if (storedUserData) {
         try {
           const userData = JSON.parse(storedUserData);
-          console.log("Loaded user data from session:", userData);
+          // console.log("Loaded user data from session:", userData);
 
           if (userData.preferredUsername) {
             const nameBeforeAt = userData.preferredUsername.split('@')[0].toUpperCase();
@@ -121,7 +121,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             // Store user_id from 'email' field in 'userEmail' sessionStorage
             if (userData.email) {
               sessionStorage.setItem('userEmail', userData.email);
-              console.log("HRBotHeader (from cached userData): Set userEmail to:", userData.email);
+              // console.log("HRBotHeader (from cached userData): Set userEmail to:", userData.email);
             }
           }
           return;
@@ -144,14 +144,14 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
         // If localhost, skip userinfo API but still call create_user with local data
         if (isLocalDev) {
-          console.log("HRBotHeader: Localhost detected - bypassing userinfo API, using local data");
+          // console.log("HRBotHeader: Localhost detected - bypassing userinfo API, using local data");
 
           // Use cached data if available, otherwise set fallback
           let userData = null;
           const storedUserData = sessionStorage.getItem('userData');
 
           if (storedUserData) {
-            console.log("HRBotHeader: Using cached userData");
+            // console.log("HRBotHeader: Using cached userData");
             try {
               userData = JSON.parse(storedUserData);
               if (userData.preferredUsername) {
@@ -159,13 +159,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 setUserEmail(userData.preferredUsername);
               }
             } catch (e) {
-              console.log("Failed to parse cached userData");
+              // console.log("Failed to parse cached userData");
               userData = null;
             }
           }
 
           if (!userData) {
-            console.log("HRBotHeader: Setting fallback userData for local dev");
+            // console.log("HRBotHeader: Setting fallback userData for local dev");
             userData = {
               user: 'local-dev-user',
               email: 'local-dev-user-id',
@@ -205,8 +205,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               sessionStorage.setItem('userRole', role === null ? '' : role);
               sessionStorage.setItem('isUserActive', String(isActive));
               setUserRole(role === null ? '' : role);
-              console.log('HRBotHeader: Local dev - User role set to:', role);
-              console.log('HRBotHeader: Local dev - User active status set to:', isActive);
+              // console.log('HRBotHeader: Local dev - User role set to:', role);
+              // console.log('HRBotHeader: Local dev - User active status set to:', isActive);
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
@@ -224,7 +224,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               sessionStorage.setItem('userRole', '');
               sessionStorage.setItem('isUserActive', '1');
               setUserRole('');
-              console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
+              // console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
             }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
@@ -232,7 +232,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             sessionStorage.setItem('userRole', '');
             sessionStorage.setItem('isUserActive', '1');
             setUserRole('');
-            console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
+            // console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
           }
 
           return;
@@ -244,7 +244,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           });
 
           if (response.data && response.data.preferredUsername) {
-            console.log("Fetched user info from API:", response.data);
+            // console.log("Fetched user info from API:", response.data);
             const nameBeforeAt = response.data.preferredUsername.split('@')[0].toUpperCase();
             setUserName(nameBeforeAt);
             setUserEmail(response.data.email || response.data.preferredUsername);
@@ -263,7 +263,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               sessionStorage.setItem('userData', JSON.stringify(response.data));
               if (userId) {
                 sessionStorage.setItem('userEmail', userId);
-                console.log("HRBotHeader: Set userEmail to:", userId);
+                // console.log("HRBotHeader: Set userEmail to:", userId);
               }
             }
 
@@ -294,8 +294,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 sessionStorage.setItem('userRole', role === null ? '' : role);
                 sessionStorage.setItem('isUserActive', String(isActive));
                 setUserRole(role === null ? '' : role);
-                console.log('HRBotHeader: User role stored in session storage:', role);
-                console.log('HRBotHeader: User active status stored in session storage:', isActive);
+                // console.log('HRBotHeader: User role stored in session storage:', role);
+                // console.log('HRBotHeader: User active status stored in session storage:', isActive);
 
                 // Check if user is inactive (from active field)
                 if (isActive === 0) {

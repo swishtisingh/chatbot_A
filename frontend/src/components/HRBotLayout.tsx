@@ -21,7 +21,7 @@ interface SidebarRef {
 
 const HRBotLayout = () => {
 
-  console.log('HRBotLayout');
+  // console.log('HRBotLayout');
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -77,7 +77,7 @@ const HRBotLayout = () => {
     // Clear all cookies to ensure Microsoft session is terminated
     clearAllCookies();
 
-    console.log('🔴 User logged out - all session data and cookies cleared');
+    // console.log('🔴 User logged out - all session data and cookies cleared');
 
     // Redirect to OAuth2 logout to clear the OAuth session
     // This will log out from Microsoft and redirect back to login page
@@ -111,7 +111,7 @@ const HRBotLayout = () => {
 
         // Skip if user was previously marked as inactive
         if (sessionStorage.getItem('userMarkedInactive')) {
-          console.log("HRBotLayout: User was marked as inactive, skipping auth check");
+          // console.log("HRBotLayout: User was marked as inactive, skipping auth check");
           setIsAuthenticated(false);
           setIsCheckingAuth(false);
           return;
@@ -119,17 +119,17 @@ const HRBotLayout = () => {
 
         // If localhost, skip userinfo API but still call create_user with local data
         if (isLocalDev) {
-          console.log("HRBotLayout: Localhost detected - bypassing userinfo API, using local data");
+          // console.log("HRBotLayout: Localhost detected - bypassing userinfo API, using local data");
 
           // Use cached data if available, otherwise set fallback
           let userData = null;
           const storedUserData = sessionStorage.getItem('userData');
 
           if (storedUserData) {
-            console.log("HRBotLayout: Using cached userData");
+            // console.log("HRBotLayout: Using cached userData");
             userData = JSON.parse(storedUserData);
           } else {
-            console.log("HRBotLayout: Setting fallback userData for local dev");
+            // console.log("HRBotLayout: Setting fallback userData for local dev");
             userData = {
               user: 'local-dev-user',
               email: 'local-dev-user-id',
@@ -165,8 +165,8 @@ const HRBotLayout = () => {
               const isActive = createUserResponse.data.active ?? 1;
               sessionStorage.setItem('userRole', role === null ? '' : role);
               sessionStorage.setItem('isUserActive', String(isActive));
-              console.log('HRBotLayout: Local dev - User role set to:', role);
-              console.log('HRBotLayout: Local dev - User active status set to:', isActive);
+              // console.log('HRBotLayout: Local dev - User role set to:', role);
+              // console.log('HRBotLayout: Local dev - User active status set to:', isActive);
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
@@ -182,14 +182,14 @@ const HRBotLayout = () => {
               // Fallback on error
               sessionStorage.setItem('userRole', '');
               sessionStorage.setItem('isUserActive', '1');
-              console.log('HRBotLayout: Local dev - User role set to empty (fallback)');
+              // console.log('HRBotLayout: Local dev - User role set to empty (fallback)');
             }
           } catch (createUserError) {
             console.error("HRBotLayout: Failed to create user, but continuing with authentication:", createUserError);
             // Set default values on error
             sessionStorage.setItem('userRole', '');
             sessionStorage.setItem('isUserActive', '1');
-            console.log('HRBotLayout: Local dev - User role set to empty (error fallback)');
+            // console.log('HRBotLayout: Local dev - User role set to empty (error fallback)');
           }
 
           setIsAuthenticated(true);
@@ -203,7 +203,7 @@ const HRBotLayout = () => {
           const response = await axios.get('/oauth2/userinfo');
           if (response.data) {
             // User is authenticated via OAuth
-            console.log("OAuth authenticated:", response.data);
+            // console.log("OAuth authenticated:", response.data);
 
             // Get display email from 'preferredUsername' and user_id from 'email' field
             const displayEmail = response.data.preferredUsername;
@@ -215,7 +215,7 @@ const HRBotLayout = () => {
             }
             if (userId) {
               sessionStorage.setItem('userEmail', userId);
-              console.log("Setting userEmail to:", userId);
+              // console.log("Setting userEmail to:", userId);
             }
 
             // Store full user data
@@ -246,8 +246,8 @@ const HRBotLayout = () => {
                 const isActive = createUserResponse.data.active ?? 1;
                 sessionStorage.setItem('userRole', role === null ? '' : role);
                 sessionStorage.setItem('isUserActive', String(isActive));
-                console.log('User role stored in session storage:', role);
-                console.log('User active status stored in session storage:', isActive);
+                // console.log('User role stored in session storage:', role);
+                // console.log('User active status stored in session storage:', isActive);
 
                 // Check if user is inactive (from active field)
                 if (isActive === 0) {
@@ -280,7 +280,7 @@ const HRBotLayout = () => {
         }
       } catch (error) {
         // User not authenticated via OAuth or session expired
-        console.log("Not OAuth authenticated or session expired");
+        // console.log("Not OAuth authenticated or session expired");
         setIsAuthenticated(false);
         localStorage.removeItem('isAuthenticated');
         sessionStorage.removeItem('authCompleted');
@@ -425,7 +425,7 @@ const HRBotLayout = () => {
   const handleLogin = () => {
     // Clear any old session data from previous sessions
     sessionStorage.removeItem('hr_authorized_path');
-    console.log('🟢 Login - cleared old authorized path');
+    // console.log('🟢 Login - cleared old authorized path');
 
     // Set default language to Japanese on login if not already set
     if (!localStorage.getItem('appLanguage')) {

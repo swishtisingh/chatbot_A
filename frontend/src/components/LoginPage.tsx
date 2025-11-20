@@ -16,7 +16,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     document.title = 'Jinji-san HR Chatbot';
     // Clear authorized path when on login page
     sessionStorage.removeItem('hr_authorized_path');
-    console.log('🔴 LoginPage mounted - cleared authorized path');
+    // console.log('🔴 LoginPage mounted - cleared authorized path');
   }, []);
 
   // Handle OAuth callback - redirect to /oauth2/callback for oauth2-proxy to process
@@ -25,11 +25,11 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     const code = urlParams.get('code');
     const state = urlParams.get('state');
 
-    console.log("URL Params:", { code: code ? 'present' : 'missing', state: state ? 'present' : 'missing' });
+    // console.log("URL Params:", { code: code ? 'present' : 'missing', state: state ? 'present' : 'missing' });
 
     // If we have code and state from OAuth callback, redirect to oauth2-proxy callback
     if (code && state && !sessionStorage.getItem('authCompleted')) {
-      console.log("OAuth callback detected, redirecting to /oauth2/callback...");
+      // console.log("OAuth callback detected, redirecting to /oauth2/callback...");
       sessionStorage.setItem('authCompleted', 'true');
       window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
       return;
@@ -37,7 +37,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
     // Skip auto-login check if user was previously marked as inactive to prevent infinite loop
     if (sessionStorage.getItem('userMarkedInactive')) {
-      console.log("User was marked as inactive, skipping auto-login check");
+      // console.log("User was marked as inactive, skipping auto-login check");
       return;
     }
 
@@ -49,12 +49,12 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           withCredentials: true
         });
         if (response.data) {
-          console.log("Valid session found, fetching user info...");
+          // console.log("Valid session found, fetching user info...");
           await fetchUserInfo();
         }
       } catch (error) {
         // No valid session, user needs to log in
-        console.log("No valid session found");
+        // console.log("No valid session found");
       }
     })();
   }, []);
@@ -67,7 +67,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       });
 
       if (response.data) {
-        console.log("User info fetched:", response.data);
+        // console.log("User info fetched:", response.data);
 
         // Store user info in sessionStorage
         if (response.data.preferredUsername) {
@@ -106,8 +106,8 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
               const isActive = createUserResponse.data.active ?? 1;
               sessionStorage.setItem('userRole', role === null ? '' : role);
               sessionStorage.setItem('isUserActive', String(isActive));
-              console.log('LoginPage: User role stored in session storage:', role);
-              console.log('LoginPage: User active status stored in session storage:', isActive);
+              // console.log('LoginPage: User role stored in session storage:', role);
+              // console.log('LoginPage: User active status stored in session storage:', isActive);
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
@@ -126,7 +126,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           // Set default values on error
           sessionStorage.setItem('userRole', '');
           sessionStorage.setItem('isUserActive', '1');
-          console.log('LoginPage: Error during create_user - set default role (empty) and active status (1)');
+          // console.log('LoginPage: Error during create_user - set default role (empty) and active status (1)');
           // Continue with login even if create_user fails
         }
 
@@ -154,7 +154,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
   // Direct login for localhost only
   const handleLocalLogin = async () => {
-    console.log("Local development mode - bypassing OAuth...");
+    // console.log("Local development mode - bypassing OAuth...");
 
     // Check if user was previously marked as inactive - if so, just show the alert
     if (sessionStorage.getItem('userMarkedInactive')) {
@@ -176,7 +176,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         sessionStorage.setItem('userEmail', response.data.email);
         sessionStorage.setItem('userinfo', response.data.preferredUsername || response.data.email);
         sessionStorage.setItem('userData', JSON.stringify(response.data));
-        console.log("Local login with OAuth user:", response.data.email);
+        // console.log("Local login with OAuth user:", response.data.email);
       } else {
         // Fallback for local dev without OAuth
         sessionStorage.setItem('userEmail', 'u-admin-000000000000000000000001');
@@ -186,7 +186,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           email: 'u-admin-000000000000000000000001',
           preferredUsername: 'admin1@example.com'
         }));
-        console.log("Local login with fallback user ID");
+        // console.log("Local login with fallback user ID");
       }
     } catch (error) {
       // OAuth not available, use fallback for local dev
@@ -197,7 +197,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         email: 'local-dev-user-id',
         preferredUsername: 'admin@localhost.com'
       }));
-      console.log("Local login with fallback user ID (OAuth not available)");
+      // console.log("Local login with fallback user ID (OAuth not available)");
     }
 
     // Call create_user API using data from sessionStorage (independent approach)
@@ -228,8 +228,8 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           const isActive = createUserResponse.data.active ?? 1;
           sessionStorage.setItem('userRole', role === null ? '' : role);
           sessionStorage.setItem('isUserActive', String(isActive));
-          console.log('LoginPage (Local): User role set to:', role);
-          console.log('LoginPage (Local): User active status set to:', isActive);
+          // console.log('LoginPage (Local): User role set to:', role);
+          // console.log('LoginPage (Local): User active status set to:', isActive);
 
           // Check if user is inactive (from active field)
           if (isActive === 0) {
@@ -248,7 +248,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       // Set default values on error
       sessionStorage.setItem('userRole', '');
       sessionStorage.setItem('isUserActive', '1');
-      console.log('LoginPage (Local): Error during create_user - set default role (empty) and active status (1)');
+      // console.log('LoginPage (Local): Error during create_user - set default role (empty) and active status (1)');
     }
 
     // Clear inactive marker on successful login
@@ -261,7 +261,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
   // OAuth login for dev/prod
   const handleMicrosoftLogin = () => {
-    console.log("Initiating Microsoft login...");
+    // console.log("Initiating Microsoft login...");
     // Clear any existing auth state before starting new login
     // Also clear inactive marker to allow fresh login attempt
     sessionStorage.clear();
