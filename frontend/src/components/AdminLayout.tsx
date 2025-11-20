@@ -18,42 +18,6 @@ const AdminLayoutContent: React.FC = () => {
   const [userRole, setUserRole] = useState<string | null>(sessionStorage.getItem('userRole'));
   const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
 
-  // Call create_user API on mount to get updated role
-  useEffect(() => {
-    const fetchUserRole = async () => {
-      try {
-        const storedUserData = sessionStorage.getItem('userData');
-        if (storedUserData) {
-          const userData = JSON.parse(storedUserData);
-          const createUserResponse = await apiService.createUser(
-            userData.user || userData.sub || '',
-            userData.email || '',
-            userData.preferredUsername || ''
-          );
-
-          if (createUserResponse.success && createUserResponse.data) {
-            const role = createUserResponse.data.role ?? null;
-            const isActive = createUserResponse.data.active ?? 1;
-            sessionStorage.setItem('userRole', role === null ? '' : role);
-            sessionStorage.setItem('isUserActive', String(isActive));
-            setUserRole(role);
-            console.log('AdminLayout: User role updated to:', role);
-          }
-        }
-      } catch (error) {
-        console.error('AdminLayout: Failed to fetch user role:', error);
-      } finally {
-        setIsCheckingAuth(false);
-      }
-    };
-
-    if (isAuthenticated) {
-      fetchUserRole();
-    } else {
-      setIsCheckingAuth(false);
-    }
-  }, [isAuthenticated]);
-
   const clearAllCookies = () => {
     // Get all cookies and delete them
     const cookies = document.cookie.split(";");
@@ -74,6 +38,67 @@ const AdminLayoutContent: React.FC = () => {
       document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=." + domain;
     }
   };
+
+  // Call create_user API on mount to get updated role
+  useEffect(() => {
+    const fetchUserRole = async () => {
+      try {
+        const storedUserData = sessionStorage.getItem('userData');
+        if (storedUserData) {
+          const userData = JSON.parse(storedUserData);
+          const createUserResponse = await apiService.createUser(
+            userData.user || userData.sub || '',
+            userData.email || '',
+            userData.preferredUsername || ''
+          );
+
+          // Check if user is inactive (from API error response)
+          if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+            console.log('AdminLayout: User is inactive, logging out...');
+            // Clear all storage and redirect to login
+            localStorage.clear();
+            sessionStorage.clear();
+            sessionStorage.setItem('userMarkedInactive', 'true');
+            clearAllCookies();
+            window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
+            return;
+          }
+
+          if (createUserResponse.success && createUserResponse.data) {
+            const role = createUserResponse.data.role ?? null;
+            const isActive = createUserResponse.data.active ?? 1;
+
+            // Check if user is inactive (from active field)
+            if (isActive === 0) {
+              console.log('AdminLayout: User is inactive (active=0), logging out...');
+              // Clear all storage and redirect to login
+              localStorage.clear();
+              sessionStorage.clear();
+              sessionStorage.setItem('userMarkedInactive', 'true');
+              clearAllCookies();
+              window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
+              return;
+            }
+
+            sessionStorage.setItem('userRole', role === null ? '' : role);
+            sessionStorage.setItem('isUserActive', String(isActive));
+            setUserRole(role);
+            console.log('AdminLayout: User role updated to:', role);
+          }
+        }
+      } catch (error) {
+        console.error('AdminLayout: Failed to fetch user role:', error);
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    };
+
+    if (isAuthenticated) {
+      fetchUserRole();
+    } else {
+      setIsCheckingAuth(false);
+    }
+  }, [isAuthenticated]);
 
   // Handle logout
   const handleLogout = () => {
