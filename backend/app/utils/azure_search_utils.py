@@ -6,7 +6,6 @@
 import os
 from dotenv import load_dotenv
 from langchain_community.vectorstores import AzureSearch
-from langchain_community.embeddings import OpenAIEmbeddings
 from langchain.schema import Document
 
 # Load environment variables

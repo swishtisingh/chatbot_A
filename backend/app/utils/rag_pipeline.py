@@ -10,16 +10,14 @@ import logging
 import re
 import unicodedata
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+
 from copy import deepcopy
 from dotenv import load_dotenv
 from langchain_community.vectorstores import AzureSearch
 from langchain_openai import AzureChatOpenAI
 from langchain.prompts import PromptTemplate
-from .azure_search_utils import load_vectorstore
 from .conversation_services import get_context_for_conversation
 from app.utils.rag_pipeline_v2 import get_answer_rag as get_answer_rag_v2
-import traceback
 
 
 # ------------------------------------------------------------------
@@ -27,11 +25,9 @@ import traceback
 # ------------------------------------------------------------------
 env_path = Path(__file__).resolve().parents[2] / ".env"
 load_dotenv(dotenv_path=env_path)
-AZURE_QNA_ENDPOINT = os.environ.get("AZURE_QNA_ENDPOINT")
-AZURE_QNA_KEY = os.environ.get("AZURE_QNA_KEY")
 AZURE_QNA_PROJECT_EN = os.environ.get("AZURE_QNA_PROJECT_EN")
 AZURE_QNA_PROJECT_JP = os.environ.get("AZURE_QNA_PROJECT_JP")
-AZURE_QNA_DEPLOYMENT = os.environ.get("AZURE_QNA_DEPLOYMENT")
+
 # ------------------------------------------------------------------
 # ✅ Logging setup
 # ------------------------------------------------------------------
@@ -46,8 +42,6 @@ logger = logging.getLogger("RAGPipeline")
 # ✅ Configuration
 # ------------------------------------------------------------------
 CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.80))
-PROJECT_ENGLISH = os.getenv("QNA_PROJECT_ENGLISH", "english-knowledgebase")
-PROJECT_JAPANESE = os.getenv("QNA_PROJECT_JAPANESE", "japanese-knowledgebase")
 
 # ------------------------------------------------------------------
 # ✅ Azure OpenAI LLM Setup
@@ -67,63 +61,8 @@ except Exception as e:
     raise e
 
 # ------------------------------------------------------------------
-# ✅ Prompt Template
-# ------------------------------------------------------------------
-PROMPT_TEMPLATE = """
-You are a highly reliable assistant. 
-Answer the user's question **only** using the information from the retrieved documents.
-
-If the answer is not found in the provided context:
-- Say exactly "I do not have enough information." if {user_lang} = "en".
-- Say exactly "十分な情報を持っていません。" if {user_lang} = "ja/jp".
-
-Question:
-{question}
-
-Documents:
-{context}
-
-Answer:
-"""
-prompt_template = PromptTemplate(
-    template=PROMPT_TEMPLATE, input_variables=["question", "context", "user_lang"]
-)
-
-# ------------------------------------------------------------------
 # ✅ Utility helpers
 # ------------------------------------------------------------------
-def _trim_text(value: str, *, limit: int) -> str:
-    """Return the last ``limit`` characters of ``value`` (stripped).
-
-    Azure Cognitive Search as well as Azure OpenAI impose fairly strict
-    limits on the size of the payloads they will accept.  During
-    integration testing we observed that forwarding the full conversation
-    history could easily exceed those limits (especially because bot
-    answers tend to be long HTML blobs).  Once that happens the upstream
-    SDK raises an exception and the FE surfaces the generic
-    "An error occurred while generating the RAG response" message.
-
-    To keep the behaviour predictable we aggressively trim the context to
-    a safe window before we pass it to either retrieval or generation.
-    Retaining the tail keeps the most recent turns, which are the ones we
-    care about for contextualisation.
-    """
-
-    if not value:
-        return ""
-
-    value = value.strip()
-    if len(value) <= limit:
-        return value
-
-    trimmed = value[-limit:]
-    logger.debug(
-        "[Context] Conversation snippet trimmed from %s to %s characters.",
-        len(value),
-        len(trimmed),
-    )
-    return trimmed
-
 
 def _normalize_for_lang(text: str, lang: str) -> str:
     """Normalize user input for rule-based matching."""
@@ -247,123 +186,15 @@ def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
         return []
 
 # ------------------------------------------------------------------
-# ✅ RAG Answer Generation
-# ------------------------------------------------------------------
-def rag_answer(
-    question: str,
-    vector_store: AzureSearch,
-    top_k: int = 5,
-    conversation_context: str | None = None,
-    language: str = "en",
-):
-    """Generate an answer using RAG (Azure Search + Azure OpenAI).
-    Returns a dict with answer, confidence, and source for consistency with QnA responses.
-    """
-    logger.info(f"[RAG] Starting retrieval for query: {question} (language: {language})")
-
-    retrieval_query = question
-    trimmed_for_retrieval = _trim_text(conversation_context, limit=512) if conversation_context else ""
-    if trimmed_for_retrieval:
-        retrieval_query = f"{question}\n\nRecent conversation:\n{trimmed_for_retrieval}"
-
-    # 🔍 Step 1: Retrieve relevant documents
-    docs = get_relevant_docs(vector_store, retrieval_query, top_k)
-    logger.info(f"[RAG] Retrieved {len(docs)} documents from vector store.")
-
-    # 🧾 Step 2: Log document details for debugging
-    print("\n================ RAG SEARCH RESULTS ================\n")
-    if not docs:
-        print("⚠️ No relevant documents found.\n")
-    else:
-        for i, doc in enumerate(docs, start=1):
-            print(f"--- Document {i} ---")
-            print(f"Source: {doc.metadata.get('source', 'N/A')}")
-            print(f"Score: {doc.metadata.get('@search.score', 'N/A')}")
-            print(f"Content preview:\n{doc.page_content[:700]}\n")  # show first 700 chars
-            print("----------------------------------------------------\n")
-
-    # 🧩 Step 3: Prepare context and prompt
-    kb_context = (
-        "\n".join([d.page_content for d in docs])
-        if docs
-        else "No relevant documents found."
-    )
-
-    context_sections = []
-    trimmed_for_prompt = _trim_text(conversation_context, limit=2048) if conversation_context else ""
-    if trimmed_for_prompt:
-        context_sections.append(f"Conversation history:\n{trimmed_for_prompt}")
-    context_sections.append(f"Knowledge base documents:\n{kb_context}")
-
-    prompt_context = "\n\n".join(context_sections)
-
-    language = language.lower()
-    prompt = prompt_template.format(
-        question=question,
-        context=conversation_context or "",
-        user_lang=language
-    )
-
-    # 🔒 Enforce response language based on frontend 'lang'
-    if language == "en":
-        enforce_lang = "Respond ONLY in English, even if the question is in another language."
-    elif language in {"jp", "ja"}:
-        enforce_lang = "入力が英語でも、日本語でのみ答えてください。"
-    else:
-        enforce_lang = f"Respond only in {language}."
-
-    # Prepend instruction to the existing prompt
-    prompt = enforce_lang + "\n\n" + prompt
-
-
-    # 🧠 Step 4: Invoke LLM
-    try:
-        result = llm.invoke(prompt)
-        content = result.content if hasattr(result, "content") else str(result)
-        logger.info("✅ RAG answer generated successfully.")
-        logger.debug(f"[RAG] LLM raw output: {content}")
-
-        # Check if the response indicates no information
-        no_info_messages = {
-            "I do not have enough information.",
-            "十分な情報がありません。",
-        }
-
-        # Return structured response for consistency with QnA
-        if content.strip() in no_info_messages:
-            return {
-                "answer": content,
-                "confidenceScore": 0.0,
-                "source": "rag",
-            }
-
-        # High confidence for RAG-generated answers (since LLM generated them)
-        return {
-            "answer": content,
-            "confidenceScore": 0.80,  # High confidence for RAG answers
-            "source": "rag",
-        }
-    except Exception as e:
-        logger.exception("❌ LLM failed to generate response.")
-        return {
-            "answer": "An error occurred while generating the RAG response.",
-            "confidenceScore": 0.0,
-            "source": "rag",
-        }
-
-# ------------------------------------------------------------------
 # ✅ Hybrid QnA + RAG Answer Logic
 # ------------------------------------------------------------------
 import sys
-import os
 import base64
-from bs4 import BeautifulSoup
 
 # Add backend folder to sys.path so azure_qna can be imported
 sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
 
 from azure_qna import query_kb, QnAError
-from langdetect import detect
 from app.utils.topic_overrides import topic_for_question_exact
 
 # Threshold for QnA confidence
@@ -401,8 +232,6 @@ def get_answer_rag(
     query,
     vector_store=None,
     language="en",
-    top_k_qna=3,
-    top_k_rag=5,
     session_id=None,
 ):
 
