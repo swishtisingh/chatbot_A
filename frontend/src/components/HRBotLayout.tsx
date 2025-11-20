@@ -109,6 +109,14 @@ const HRBotLayout = () => {
           return;
         }
 
+        // Skip if user was previously marked as inactive
+        if (sessionStorage.getItem('userMarkedInactive')) {
+          console.log("HRBotLayout: User was marked as inactive, skipping auth check");
+          setIsAuthenticated(false);
+          setIsCheckingAuth(false);
+          return;
+        }
+
         // If localhost, skip userinfo API but still call create_user with local data
         if (isLocalDev) {
           console.log("HRBotLayout: Localhost detected - bypassing userinfo API, using local data");

@@ -610,7 +610,8 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
           COALESCE(m.is_failed,0) AS is_failed,
           m.intent,
           m.created_utc,
-          fb.comments AS feedback_comments
+          fb.comments AS feedback_comments,
+          fb.rating   AS feedback_rating
         FROM messages m
         LEFT JOIN fb ON fb.message_id = m.id
         WHERE m.session_id = :sid
@@ -653,6 +654,13 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         created_dt = _to_datetime(r["created_utc"])
         created_iso = created_dt.isoformat() if isinstance(created_dt, datetime) else r["created_utc"]
 
+        feedback_rating = r.get("feedback_rating")
+        if feedback_rating is not None:
+            try:
+                feedback_rating = int(feedback_rating)
+            except Exception:
+                feedback_rating = None
+
         message_payload = {
             "id": int(r["id"]),
             "session_id": r["session_id"],
@@ -662,6 +670,7 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
             "is_failed": int(r["is_failed"] or 0),
             "created_utc": created_iso,
             "comments": (r.get("feedback_comments") or "").strip() if r.get("feedback_comments") else None,
+            "rating": feedback_rating,
         }
 
         if prev_dt and created_dt and (created_dt - prev_dt).total_seconds() >= 300:

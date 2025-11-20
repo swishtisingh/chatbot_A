@@ -53,7 +53,7 @@ const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ select
   
   return (
     <div 
-      className="flex-1 flex flex-col items-center justify-center p-6 lg:p-8 relative"
+      className="flex-1 flex flex-col items-center justify-center p-6 relative"
       style={{
         backgroundImage: `url(${Background})`,
         backgroundSize: 'cover',
@@ -74,7 +74,7 @@ const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ select
       {!isExpanded && (
         <div key={selectedLanguage} className="max-w-3xl mx-auto text-center relative z-10">
           {/* HR Team Illustration */}
-          <div className="mb-2 lg:mb-6">
+          <div className="mb-2">
             <div className="w-full max-w-[289px] mx-auto rounded-3xl">
               <div className="flex items-center justify-center">
                 <img 

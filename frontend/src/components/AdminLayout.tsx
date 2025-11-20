@@ -4,17 +4,55 @@ import AdminSidebar from './AdminSidebar';
 import HRBotHeader from './HRBotHeader';
 import { AdminLanguageProvider, useAdminLanguage } from '../contexts/AdminLanguageContext';
 import { useUrlProtection } from '@/hooks/useUrlProtection';
+import { apiService } from '@/services/apiService';
 
 const AdminLayoutContent: React.FC = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const { selectedLanguage, setSelectedLanguage } = useAdminLanguage();
   const navigate = useNavigate();
 
   // Get authentication status
   const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
-  const userRole = sessionStorage.getItem('userRole');
+  const [userRole, setUserRole] = useState<string | null>(sessionStorage.getItem('userRole'));
   const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
+
+  // Call create_user API on mount to get updated role
+  useEffect(() => {
+    const fetchUserRole = async () => {
+      try {
+        const storedUserData = sessionStorage.getItem('userData');
+        if (storedUserData) {
+          const userData = JSON.parse(storedUserData);
+          const createUserResponse = await apiService.createUser(
+            userData.user || userData.sub || '',
+            userData.email || '',
+            userData.preferredUsername || ''
+          );
+
+          if (createUserResponse.success && createUserResponse.data) {
+            const role = createUserResponse.data.role ?? null;
+            const isActive = createUserResponse.data.active ?? 1;
+            sessionStorage.setItem('userRole', role === null ? '' : role);
+            sessionStorage.setItem('isUserActive', String(isActive));
+            setUserRole(role);
+            console.log('AdminLayout: User role updated to:', role);
+          }
+        }
+      } catch (error) {
+        console.error('AdminLayout: Failed to fetch user role:', error);
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    };
+
+    if (isAuthenticated) {
+      fetchUserRole();
+    } else {
+      setIsCheckingAuth(false);
+    }
+  }, [isAuthenticated]);
 
   const clearAllCookies = () => {
     // Get all cookies and delete them
@@ -82,15 +120,27 @@ const AdminLayoutContent: React.FC = () => {
     window.dispatchEvent(new Event('languageChange'));
   };
 
+  // Show loading while checking auth
+  if (isCheckingAuth) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen bg-white flex">
       {/* Sidebar (overlay on mobile) */}
       {isMobile && isSidebarExpanded && (
         <>
           <div className="fixed inset-0 bg-black bg-opacity-50 z-40" onClick={() => setIsSidebarExpanded(false)} />
-          <AdminSidebar 
-            isExpanded={true} 
-            onToggle={() => setIsSidebarExpanded(false)} 
+          <AdminSidebar
+            isExpanded={true}
+            onToggle={() => setIsSidebarExpanded(false)}
             isMobile={true}
             selectedLanguage={selectedLanguage}
             onLanguageChange={handleLanguageChange}
@@ -99,8 +149,8 @@ const AdminLayoutContent: React.FC = () => {
       )}
 
       {!isMobile && (
-        <AdminSidebar 
-          isExpanded={isSidebarExpanded} 
+        <AdminSidebar
+          isExpanded={isSidebarExpanded}
           onToggle={toggleSidebar}
           selectedLanguage={selectedLanguage}
           onLanguageChange={handleLanguageChange}

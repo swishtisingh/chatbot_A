@@ -526,11 +526,25 @@ def get_answer_rag(
         )
 
         # Return in legacy format
+        doc_summary: List[Dict[str, Any]] = []
+        for item in response.search_results[:5]:
+            doc_summary.append(
+                {
+                    "intent_id": item.intent_id,
+                    "score": round(item.score, 4) if item.score is not None else None,
+                    "rerank_score": round(item.rerank_score, 4) if item.rerank_score is not None else None,
+                    "language": item.language,
+                    "source": item.source,
+                    "snippet": (item.answer or "").replace("\n", " ")[:180],
+                }
+            )
+
         metadata = {
             "num_results": len(response.search_results),
             "query_rewritten": response.query_rewritten,
             "generation_time_ms": response.generation_time_ms,
             "retrieval_time_ms": response.retrieval_time_ms,
+            "search_results": doc_summary,
         }
         metadata["_pipeline"] = {
             "workflow": "rag_v2_only",
@@ -538,6 +552,15 @@ def get_answer_rag(
             "rag_status": "success",
             "is_fallback": response.is_low_confidence,
         }
+
+        if doc_summary:
+            top_lines = "\n".join(
+                f"   - {idx+1}. intent={doc.get('intent_id')} "
+                f"score={doc.get('score')} rerank={doc.get('rerank_score')} "
+                f"source={doc.get('source') or 'n/a'} snippet={(doc.get('snippet') or '')[:160]}"
+                for idx, doc in enumerate(doc_summary[:3])
+            )
+            logger.debug("[RAG][TRACE] query='%s'\n%s", query, top_lines)
 
         return {
             "answer": response.answer,
@@ -547,7 +570,7 @@ def get_answer_rag(
         }
 
     except Exception as e:
-        logger.error(f"❌ RAG pipeline failed: {e}")
+        logger.error(f"❌ RAG pipeline failed for query='{query}': {e}")
         error_msg = "申し訳ございません。エラーが発生しました。" if language.lower() in ["ja", "jp"] else "An error occurred while processing your request."
         return {
             "answer": error_msg,
@@ -562,6 +585,7 @@ def get_answer_rag(
                 }
             },
         }
+
 
 
 

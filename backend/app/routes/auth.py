@@ -37,8 +37,11 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                 cx.execute(
                     text(
                         """
-                        INSERT IGNORE INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
-                        VALUES (:name, :email, :role, 1, NULL, UTC_TIMESTAMP(), :uid)
+                        INSERT INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
+                        SELECT :name, :email, :role, 1, NULL, UTC_TIMESTAMP(), :uid
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM project_members WHERE LOWER(email)=:email
+                        )
                         """
                     ),
                     {
@@ -58,7 +61,6 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                                             THEN :role
                                         ELSE project_members.role
                                    END,
-                            is_active = 1,
                             chat_user_id = COALESCE(project_members.chat_user_id, :uid),
                             name = COALESCE(project_members.name, :name)
                         WHERE LOWER(email)=:email
@@ -147,6 +149,8 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
             _ensure_project_member(email_col, user_pk)
             _ensure_member_is_active(email_col)
             role_val, active_val = get_member_role(email_col)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Failed to create user for email=%s user_id=%s", email_col, user_pk)
         raise HTTPException(status_code=500, detail="could_not_create_user") from exc

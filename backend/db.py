@@ -199,17 +199,55 @@ def insert_feedback(message_id: int, user_id: str, rating: int, comments: str | 
             {"mid": message_id}
         ).scalar()
 
+        if not sid:
+            raise ValueError(f"message_id {message_id} not found for feedback insert")
+
+        existing = cx.execute(
+            text(
+                """
+                SELECT id
+                FROM feedback
+                WHERE message_id = :mid
+                ORDER BY created_utc DESC
+                LIMIT 1
+                """
+            ),
+            {"mid": message_id},
+        ).scalar()
+
         # 2) insert feedback with session_id
-        cx.execute(text("""
-            INSERT INTO feedback (message_id, user_id, rating, comments, session_id, created_utc)
-            VALUES (:mid, :uid, :r, :c, :sid, UTC_TIMESTAMP())
-        """), {
-            "mid": message_id,
-            "uid": user_id,
-            "r": rating,
-            "c": comments,
-            "sid": sid
-        })
+        if existing:
+            cx.execute(
+                text(
+                    """
+                    UPDATE feedback
+                    SET rating = :r,
+                        comments = :c,
+                        user_id = :uid,
+                        session_id = :sid,
+                        created_utc = UTC_TIMESTAMP()
+                    WHERE id = :fid
+                    """
+                ),
+                {
+                    "r": rating,
+                    "c": comments,
+                    "uid": user_id,
+                    "sid": sid,
+                    "fid": existing,
+                },
+            )
+        else:
+            cx.execute(text("""
+                INSERT INTO feedback (message_id, user_id, rating, comments, session_id, created_utc)
+                VALUES (:mid, :uid, :r, :c, :sid, UTC_TIMESTAMP())
+            """), {
+                "mid": message_id,
+                "uid": user_id,
+                "r": rating,
+                "c": comments,
+                "sid": sid
+            })
 
 
 def update_session_activity(session_id: str):
