@@ -29,6 +29,7 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
 
     chat_user_id_str = str(chat_user_id) if chat_user_id is not None else None
     display_name = email_norm.split("@")[0] if "@" in email_norm else email_norm
+    added_by_value = chat_user_id_str or "system"
 
     attempts = 3
     for attempt in range(attempts):
@@ -38,7 +39,7 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                     text(
                         """
                         INSERT INTO project_members (name, email, role, is_active, added_by, added_utc, chat_user_id)
-                        SELECT :name, :email, :role, 1, NULL, UTC_TIMESTAMP(), :uid
+                        SELECT :name, :email, :role, 1, :added_by, UTC_TIMESTAMP(), :uid
                         WHERE NOT EXISTS (
                             SELECT 1 FROM project_members WHERE LOWER(email)=:email
                         )
@@ -48,7 +49,7 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                         "name": display_name,
                         "email": email_norm,
                         "role": "member",
-                        "added_by": None,
+                        "added_by": added_by_value,
                         "uid": chat_user_id_str,
                     },
                 )
