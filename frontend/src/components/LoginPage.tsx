@@ -24,40 +24,41 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     const urlParams = new URLSearchParams(window.location.search);
     const code = urlParams.get('code');
     const state = urlParams.get('state');
+    const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
+    const authCompleted = sessionStorage.getItem('authCompleted') === 'true';
 
-    // console.log("URL Params:", { code: code ? 'present' : 'missing', state: state ? 'present' : 'missing' });
+    console.log("LoginPage mounted:", {
+      code: code ? 'present' : 'missing',
+      state: state ? 'present' : 'missing',
+      isAuthenticated,
+      authCompleted,
+      pathname: window.location.pathname
+    });
 
     // If we have code and state from OAuth callback, redirect to oauth2-proxy callback
-    if (code && state && !sessionStorage.getItem('authCompleted')) {
-      // console.log("OAuth callback detected, redirecting to /oauth2/callback...");
+    if (code && state && !authCompleted) {
+      console.log("OAuth callback detected, redirecting to /oauth2/callback...");
       sessionStorage.setItem('authCompleted', 'true');
       window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
       return;
     }
 
-    // Skip auto-login check if user was previously marked as inactive to prevent infinite loop
-    if (sessionStorage.getItem('userMarkedInactive')) {
-      // console.log("User was marked as inactive, skipping auto-login check");
+    // If already authenticated, fetch user info and redirect to app
+    if (authCompleted && isAuthenticated) {
+      console.log("Already authenticated, fetching user info...");
+      fetchUserInfo();
       return;
     }
 
-    // Otherwise, check if a valid oauth2-proxy cookie already exists
-    // This handles the case where oauth2-proxy redirects back after successful auth
-    (async () => {
-      try {
-        const response = await axios.get('/oauth2/userinfo', {
-          withCredentials: true
-        });
-        if (response.data) {
-          // console.log("Valid session found, fetching user info...");
-          await fetchUserInfo();
-        }
-      } catch (error) {
-        // No valid session, user needs to log in
-        // console.log("No valid session found");
-      }
-    })();
-  }, []);
+    // Skip auto-login check if user was previously marked as inactive to prevent infinite loop
+    if (sessionStorage.getItem('userMarkedInactive')) {
+      console.log("User was marked as inactive, skipping auto-login check");
+      return;
+    }
+
+    // Otherwise, user is on login page to login (do nothing, show login button)
+    console.log("User on login page, not authenticated");
+  }, [onLogin]);
 
   // Fetch user info from oauth2-proxy after successful authentication
   const fetchUserInfo = async () => {
@@ -135,8 +136,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
         // Mark as authenticated
         localStorage.setItem('isAuthenticated', 'true');
+        sessionStorage.setItem('authCompleted', 'true');
 
-        // Redirect to app
+        // Call onLogin to update parent state
         if (onLogin) {
           onLogin();
         }
@@ -144,6 +146,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     } catch (error) {
       console.error("Failed to fetch user info:", error);
       // If userinfo fails, clear auth
+      sessionStorage.removeItem('authCompleted');
       localStorage.removeItem('isAuthenticated');
     }
   };
@@ -253,6 +256,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
     // Clear inactive marker on successful login
     sessionStorage.removeItem('userMarkedInactive');
+
+    localStorage.setItem('isAuthenticated', 'true');
+    sessionStorage.setItem('authCompleted', 'true');
 
     if (onLogin) {
       onLogin();
