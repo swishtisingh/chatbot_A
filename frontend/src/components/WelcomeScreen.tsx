@@ -17,17 +17,17 @@ interface WelcomeScreenRef {
 
 const WelcomeScreen = forwardRef<WelcomeScreenRef, WelcomeScreenProps>(({ selectedLanguage, onHistoryUpdate, onSessionCreated }, ref) => {
 
-  console.log('WelcomeScreen');
+  // console.log('WelcomeScreen');
 
   const { t } = useTranslation(selectedLanguage);
-  console.log('WelcomeScreen selectedLanguage:', selectedLanguage);
-  console.log('WelcomeScreen welcomeTitle translation:', t('welcomeTitle'));
+  // console.log('WelcomeScreen selectedLanguage:', selectedLanguage);
+  // console.log('WelcomeScreen welcomeTitle translation:', t('welcomeTitle'));
   const [isExpanded, setIsExpanded] = useState(false);
   const chatInterfaceRef = useRef<any>();
 
   // Force re-render when language changes
   useEffect(() => {
-    console.log('WelcomeScreen useEffect - language changed to:', selectedLanguage);
+    // console.log('WelcomeScreen useEffect - language changed to:', selectedLanguage);
   }, [selectedLanguage]);
 
   // Expose reset function to be called from parent

@@ -21,12 +21,10 @@ class HTMLTextExtractor(HTMLParser):
     def __init__(self):
         super().__init__()
         self.text_parts = []
-        # Track the active href so we can emit Markdown links rather than stripping them.
         self.current_link = None
 
     def handle_starttag(self, tag, attrs):
         if tag == 'a':
-            # Extract href for reference
             for attr, value in attrs:
                 if attr == 'href':
                     self.current_link = value
@@ -39,7 +37,6 @@ class HTMLTextExtractor(HTMLParser):
         cleaned = data.strip()
         if cleaned:
             if self.current_link:
-                # Wrap link text using Markdown so downstream renderers keep it clickable.
                 self.text_parts.append(f"[{cleaned}]({self.current_link})")
             else:
                 self.text_parts.append(cleaned)
@@ -61,23 +58,18 @@ def clean_html_text(html_text: str) -> str:
     if not html_text:
         return ""
 
-    # Remove template variables like {{input.text}}
     text = re.sub(r'\{\{[^}]+\}\}', '', html_text)
 
-    # Use HTMLParser to extract text
     parser = HTMLTextExtractor()
     try:
         parser.feed(text)
         clean_text = parser.get_text()
     except Exception:
-        # Fallback: simple regex-based cleaning
         clean_text = re.sub(r'<[^>]+>', ' ', text)
         clean_text = re.sub(r'\s+', ' ', clean_text).strip()
 
-    # Clean up extra whitespace
     clean_text = re.sub(r'\s+', ' ', clean_text).strip()
 
-    # Remove common artifacts
     clean_text = re.sub(r'^Q\)\s*', '', clean_text)  # Remove Q) prefix
     clean_text = clean_text.replace('&rarr;', '→')
     clean_text = clean_text.replace('&nbsp;', ' ')
@@ -95,14 +87,11 @@ def transform_intent_to_clean_format(intent: Dict) -> Dict:
     Returns:
         Cleaned intent dictionary
     """
-    # Extract answer text
     answer_parts = intent.get('defaultReply', {}).get('text', [])
     raw_answer = ' '.join(answer_parts) if isinstance(answer_parts, list) else str(answer_parts)
 
-    # Clean the answer
     clean_answer = clean_html_text(raw_answer)
 
-    # Build clean structure
     clean_intent = {
         'id': intent.get('name', ''),
         'questions': intent.get('exampleSentences', []),
@@ -133,11 +122,9 @@ def clean_json_file(input_path: Path, output_path: Path) -> Dict[str, int]:
     print(f"Cleaning: {input_path.name}")
     print(f"{'='*60}")
 
-    # Load original data
     with open(input_path, 'r', encoding='utf-8') as f:
         original_data = json.load(f)
 
-    # Transform each intent
     cleaned_data = []
     skipped = 0
 
@@ -145,7 +132,6 @@ def clean_json_file(input_path: Path, output_path: Path) -> Dict[str, int]:
         try:
             clean_intent = transform_intent_to_clean_format(intent)
 
-            # Skip if no answer or questions
             if not clean_intent['answer'] or not clean_intent['questions']:
                 skipped += 1
                 continue
@@ -155,7 +141,6 @@ def clean_json_file(input_path: Path, output_path: Path) -> Dict[str, int]:
             print(f"⚠️  Error processing {intent.get('name', 'unknown')}: {e}")
             skipped += 1
 
-    # Save cleaned data
     with open(output_path, 'w', encoding='utf-8') as f:
         json.dump(cleaned_data, f, ensure_ascii=False, indent=2)
 
@@ -171,7 +156,6 @@ def clean_json_file(input_path: Path, output_path: Path) -> Dict[str, int]:
     print(f"   Cleaned intents:  {stats['cleaned_count']}")
     print(f"   Skipped:          {stats['skipped_count']}")
 
-    # Calculate size reduction
     original_size = input_path.stat().st_size / 1024  # KB
     output_size = output_path.stat().st_size / 1024    # KB
     print(f"   File size: {original_size:.1f}KB → {output_size:.1f}KB ({((1 - output_size/original_size) * 100):.1f}% reduction)")
@@ -181,15 +165,12 @@ def clean_json_file(input_path: Path, output_path: Path) -> Dict[str, int]:
 
 def main():
     """Clean all JSON data files."""
-    # Set up paths
     script_dir = Path(__file__).parent
     data_dir = script_dir / 'data'
     output_dir = script_dir / 'data_cleaned'
 
-    # Create output directory
     output_dir.mkdir(exist_ok=True)
 
-    # Files to clean
     files_to_clean = [
         ('JIniji-san-jp.json', 'jinji-san-jp-clean.json'),
         ('Jinji-san-en.json', 'jinji-san-en-clean.json'),
@@ -215,7 +196,6 @@ def main():
         except Exception as e:
             print(f"\n❌ Error cleaning {input_name}: {e}")
 
-    # Summary
     print("\n" + "="*60)
     print("SUMMARY")
     print("="*60)

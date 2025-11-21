@@ -128,7 +128,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`HR ChatBot API server is running on http://localhost:${PORT}`);
-  console.log(`Categories endpoint: http://localhost:${PORT}/categories`);
-  console.log(`Health check: http://localhost:${PORT}/api/health`);
+  // console.log(`HR ChatBot API server is running on http://localhost:${PORT}`);
+  // console.log(`Categories endpoint: http://localhost:${PORT}/categories`);
+  // console.log(`Health check: http://localhost:${PORT}/api/health`);
 });

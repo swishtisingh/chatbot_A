@@ -29,4 +29,4 @@ class MemberRoleIn(BaseModel):
 UserStatusFilter = Literal["all", "active", "inactive"]
 
 
-__all__ = ["MemberIn", "MemberStatusIn", "Role", "UserStatusFilter,MemberRoleIn"]
+__all__ = ["MemberIn", "MemberStatusIn", "Role", "UserStatusFilter", "MemberRoleIn"]

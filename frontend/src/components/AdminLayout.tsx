@@ -54,7 +54,7 @@ const AdminLayoutContent: React.FC = () => {
 
           // Check if user is inactive (from API error response)
           if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-            console.log('AdminLayout: User is inactive, logging out...');
+            // console.log('AdminLayout: User is inactive, logging out...');
             // Clear all storage and redirect to login
             localStorage.clear();
             sessionStorage.clear();
@@ -70,7 +70,7 @@ const AdminLayoutContent: React.FC = () => {
 
             // Check if user is inactive (from active field)
             if (isActive === 0) {
-              console.log('AdminLayout: User is inactive (active=0), logging out...');
+              // console.log('AdminLayout: User is inactive (active=0), logging out...');
               // Clear all storage and redirect to login
               localStorage.clear();
               sessionStorage.clear();
@@ -83,7 +83,7 @@ const AdminLayoutContent: React.FC = () => {
             sessionStorage.setItem('userRole', role === null ? '' : role);
             sessionStorage.setItem('isUserActive', String(isActive));
             setUserRole(role);
-            console.log('AdminLayout: User role updated to:', role);
+            // console.log('AdminLayout: User role updated to:', role);
           }
         }
       } catch (error) {

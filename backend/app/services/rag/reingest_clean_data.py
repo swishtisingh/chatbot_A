@@ -36,18 +36,15 @@ from azure.search.documents.indexes.models import (
     SemanticSearch,
 )
 
-# Local imports
 from data_loader_clean import load_all_clean_json_as_documents, get_document_stats
 from embeddings import generate_embeddings_from_docs
 from langchain.schema import Document
 
-# ---------------- CONFIGURATION ----------------
 load_dotenv()
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
 AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
 INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-clean")
 
-# Mask API key
 def mask_key(key: str) -> str:
     if not key:
         return "(empty)"
@@ -64,7 +61,6 @@ print("="*70 + "\n")
 if not AZURE_SEARCH_ENDPOINT or not AZURE_SEARCH_KEY:
     raise ValueError("❌ Missing Azure Search credentials in .env file")
 
-# ---------------- CONNECT ----------------
 credential = AzureKeyCredential(AZURE_SEARCH_KEY)
 index_client = SearchIndexClient(endpoint=AZURE_SEARCH_ENDPOINT, credential=credential)
 search_client = SearchClient(
@@ -104,7 +100,6 @@ def create_enhanced_index():
     embedding_dim = 1536  # OpenAI ada-002 dimension
 
     fields = [
-        # Primary key for Azure Search
         SimpleField(
             name="id",
             type=SearchFieldDataType.String,
@@ -112,7 +107,6 @@ def create_enhanced_index():
             filterable=True
         ),
 
-        # Intent identifier
         SimpleField(
             name="intent_id",
             type=SearchFieldDataType.String,
@@ -121,7 +115,6 @@ def create_enhanced_index():
             facetable=True
         ),
 
-        # Searchable title/name
         SearchableField(
             name="title",
             type=SearchFieldDataType.String,
@@ -131,7 +124,6 @@ def create_enhanced_index():
             analyzer_name="ja.microsoft"  # Japanese analyzer
         ),
 
-        # Main searchable content (questions + answer)
         SearchableField(
             name="content",
             type=SearchFieldDataType.String,
@@ -139,7 +131,6 @@ def create_enhanced_index():
             analyzer_name="ja.microsoft"
         ),
 
-        # Separate answer field for semantic ranking
         SearchableField(
             name="answer",
             type=SearchFieldDataType.String,
@@ -147,7 +138,6 @@ def create_enhanced_index():
             analyzer_name="ja.microsoft"
         ),
 
-        # Questions as searchable collection
         SearchField(
             name="questions",
             type=SearchFieldDataType.Collection(SearchFieldDataType.String),
@@ -155,7 +145,6 @@ def create_enhanced_index():
             analyzer_name="ja.microsoft"
         ),
 
-        # Vector embedding for semantic similarity
         SearchField(
             name="content_vector",
             type=SearchFieldDataType.Collection(SearchFieldDataType.Single),
@@ -164,7 +153,6 @@ def create_enhanced_index():
             vector_search_profile_name="hr-vector-profile",
         ),
 
-        # Metadata fields
         SimpleField(
             name="language",
             type=SearchFieldDataType.String,
@@ -187,7 +175,6 @@ def create_enhanced_index():
         ),
     ]
 
-    # Configure vector search
     vector_search = VectorSearch(
         profiles=[
             VectorSearchProfile(
@@ -208,7 +195,6 @@ def create_enhanced_index():
         ]
     )
 
-    # Configure semantic search for better ranking
     semantic_config = SemanticConfiguration(
         name="hr-semantic-config",
         prioritized_fields=SemanticPrioritizedFields(
@@ -227,7 +213,6 @@ def create_enhanced_index():
         configurations=[semantic_config]
     )
 
-    # Create index
     index = SearchIndex(
         name=INDEX_NAME,
         fields=fields,
@@ -259,7 +244,6 @@ def validate_document(doc: dict, index: int) -> tuple[bool, str]:
         if field not in doc:
             return False, f"Missing required field: {field}"
 
-    # Check types
     if not isinstance(doc['id'], str):
         return False, f"'id' must be string, got {type(doc['id'])}"
 
@@ -269,11 +253,9 @@ def validate_document(doc: dict, index: int) -> tuple[bool, str]:
     if not isinstance(doc['content_vector'], list):
         return False, f"'content_vector' must be list, got {type(doc['content_vector'])}"
 
-    # Check vector dimensions
     if len(doc['content_vector']) != 1536:
         return False, f"'content_vector' must have 1536 dimensions, got {len(doc['content_vector'])}"
 
-    # Check for empty required strings
     if not doc['content'].strip():
         return False, f"'content' cannot be empty"
 
@@ -289,7 +271,6 @@ def upload_documents_in_batches(documents: list[dict], batch_size: int = 500, te
         batch_size: Number of documents per batch
         test_mode: If True, only upload first batch for testing
     """
-    # Validate first few documents
     print(f"\n🔍 Validating documents...")
     validation_sample = min(5, len(documents))
     for i in range(validation_sample):
@@ -323,7 +304,6 @@ def upload_documents_in_batches(documents: list[dict], batch_size: int = 500, te
 
                 if failed_count > 0:
                     print(f"   ⚠️  Batch {batch_num}/{total_batches}: {success_count}/{len(batch)} succeeded, {failed_count} failed")
-                    # Show first failure details
                     for r in results:
                         if not r.succeeded:
                             print(f"      Error: {r.error_message} (status: {r.status_code})")
@@ -362,17 +342,14 @@ def main():
     """Main reingestion process."""
     print("Starting clean data reingestion process...\n")
 
-    # Step 1: Delete old index
     print("STEP 1: Deleting old index")
     print("-" * 70)
     delete_index_if_exists()
 
-    # Step 2: Create new enhanced index
     print("\nSTEP 2: Creating enhanced index")
     print("-" * 70)
     create_enhanced_index()
 
-    # Step 3: Load cleaned data
     print("\nSTEP 3: Loading cleaned data")
     print("-" * 70)
 
@@ -390,7 +367,6 @@ def main():
         print("\n❌ No documents loaded! Please run clean_json_data.py first.")
         return
 
-    # Show stats
     stats = get_document_stats(docs)
     print(f"\n📊 Data Statistics:")
     print(f"   Total documents: {stats['total_documents']}")
@@ -398,14 +374,12 @@ def main():
     print(f"   Avg content length: {stats['avg_content_length']} chars")
     print(f"   Total questions: {stats['total_questions']}")
 
-    # Step 4: Generate embeddings
     print("\nSTEP 4: Generating embeddings")
     print("-" * 70)
     print(f"🧠 Generating embeddings for {len(docs)} documents...")
     embeddings = generate_embeddings_from_docs(docs)
     print(f"✅ Generated {len(embeddings)} embeddings")
 
-    # Step 5: Prepare upload payload
     print("\nSTEP 5: Preparing documents for upload")
     print("-" * 70)
 
@@ -430,7 +404,6 @@ def main():
 
     print(f"✅ Prepared {len(documents_to_upload)} documents for upload")
 
-    # Step 6: Verify index is ready
     print("\nSTEP 6: Verifying index is ready")
     print("-" * 70)
     time.sleep(3)  # Give Azure time to finalize index creation
@@ -441,13 +414,10 @@ def main():
     except Exception as e:
         print(f"⚠️  Could not verify index: {e}")
 
-    # Step 7: Upload to Azure (with smaller batch size for reliability)
     print("\nSTEP 7: Uploading to Azure Cognitive Search")
     print("-" * 70)
-    # Use smaller batch size for more reliability
     upload_documents_in_batches(documents_to_upload, batch_size=100, test_mode=False)
 
-    # Summary
     print("\n" + "="*70)
     print("🎉 REINGESTION COMPLETE!")
     print("="*70)

@@ -11,7 +11,7 @@ from sqlalchemy.exc import DatabaseError
 from app.db_users import upsert_user_return_id
 from app.schemas.auth import AuthResponse, UserInfoIn, UserUpsertOutV2
 from app.services.members import get_member_role
-from db import ENGINE
+from app.core.database import ENGINE
 
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger(__name__)

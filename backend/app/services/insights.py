@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple, Literal
 
 from sqlalchemy import text
 
-from db import ENGINE
+from app.core.database import ENGINE
 from app.utils.lang import normalize_lang
 
 Granularity = Literal["weekly", "monthly", "yearly"]

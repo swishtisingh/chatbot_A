@@ -187,7 +187,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
           const renderer = new marked.Renderer();
           const originalLinkRenderer = renderer.link.bind(renderer);
 
-          renderer.link = function(href, title, text) {
+          renderer.link = function(href: any, title?: any, text?: any) {
             // Handle both old and new marked API - check if href is an object (new API)
             let url, linkTitle, linkText;
             if (typeof href === 'object' && href !== null) {
@@ -447,7 +447,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
               try {
                 recognitionInstance.start();
               } catch (e) {
-                console.log('Recognition restart prevented:', e);
+                // console.log('Recognition restart prevented:', e);
               }
             }
           };
@@ -954,7 +954,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         try {
           const sessionResponse = await createNewSession();
           if (sessionResponse.success && sessionResponse.sessionId) {
-            console.log('New session created on input click:', sessionResponse.sessionId);
+            // console.log('New session created on input click:', sessionResponse.sessionId);
             // Notify parent component about the new session
             if (onSessionCreated) {
               onSessionCreated(sessionResponse.sessionId);
@@ -1004,7 +1004,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     };
 
     const handleThumbsUp = (messageIndex) => {
-      console.log("Thumbs up for message:", messageIndex);
+      // console.log("Thumbs up for message:", messageIndex);
       // Handle welcome message specially
       const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
 
@@ -1030,7 +1030,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     };
 
     const handleThumbsDown = (messageIndex) => {
-      console.log("Thumbs down for message:", messageIndex);
+      // console.log("Thumbs down for message:", messageIndex);
       // Handle welcome message specially
       const message = messageIndex === "welcome" ? { messageId: welcomeMessageId } : chatMessages[messageIndex];
 
@@ -1082,7 +1082,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             comments
           );
           if (response.success) {
-            console.log("Feedback submitted successfully");
+            // console.log("Feedback submitted successfully");
 
             // Show success toast
             toast({
@@ -1686,7 +1686,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
                 background: isExpanded ? "white" : "#F6F6F6",
                 boxShadow: "0px 0px 2px 0px #00000040",
               }}
-              className={`pr-24 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 h-16 w-full text-lg`}
+              className={`pr-24 border-gray-200 rounded-[38px] text-base placeholder:text-gray-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-300 h-16 w-full`}
               disabled={isLoadingUserQuery}
               autoComplete="off"
             />

@@ -21,3 +21,11 @@ backend/scripts/run_confidence_sweep.py
 backend/data/confidence_results.csv
 backend/data/confidence_test_queries.csv
 backend/logs/app.log
+backend/data/Flow_Jinji-san-en.pdf
+backend/data/Flow_Jinji-san-jp.pdf
+backend/data/Jinji-san-en.json
+backend/data/Jinji-san-jp.
+backend/venv
+*.env
+
+backend/server.log

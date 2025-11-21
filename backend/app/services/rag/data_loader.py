@@ -5,7 +5,6 @@ from typing import List, Union
 from langchain.schema import Document  # LangChain v0.x, Pydantic v1
 from langdetect import detect, DetectorFactory
 
-# Fix randomness in langdetect
 DetectorFactory.seed = 0
 
 
@@ -22,7 +21,6 @@ def load_json_as_documents(file_path: Union[str, Path]) -> List[Document]:
         answer_text = " ".join(item.get("defaultReply", {}).get("text", []))
         example_questions = item.get("exampleSentences", [])
 
-        # Detect language automatically from answer text
         language = detect(answer_text) if answer_text.strip() else "unknown"
 
         doc = Document(
@@ -46,11 +44,9 @@ def load_all_json_as_documents(files: List[Union[str, Path]]) -> List[Document]:
     return all_docs
 
 
-# -------------------- Example usage --------------------
 if __name__ == "__main__":
     from pathlib import Path
 
-    # Go up from utils -> app -> backend, then into data
     base_path = Path(__file__).parent.parent.parent  # utils -> app -> backend
     english_file = base_path / "data" / "Jinji-san-en.json"
     japanese_file = base_path / "data" / "Jinji-san-jp.json"
@@ -60,7 +56,6 @@ if __name__ == "__main__":
         documents = load_all_json_as_documents([english_file, japanese_file])
         print(f"✅ Loaded {len(documents)} documents from both files")
 
-        # Example: print first 2 documents
         for i, doc in enumerate(documents[:2]):
             print(f"\nDocument {i+1} content:", doc.page_content)
             print(f"Document {i+1} metadata:", doc.metadata)

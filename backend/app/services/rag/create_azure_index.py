@@ -1,8 +1,3 @@
-# create_azure_index.py
-# ---------------------------------------------------------------
-# Create Azure Cognitive Search index and upload documents safely
-# (Preserves data exactly as-is; no truncation or modification)
-# ---------------------------------------------------------------
 
 import os
 import json
@@ -24,18 +19,15 @@ from azure.search.documents.indexes.models import (
     HnswAlgorithmConfiguration,
 )
 
-# local imports
 from data_loader import load_all_json_as_documents
 from embeddings import generate_embeddings_from_docs
 from langchain.schema import Document
 
-# ---------------- CONFIGURATION ----------------
 load_dotenv()
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
 AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
 INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-documents")
 
-# Mask API key for safe display
 def mask_key(key: str) -> str:
     if not key:
         return "(empty)"
@@ -50,12 +42,10 @@ print("========================================================\n")
 if not AZURE_SEARCH_ENDPOINT or not AZURE_SEARCH_KEY:
     raise ValueError("❌ Missing Azure Search credentials in .env file")
 
-# ---------------- CONNECT ----------------
 credential = AzureKeyCredential(AZURE_SEARCH_KEY)
 index_client = SearchIndexClient(endpoint=AZURE_SEARCH_ENDPOINT, credential=credential)
 search_client = SearchClient(endpoint=AZURE_SEARCH_ENDPOINT, index_name=INDEX_NAME, credential=credential)
 
-# ---------------- CREATE INDEX ----------------
 def ensure_index():
     """Create index if it doesn't exist."""
     try:
@@ -69,9 +59,7 @@ def ensure_index():
     embedding_dim = 1536
 
     fields = [
-        # Separate unique Azure Search ID field
         SimpleField(name="id", type="Edm.String", key=True),
-        # Your original intent identifier
         SimpleField(name="intent_id", type="Edm.String", filterable=True, sortable=True, facetable=True),
         SearchableField(name="title", type="Edm.String", searchable=True, filterable=True, sortable=True),
         SearchableField(name="content", type="Edm.String", searchable=True),
@@ -94,7 +82,6 @@ def ensure_index():
     index_client.create_index(index)
     print(f"✅ Index '{INDEX_NAME}' created successfully!")
 
-# ---------------- UPLOAD HELPERS ----------------
 def upload_in_batches(documents: list[dict], batch_size: int = 500):
     """Upload documents in smaller batches safely."""
     for i in range(0, len(documents), batch_size):
@@ -119,11 +106,9 @@ def upload_in_batches(documents: list[dict], batch_size: int = 500):
             print(f"❌ Failed to upload batch {i // batch_size + 1} after 3 retries.")
             raise RuntimeError("Batch upload failed")
 
-# ---------------- MAIN ----------------
 if __name__ == "__main__":
     ensure_index()
 
-    # Load documents
     base_path = Path(__file__).parent.parent.parent
     json_files = [
         base_path / "data" / "Jinji-san-en.json",
@@ -132,12 +117,10 @@ if __name__ == "__main__":
     docs: list[Document] = load_all_json_as_documents(json_files)
     print(f"✅ Loaded {len(docs)} documents")
 
-    # Generate embeddings
     print(f"🧠 Generating embeddings for {len(docs)} documents...")
     embeddings = generate_embeddings_from_docs(docs)
     print(f"✅ Generated {len(embeddings)} embeddings")
 
-    # Prepare upload payload (preserving exact content)
     documents_to_upload = []
     for i, (doc, emb) in enumerate(zip(docs, embeddings)):
         intent_id = str(doc.metadata.get("name") or doc.metadata.get("id") or f"intent-{i}")
@@ -150,7 +133,6 @@ if __name__ == "__main__":
             "content_vector": emb,
         })
 
-    # Upload documents (no truncation)
     print(f"⬆️ Uploading {len(documents_to_upload)} documents to Azure Search...")
     upload_in_batches(documents_to_upload, batch_size=500)
 

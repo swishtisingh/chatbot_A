@@ -2,10 +2,7 @@ import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard, MessageSq
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
-import { useSafeNavigate } from "./SafeNavLink";
 import { useLocation } from "react-router-dom";
-// import UnionIcon from "@/assets/Union.svg";
-// import HRIcon from "@/assets/HR Logo.svg";
 import HRIcon from "@/assets/fuso-logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
@@ -21,7 +18,6 @@ interface HRBotHeaderProps {
 
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
-  const navigate = useSafeNavigate();
   const location = useLocation();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
@@ -37,15 +33,15 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   }, [location.pathname]);
 
   const handleDashboardClick = () => {
-    // Navigate to admin page using safe navigation
+    // Full navigation due to separate contexts
     console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
-    navigate('/admin/dashboard');
+    window.location.href = '/admin/dashboard';
   };
 
   const handleChatbotClick = () => {
-    // Navigate back to HR chatbot
-    console.log('🎯 Chatbot button clicked - navigating to /en');
-    navigate('/en');
+    // Full navigation due to separate contexts
+    console.log('🎯 Chatbot button clicked - navigating to /ja');
+    window.location.href = '/ja';
   };
 
   const handleEmailClick = () => {
@@ -57,36 +53,27 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     // window.open(pdf, '_blank');
   };
 
-  const clearAllCookies = () => {
-    // Get all cookies and delete them
-    const cookies = document.cookie.split(";");
-
-    for (let i = 0; i < cookies.length; i++) {
-      const cookie = cookies[i];
-      const eqPos = cookie.indexOf("=");
-      const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
-
-      // Delete cookie for current domain
-      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
-
-      // Delete cookie for parent domain
-      const domain = window.location.hostname;
-      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + domain;
-
-      // Delete cookie for parent domain with leading dot
-      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=." + domain;
-    }
-  };
-
   const handleLogout = () => {
     setIsDropdownOpen(false);
+
+    console.log("Logging out - clearing all storage...");
+
+    // Clear all auth flags FIRST to prevent redirect loops
+    sessionStorage.removeItem('authCompleted');
+    localStorage.removeItem('isAuthenticated');
+
+    // Then clear everything else
     sessionStorage.clear();
     localStorage.clear();
-    clearAllCookies();
-    // Redirect to OAuth2 sign out or login page
-    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
+
+    console.log("Storage and cookies cleared, redirecting to /login...");
+
+    // Call parent logout handler which will handle the redirect
     if (onLogout) {
       onLogout();
+    } else {
+      // Fallback: redirect directly to login
+      window.location.href = '/login';
     }
   };
 
@@ -105,13 +92,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       // Load user role
       if (storedUserRole !== null) {
         setUserRole(storedUserRole);
-        console.log("Loaded user role from session:", storedUserRole);
+        // console.log("Loaded user role from session:", storedUserRole);
       }
 
       if (storedUserData) {
         try {
           const userData = JSON.parse(storedUserData);
-          console.log("Loaded user data from session:", userData);
+          // console.log("Loaded user data from session:", userData);
 
           if (userData.preferredUsername) {
             const nameBeforeAt = userData.preferredUsername.split('@')[0].toUpperCase();
@@ -121,7 +108,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             // Store user_id from 'email' field in 'userEmail' sessionStorage
             if (userData.email) {
               sessionStorage.setItem('userEmail', userData.email);
-              console.log("HRBotHeader (from cached userData): Set userEmail to:", userData.email);
+              // console.log("HRBotHeader (from cached userData): Set userEmail to:", userData.email);
             }
           }
           return;
@@ -144,14 +131,14 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
         // If localhost, skip userinfo API but still call create_user with local data
         if (isLocalDev) {
-          console.log("HRBotHeader: Localhost detected - bypassing userinfo API, using local data");
+          // console.log("HRBotHeader: Localhost detected - bypassing userinfo API, using local data");
 
           // Use cached data if available, otherwise set fallback
           let userData = null;
           const storedUserData = sessionStorage.getItem('userData');
 
           if (storedUserData) {
-            console.log("HRBotHeader: Using cached userData");
+            // console.log("HRBotHeader: Using cached userData");
             try {
               userData = JSON.parse(storedUserData);
               if (userData.preferredUsername) {
@@ -159,13 +146,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 setUserEmail(userData.preferredUsername);
               }
             } catch (e) {
-              console.log("Failed to parse cached userData");
+              // console.log("Failed to parse cached userData");
               userData = null;
             }
           }
 
           if (!userData) {
-            console.log("HRBotHeader: Setting fallback userData for local dev");
+            // console.log("HRBotHeader: Setting fallback userData for local dev");
             userData = {
               user: 'local-dev-user',
               email: 'local-dev-user-id',
@@ -205,8 +192,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               sessionStorage.setItem('userRole', role === null ? '' : role);
               sessionStorage.setItem('isUserActive', String(isActive));
               setUserRole(role === null ? '' : role);
-              console.log('HRBotHeader: Local dev - User role set to:', role);
-              console.log('HRBotHeader: Local dev - User active status set to:', isActive);
+              // console.log('HRBotHeader: Local dev - User role set to:', role);
+              // console.log('HRBotHeader: Local dev - User active status set to:', isActive);
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
@@ -224,7 +211,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               sessionStorage.setItem('userRole', '');
               sessionStorage.setItem('isUserActive', '1');
               setUserRole('');
-              console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
+              // console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
             }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
@@ -232,7 +219,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             sessionStorage.setItem('userRole', '');
             sessionStorage.setItem('isUserActive', '1');
             setUserRole('');
-            console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
+            // console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
           }
 
           return;
@@ -244,7 +231,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           });
 
           if (response.data && response.data.preferredUsername) {
-            console.log("Fetched user info from API:", response.data);
+            // console.log("Fetched user info from API:", response.data);
             const nameBeforeAt = response.data.preferredUsername.split('@')[0].toUpperCase();
             setUserName(nameBeforeAt);
             setUserEmail(response.data.email || response.data.preferredUsername);
@@ -263,7 +250,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               sessionStorage.setItem('userData', JSON.stringify(response.data));
               if (userId) {
                 sessionStorage.setItem('userEmail', userId);
-                console.log("HRBotHeader: Set userEmail to:", userId);
+                // console.log("HRBotHeader: Set userEmail to:", userId);
               }
             }
 
@@ -294,8 +281,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 sessionStorage.setItem('userRole', role === null ? '' : role);
                 sessionStorage.setItem('isUserActive', String(isActive));
                 setUserRole(role === null ? '' : role);
-                console.log('HRBotHeader: User role stored in session storage:', role);
-                console.log('HRBotHeader: User active status stored in session storage:', isActive);
+                // console.log('HRBotHeader: User role stored in session storage:', role);
+                // console.log('HRBotHeader: User active status stored in session storage:', isActive);
 
                 // Check if user is inactive (from active field)
                 if (isActive === 0) {

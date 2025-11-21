@@ -16,7 +16,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     document.title = 'Jinji-san HR Chatbot';
     // Clear authorized path when on login page
     sessionStorage.removeItem('hr_authorized_path');
-    console.log('🔴 LoginPage mounted - cleared authorized path');
   }, []);
 
   // Handle OAuth callback - redirect to /oauth2/callback for oauth2-proxy to process
@@ -24,14 +23,29 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     const urlParams = new URLSearchParams(window.location.search);
     const code = urlParams.get('code');
     const state = urlParams.get('state');
+    const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
+    const authCompleted = sessionStorage.getItem('authCompleted') === 'true';
 
-    console.log("URL Params:", { code: code ? 'present' : 'missing', state: state ? 'present' : 'missing' });
+    console.log("LoginPage mounted:", {
+      code: code ? 'present' : 'missing',
+      state: state ? 'present' : 'missing',
+      isAuthenticated,
+      authCompleted,
+      pathname: window.location.pathname
+    });
 
     // If we have code and state from OAuth callback, redirect to oauth2-proxy callback
-    if (code && state && !sessionStorage.getItem('authCompleted')) {
+    if (code && state && !authCompleted) {
       console.log("OAuth callback detected, redirecting to /oauth2/callback...");
       sessionStorage.setItem('authCompleted', 'true');
       window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
+      return;
+    }
+
+    // If already authenticated, fetch user info and redirect to app
+    if (authCompleted && isAuthenticated) {
+      console.log("Already authenticated, fetching user info...");
+      fetchUserInfo();
       return;
     }
 
@@ -41,23 +55,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       return;
     }
 
-    // Otherwise, check if a valid oauth2-proxy cookie already exists
-    // This handles the case where oauth2-proxy redirects back after successful auth
-    (async () => {
-      try {
-        const response = await axios.get('/oauth2/userinfo', {
-          withCredentials: true
-        });
-        if (response.data) {
-          console.log("Valid session found, fetching user info...");
-          await fetchUserInfo();
-        }
-      } catch (error) {
-        // No valid session, user needs to log in
-        console.log("No valid session found");
-      }
-    })();
-  }, []);
+    // Otherwise, user is on login page to login (do nothing, show login button)
+    console.log("User on login page, not authenticated");
+  }, [onLogin]);
 
   // Fetch user info from oauth2-proxy after successful authentication
   const fetchUserInfo = async () => {
@@ -67,8 +67,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       });
 
       if (response.data) {
-        console.log("User info fetched:", response.data);
-
         // Store user info in sessionStorage
         if (response.data.preferredUsername) {
           sessionStorage.setItem('userinfo', response.data.preferredUsername);
@@ -106,8 +104,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
               const isActive = createUserResponse.data.active ?? 1;
               sessionStorage.setItem('userRole', role === null ? '' : role);
               sessionStorage.setItem('isUserActive', String(isActive));
-              console.log('LoginPage: User role stored in session storage:', role);
-              console.log('LoginPage: User active status stored in session storage:', isActive);
 
               // Check if user is inactive (from active field)
               if (isActive === 0) {
@@ -126,7 +122,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           // Set default values on error
           sessionStorage.setItem('userRole', '');
           sessionStorage.setItem('isUserActive', '1');
-          console.log('LoginPage: Error during create_user - set default role (empty) and active status (1)');
           // Continue with login even if create_user fails
         }
 
@@ -135,8 +130,9 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
         // Mark as authenticated
         localStorage.setItem('isAuthenticated', 'true');
+        sessionStorage.setItem('authCompleted', 'true');
 
-        // Redirect to app
+        // Call onLogin to update parent state
         if (onLogin) {
           onLogin();
         }
@@ -144,6 +140,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     } catch (error) {
       console.error("Failed to fetch user info:", error);
       // If userinfo fails, clear auth
+      sessionStorage.removeItem('authCompleted');
       localStorage.removeItem('isAuthenticated');
     }
   };
@@ -154,8 +151,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
   // Direct login for localhost only
   const handleLocalLogin = async () => {
-    console.log("Local development mode - bypassing OAuth...");
-
     // Check if user was previously marked as inactive - if so, just show the alert
     if (sessionStorage.getItem('userMarkedInactive')) {
       setShowInactiveAlert(true);
@@ -176,7 +171,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         sessionStorage.setItem('userEmail', response.data.email);
         sessionStorage.setItem('userinfo', response.data.preferredUsername || response.data.email);
         sessionStorage.setItem('userData', JSON.stringify(response.data));
-        console.log("Local login with OAuth user:", response.data.email);
       } else {
         // Fallback for local dev without OAuth
         sessionStorage.setItem('userEmail', 'u-admin-000000000000000000000001');
@@ -186,7 +180,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           email: 'u-admin-000000000000000000000001',
           preferredUsername: 'admin1@example.com'
         }));
-        console.log("Local login with fallback user ID");
       }
     } catch (error) {
       // OAuth not available, use fallback for local dev
@@ -197,7 +190,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         email: 'local-dev-user-id',
         preferredUsername: 'admin@localhost.com'
       }));
-      console.log("Local login with fallback user ID (OAuth not available)");
     }
 
     // Call create_user API using data from sessionStorage (independent approach)
@@ -228,8 +220,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
           const isActive = createUserResponse.data.active ?? 1;
           sessionStorage.setItem('userRole', role === null ? '' : role);
           sessionStorage.setItem('isUserActive', String(isActive));
-          console.log('LoginPage (Local): User role set to:', role);
-          console.log('LoginPage (Local): User active status set to:', isActive);
 
           // Check if user is inactive (from active field)
           if (isActive === 0) {
@@ -248,25 +238,29 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       // Set default values on error
       sessionStorage.setItem('userRole', '');
       sessionStorage.setItem('isUserActive', '1');
-      console.log('LoginPage (Local): Error during create_user - set default role (empty) and active status (1)');
     }
 
     // Clear inactive marker on successful login
     sessionStorage.removeItem('userMarkedInactive');
+
+    localStorage.setItem('isAuthenticated', 'true');
+    sessionStorage.setItem('authCompleted', 'true');
 
     if (onLogin) {
       onLogin();
     }
   };
 
-  // OAuth login for dev/prod
+  // OAuth login for dev/prod - redirect to /ja after authentication
   const handleMicrosoftLogin = () => {
-    console.log("Initiating Microsoft login...");
+    console.log("Initiating Microsoft login with redirect to /ja...");
     // Clear any existing auth state before starting new login
     // Also clear inactive marker to allow fresh login attempt
     sessionStorage.clear();
     localStorage.removeItem('isAuthenticated');
-    window.location.href = "/oauth2/start";
+    
+    // **CHANGE: Add redirect parameter to go to /ja after login**
+    window.location.href = "/oauth2/start?rd=/ja";
   };
 
   return (
@@ -277,33 +271,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       <div  style={{
               backgroundImage: `url(${Background})`}}
                className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
-      {/* Language Toggle - Fixed position */}
-      {/* <div className="fixed top-4 right-4 z-50">
-        <div className="flex bg-gray-200 rounded-full p-1">
-          <button
-            onClick={() => onLanguageChange("Japanese")}
-            className={`py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
-              selectedLanguage === "Japanese"
-                ? "text-white shadow-sm"
-                : "text-gray-600 bg-transparent hover:bg-gray-300"
-            }`}
-            style={selectedLanguage === "Japanese" ? { backgroundColor: "#006F88" } : {}}
-          >
-            {t('japanese')}
-          </button>
-          <button
-            onClick={() => onLanguageChange("English")}
-            className={`py-2 px-4 text-sm font-medium rounded-full transition-all duration-200 ${
-              selectedLanguage === "English"
-                ? "text-white shadow-sm"
-                : "text-gray-600 bg-transparent hover:bg-gray-300"
-            }`}
-            style={selectedLanguage === "English" ? { backgroundColor: "#006F88" } : {}}
-          >
-            {t('english')}
-          </button>
-        </div>
-      </div> */}
 
       <div className="w-full max-w-4xl mx-auto">
         <div className="flex flex-col items-center justify-center text-center space-y-12">

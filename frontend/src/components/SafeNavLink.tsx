@@ -17,13 +17,13 @@ export const getNavigationSafetyStatus = () => isSafeNavigating;
 
 // Export function to mark navigation as safe
 export const markNavigationAsSafe = (targetPath?: string) => {
-  console.log('🔐 Navigation marked as SAFE', targetPath ? `to: ${targetPath}` : '');
+  // console.log('🔐 Navigation marked as SAFE', targetPath ? `to: ${targetPath}` : '');
   isSafeNavigating = true;
 
   // Store authorized path if provided
   if (targetPath) {
     sessionStorage.setItem('hr_authorized_path', targetPath);
-    console.log('📝 Stored authorized path in sessionStorage:', targetPath);
+    // console.log('📝 Stored authorized path in sessionStorage:', targetPath);
   }
 
   if (navTimeout) {
@@ -32,7 +32,7 @@ export const markNavigationAsSafe = (targetPath?: string) => {
 
   navTimeout = setTimeout(() => {
     isSafeNavigating = false;
-    console.log('🔓 Safe navigation flag cleared');
+    // console.log('🔓 Safe navigation flag cleared');
   }, 300);
 };
 
