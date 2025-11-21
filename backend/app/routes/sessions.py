@@ -12,7 +12,7 @@ from app.services.sessions import (
     _list_sessions,
     _resolve_ids,
 )
-from db import ENGINE
+from app.core.database import ENGINE
 
 router = APIRouter(tags=["sessions"])
 

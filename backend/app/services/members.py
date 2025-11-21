@@ -4,7 +4,7 @@ from typing import Optional, Tuple
 
 from sqlalchemy import text
 
-from db import ENGINE
+from app.core.database import ENGINE
 
 
 def get_member_role(email: str) -> Tuple[Optional[str], Optional[int]]:

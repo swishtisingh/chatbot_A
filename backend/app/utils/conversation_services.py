@@ -2,7 +2,7 @@
 
 from typing import List, Dict
 from sqlalchemy import text
-from db import ENGINE
+from app.core.database import ENGINE
 
 
 def _fetch_recent_messages(session_id: str, fetch_limit: int) -> List[Dict]:

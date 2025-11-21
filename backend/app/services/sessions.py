@@ -5,7 +5,7 @@ from typing import Optional, Tuple
 
 from sqlalchemy import text
 
-from db import ENGINE, ensure_session, ensure_user
+from app.core.database import ENGINE, ensure_session, ensure_user
 
 
 def _new_session_id() -> str:

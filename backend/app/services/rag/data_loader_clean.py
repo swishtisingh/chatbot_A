@@ -11,7 +11,6 @@ from typing import List, Union
 from langchain.schema import Document
 from langdetect import detect, DetectorFactory
 
-# Fix randomness in langdetect
 DetectorFactory.seed = 0
 
 
@@ -50,18 +49,14 @@ def load_clean_json_as_documents(file_path: Union[str, Path]) -> List[Document]:
         if not answer:
             continue
 
-        # Detect language from answer
         try:
             language = detect(answer) if answer else "unknown"
         except Exception:
             language = "unknown"
 
-        # Create searchable content: combine questions and answer
-        # This improves semantic search by including question context
         question_text = " | ".join(questions) if questions else ""
         searchable_content = f"{question_text}\n\n{answer}" if question_text else answer
 
-        # Build metadata
         metadata = {
             "intent_id": intent_id,
             "questions": questions,
@@ -71,7 +66,6 @@ def load_clean_json_as_documents(file_path: Union[str, Path]) -> List[Document]:
             "num_questions": len(questions),
         }
 
-        # Add original metadata if present
         if "metadata" in item:
             original_meta = item["metadata"]
             metadata.update({
@@ -142,11 +136,9 @@ def get_document_stats(docs: List[Document]) -> dict:
     }
 
 
-# -------------------- Example usage --------------------
 if __name__ == "__main__":
     from pathlib import Path
 
-    # Load from cleaned data directory
     base_path = Path(__file__).parent
     data_dir = base_path / "data_cleaned"
 
@@ -163,7 +155,6 @@ if __name__ == "__main__":
         if documents:
             print(f"\n✅ Total documents loaded: {len(documents)}")
 
-            # Show statistics
             stats = get_document_stats(documents)
             print("\n📊 Statistics:")
             print(f"   Total intents: {stats['total_documents']}")
@@ -172,7 +163,6 @@ if __name__ == "__main__":
             print(f"   Total questions: {stats['total_questions']}")
             print(f"   Avg questions per intent: {stats['avg_questions_per_intent']}")
 
-            # Show sample documents
             print("\n📄 Sample Documents:")
             for i, doc in enumerate(documents[:2]):
                 print(f"\n--- Document {i+1} ---")

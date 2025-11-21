@@ -1,19 +1,18 @@
-# @app.get("/get_all_chats"):
-# def get_all_chats(page: int = Query(1, ge=1)):
+from __future__ import annotations
 
-from typing import Dict, Any
-import math
-from datetime import datetime, date
-from sqlalchemy import text
-from db import ENGINE
 import csv
 import io
+import math
 import re
-import xlsxwriter
+from datetime import date, datetime
 from html import unescape
 from html.parser import HTMLParser
+from typing import Any, Dict
 
-#----------------------chats-------------------------
+import xlsxwriter
+from sqlalchemy import text
+
+from app.core.database import ENGINE
 
 def get_paginated_all_chats(
     page: int = 1,
@@ -27,8 +26,6 @@ def get_paginated_all_chats(
     page_size = max(1, min(int(page_size), 100))
     offset = (page - 1) * page_size
 
-    # Build WHERE clauses
-    # We compute last_activity = MAX(message.ts) fallback to session start (same pattern you already use)
     base_cte = """
         WITH last_act AS (
           SELECT
@@ -53,9 +50,7 @@ def get_paginated_all_chats(
         )
     """
 
-    # dynamic filters
-    where_sub = []        # filters applied inside the CTE (on sessions)
-    # Always hide sessions without a resolved title (blank or placeholder)
+    where_sub = []
     where_outer = [
         "NULLIF(TRIM(la.title), '') IS NOT NULL",
         "la.title <> 'New chat'",
@@ -64,7 +59,6 @@ def get_paginated_all_chats(
     params = {"limit": page_size, "offset": offset}
 
     if user_id:
-        # session owner filter (your schema stores user_id on sessions too)
         where_sub.append("s.user_id = :uid")
         params["uid"] = user_id
 
@@ -485,7 +479,6 @@ def get_filtered_chats_(chat_id: str | None,
     page_size  = max(1, min(int(page_size), 100))
     offset     = (page - 1) * page_size
 
-    # Subquery: per-session last_activity = last message time or session start
     sub_sql = """
         SELECT
           s.session_id,
@@ -498,11 +491,9 @@ def get_filtered_chats_(chat_id: str | None,
         GROUP BY s.session_id, s.title
     """
 
-    # Optional filter by a specific chat (session)
     where_sid = "WHERE s.session_id = :sid" if chat_id else ""
     sub_sql   = sub_sql.format(where_sid=where_sid)
 
-    # Feedback aggregate per session (optional but cheap)
     fb_sql = """
         SELECT
           f.session_id,
@@ -512,7 +503,6 @@ def get_filtered_chats_(chat_id: str | None,
         GROUP BY f.session_id
     """
 
-    # Final (filtered + paged) data query
     data_sql = f"""
         WITH last_act AS (
           {sub_sql}
@@ -533,7 +523,6 @@ def get_filtered_chats_(chat_id: str | None,
         LIMIT :limit OFFSET :offset
     """
 
-    # Count uses the SAME filter so pagination is correct
     count_sql = f"""
         SELECT COUNT(*) AS total
         FROM (
@@ -581,7 +570,6 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
     page_size = max(1, min(200, int(page_size or 10)))
     offset = (page - 1) * page_size
 
-    # filter
     status = (status or "all").strip().lower()
     if status == "success":
         status_sql = "AND m.role='bot' AND COALESCE(m.is_failed,0)=0"
@@ -590,7 +578,6 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
     else:
         status_sql = ""
 
-    # latest feedback per message (by created_utc)
     sql = text(f"""
         WITH fb AS (
           SELECT f.*
@@ -631,7 +618,6 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         total = int(cx.execute(count_sql, {"sid": session_id}).scalar() or 0)
         rows  = cx.execute(sql, {"sid": session_id, "limit": page_size, "offset": offset}).mappings().all()
 
-    # shape: include ONLY comments from feedback
     def _to_datetime(value):
         if isinstance(value, datetime):
             return value

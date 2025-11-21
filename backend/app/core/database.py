@@ -1,22 +1,19 @@
-# db.py
 import os
 from pathlib import Path
-from sqlalchemy import create_engine, text
 import re
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 from dotenv import load_dotenv
 
-
-# --- Load .env from this folder (CWD independent) ---
-ENV_PATH = Path(__file__).resolve().parent / ".env"
-load_dotenv(ENV_PATH, override=True) 
+BASE_DIR = Path(__file__).resolve().parents[2]
+ENV_PATH = BASE_DIR / ".env"
+load_dotenv(ENV_PATH, override=True)
 
 def _mask(s: str, keep: int = 3) -> str:
     if not s:
         return ""
     return (s[:keep] + "..." + s[-keep:]) if len(s) > keep * 2 else "***"
 
-# ---- ENV variables ----
 HOST = os.getenv("MYSQL_HOST")
 PORT = int(os.getenv("MYSQL_PORT", "3306"))
 USER = os.getenv("MYSQL_USER")      
@@ -24,19 +21,13 @@ PASS = os.getenv("MYSQL_PASS")
 DB   = os.getenv("MYSQL_DB")        
 
 
-# ---- Debug (mask) ----
 if os.getenv("DB_LOG_DEBUG", "0") == "1":
     print(f"[DB] HOST={HOST}  USER={USER}  DB={DB}")
 
 
-# ---- Engine (safe encoding for @ / #) ----
-# ---- Engine (safe encoding for @ / #) ----
-# Try full DSN from env first (optional). Example:
-# DATABASE_URL = "mysql+mysqlconnector://USER:PASS@HOST:PORT/DBNAME"
 DB_URL_ENV = (os.getenv("DATABASE_URL") or "").strip()
 
 if DB_URL_ENV:
-    # normalize if someone used mysql://
     if DB_URL_ENV.startswith("mysql://"):
         DB_URL_ENV = DB_URL_ENV.replace("mysql://", "mysql+mysqlconnector://", 1)
 
@@ -46,13 +37,11 @@ if DB_URL_ENV:
         max_overflow=20,
         pool_timeout=5,
         pool_recycle=3600,
-        #pool_pre_ping=True,
         pool_use_lifo=True,
         isolation_level="READ COMMITTED",
         future=True,
     )
 else:
-    # Build URL from parts you already loaded (safest for special chars in user/pass)
     url = URL.create(
         drivername="mysql+mysqlconnector",
         username=USER,
@@ -68,7 +57,6 @@ else:
         max_overflow=10,    
         pool_timeout=5,      
         pool_recycle=3600,   
-        #pool_pre_ping=True,
         pool_use_lifo=True,
         isolation_level="READ COMMITTED",
         future=True,
@@ -76,8 +64,6 @@ else:
 
 engine = ENGINE
 
-
-# ---- Helpers ----
 
 def _not_in_clause_for_text(col_sql: str, values: tuple[str, ...], param_prefix: str = "ig"):
     """
@@ -354,13 +340,10 @@ def list_recent_sessions(user_id: str, limit: int = 100, offset: int = 0) -> lis
         "category",
     )
 
-    # build a NOT IN clause with dynamic placeholders
-    # requires helper _not_in_clause_for_text(...) added earlier
     notin_clause, ig_params = _not_in_clause_for_text(
         "LOWER(TRIM(m2.message_text))", IGNORE_PHRASES, "ig"
     )
 
-    # choose the best "updated" timestamp the table actually has
     updated_expr = "COALESCE(s.last_activity_at, s.updated_at, s.created_at)"
 
     with ENGINE.begin() as cx:
@@ -397,14 +380,12 @@ def list_recent_sessions(user_id: str, limit: int = 100, offset: int = 0) -> lis
         raw_title = (r["title"] or "").strip()
         first_msg = (r["first_user_message"] or "").strip()
 
-        # Ignore boilerplate titles too
         raw_title_lower = raw_title.lower()
         if raw_title and raw_title_lower not in ignore_set:
             title = raw_title
         elif first_msg:
             title = first_msg
         else:
-            # No meaningful content yet -> skip showing this session in history
             continue
 
         if len(title) > 120:

@@ -1,4 +1,3 @@
-# app/utils/topic_overrides.py
 import os, csv, re, unicodedata
 from functools import lru_cache
 from typing import Optional, Dict
@@ -34,18 +33,15 @@ def _load_topic_map() -> Dict[str, str]:
                     continue
                 line = raw.strip()
 
-                # prefer tab-split
                 if "\t" in line:
                     q_raw, tp_raw = line.split("\t", 1)
                 else:
-                    # fallback: split by last run of 2+ spaces
                     import re
                     mobj = re.search(r"\s{2,}([^\s]+)\s*$", line)
                     if mobj:
                         tp_raw = mobj.group(1)
                         q_raw = line[: mobj.start()].rstrip()
                     else:
-                        # TXT mode: whole line = question, default topic 'hours'
                         q_raw, tp_raw = line, "hours"
 
                 q = _canon(q_raw)

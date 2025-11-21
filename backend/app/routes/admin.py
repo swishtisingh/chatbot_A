@@ -19,8 +19,8 @@ from app.services.insights import (
     window_for,
 )
 from app.utils.lang import normalize_lang
-from db import ENGINE
-from user_manage import (
+from app.core.database import ENGINE
+from app.services.user_manage import (
     export_all_messages,
     export_all_sessions,
     get_filtered_chats_,
@@ -510,14 +510,6 @@ def users_list(
     )
 
 
-# @router.get("/admin/allchats")
-# def get_all_chats(
-#     page: int = Query(1, ge=1),
-#     page_size: int = Query(10, ge=1, le=100),
-#     _: str = Depends(admin_guard),
-# ):
-#     return get_paginated_all_chats(page=page, page_size=page_size)
-
 @router.get("/admin/allchats")
 def get_all_chats(
     page: int = Query(1, ge=1),
@@ -528,23 +520,19 @@ def get_all_chats(
     lang: str | None = Query(None, description="en | ja | all"),
     _: str = Depends(admin_guard),
 ):
-    # ---- date range ----
     from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
     to_dt = datetime.combine((to_date + timedelta(days=1)), datetime.min.time()) if to_date else None
 
     canon_uid: str | None = None
-    print("user_id>>", user_id)
     if user_id:
         email = user_id.strip()
 
         with ENGINE.begin() as cx:
-            # Check if the email exists in users table
             canon_uid = cx.execute(
                 text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
                 {"email": email},
             ).scalar()
 
-            # If not found, throw error
             if not canon_uid:
                 return {
                     "page": page,
@@ -554,16 +542,12 @@ def get_all_chats(
                     "data": [],
                 }
 
-    # Debug log
-    print("Resolved user_id (canonical):", canon_uid)
-
-    # ---- delegate to manager ----
     return get_paginated_all_chats(
         page=page,
         page_size=page_size,
         from_dt=from_dt,
         to_dt=to_dt,
-        user_id=canon_uid,  # None => no user filter
+        user_id=canon_uid,
         lang=lang,
     )
 

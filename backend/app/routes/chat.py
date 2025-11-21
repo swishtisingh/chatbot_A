@@ -12,7 +12,7 @@ import markdown
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query
 from sqlalchemy import text
 
-from azure_qna import QnAError
+from app.services.azure_qna import QnAError
 from app.core.settings import DEFAULT_LANG, SUGGEST_TSV_EN, SUGGEST_TSV_JP
 from app.schemas.chat import (
     AnswerResponse,
@@ -27,7 +27,7 @@ from app.schemas.chat import (
 from app.services.flows import get_handler
 from app.services.sessions import _resolve_ids
 from app.utils.lang import normalize_lang
-from db import (
+from app.core.database import (
     ENGINE,
     ensure_user,
     insert_feedback,
@@ -36,8 +36,8 @@ from db import (
     update_session_activity,
     list_recent_sessions,
 )
-from app.utils.rag_pipeline import get_answer_rag
-from suggest import index as suggest_index
+from app.services.rag.rag_pipeline import get_answer_rag
+from app.services.suggest import index as suggest_index
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"])
@@ -74,7 +74,6 @@ def _render_answer_html(answer: Optional[str]) -> str:
             output_format="html5",
         )
     except Exception:
-        # Fallback: basic newline-to-<br> conversion
         return text.replace("\n", "<br>")
 
 

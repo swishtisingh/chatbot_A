@@ -15,7 +15,7 @@ try:
 except Exception:
     try:
         # fallback when running from backend/ as CWD: `uvicorn main:app`
-        from db import insert_message as _insert_message_impl  # type: ignore
+        from app.core.database import insert_message as _insert_message_impl  # type: ignore
         _forward_error = None
     except Exception as _e:  # keep the error to re-raise on call
         _insert_message_impl = None  # type: ignore

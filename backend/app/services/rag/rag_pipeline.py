@@ -1,36 +1,26 @@
-# rag_pipeline.py
-# ------------------------------------------------------------------
-# RAG + Azure QnA Hybrid Pipeline
-# Uses Azure OpenAI (LLM) + Azure Cognitive Search (Vector Store)
-# with fallback to RAG if Azure QnA confidence is low.
-# ------------------------------------------------------------------
 
-import os
 import logging
+import os
 import re
 import unicodedata
-from pathlib import Path
-
 from copy import deepcopy
+from pathlib import Path
+from typing import Optional
+
 from dotenv import load_dotenv
+from langchain.prompts import PromptTemplate
 from langchain_community.vectorstores import AzureSearch
 from langchain_openai import AzureChatOpenAI
-from langchain.prompts import PromptTemplate
-from .conversation_services import get_context_for_conversation
-from app.utils.rag_pipeline_v2 import get_answer_rag as get_answer_rag_v2
+
+from app.services.rag.rag_pipeline_v2 import get_answer_rag as get_answer_rag_v2
+from app.utils.conversation_services import get_context_for_conversation
 
 
-# ------------------------------------------------------------------
-# ✅ Load environment
-# ------------------------------------------------------------------
 env_path = Path(__file__).resolve().parents[2] / ".env"
 load_dotenv(dotenv_path=env_path)
 AZURE_QNA_PROJECT_EN = os.environ.get("AZURE_QNA_PROJECT_EN")
 AZURE_QNA_PROJECT_JP = os.environ.get("AZURE_QNA_PROJECT_JP")
 
-# ------------------------------------------------------------------
-# ✅ Logging setup
-# ------------------------------------------------------------------
 logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] [%(levelname)s] %(message)s",
@@ -38,14 +28,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("RAGPipeline")
 
-# ------------------------------------------------------------------
-# ✅ Configuration
-# ------------------------------------------------------------------
 CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.80))
 
-# ------------------------------------------------------------------
-# ✅ Azure OpenAI LLM Setup
-# ------------------------------------------------------------------
 try:
     llm = AzureChatOpenAI(
         azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
@@ -60,9 +44,6 @@ except Exception as e:
     logger.exception("❌ Failed to initialize Azure OpenAI LLM.")
     raise e
 
-# ------------------------------------------------------------------
-# ✅ Utility helpers
-# ------------------------------------------------------------------
 
 def _normalize_for_lang(text: str, lang: str) -> str:
     """Normalize user input for rule-based matching."""
@@ -70,7 +51,6 @@ def _normalize_for_lang(text: str, lang: str) -> str:
         return ""
     normalized = unicodedata.normalize("NFKC", text).strip()
     if lang == "ja":
-        # Drop common punctuation and whitespace for easier matching.
         normalized = re.sub(r"[\s\u3000]", "", normalized)
         normalized = normalized.replace("？", "").replace("?", "").replace("。", "").replace("、", "")
     else:
@@ -102,7 +82,6 @@ def _is_acknowledgement(norm_text: str, lang: str) -> bool:
         }
         return norm_text in ack_phrases
 
-    # English (default)
     ack_phrases = {
         "ok",
         "okay",
@@ -152,7 +131,6 @@ def _smalltalk_response(question: str, lang: str) -> Optional[str]:
             return "休暇や福利厚生など人事に関する内容について、ご質問を具体的にお知らせください。必要な情報をご案内いたします。"
         return None
 
-    # English defaults
     if _is_acknowledgement(norm, lang):
         return "Glad I could help! Just let me know if you need anything else."
     if any(norm.startswith(prefix) for prefix in ("hi", "hello", "hey")):
@@ -172,9 +150,6 @@ def _smalltalk_response(question: str, lang: str) -> Optional[str]:
 
     return None
 
-# ------------------------------------------------------------------
-# ✅ Retrieval Logic
-# ------------------------------------------------------------------
 def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
     """Retrieve relevant documents from Azure Cognitive Search."""
     try:
@@ -185,19 +160,14 @@ def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
         logger.error(f"❌ Vector search failed: {e}")
         return []
 
-# ------------------------------------------------------------------
-# ✅ Hybrid QnA + RAG Answer Logic
-# ------------------------------------------------------------------
 import sys
 import base64
 
-# Add backend folder to sys.path so azure_qna can be imported
 sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
 
-from azure_qna import query_kb, QnAError
-from app.utils.topic_overrides import topic_for_question_exact
+from app.services.azure_qna import query_kb, QnAError
+from app.services.rag.topic_overrides import topic_for_question_exact
 
-# Threshold for QnA confidence
 CONFIDENCE_THRESHOLD = 0.80  # adjust if needed
 
 def clean_qna_answer(raw_answer: str) -> str:
@@ -210,14 +180,12 @@ def clean_qna_answer(raw_answer: str) -> str:
 
         raw_answer = raw_answer.strip().strip('"').strip("'")
 
-        # Decode HTML64
         if raw_answer.startswith("HTML64:"):
             b64_content = raw_answer[len("HTML64:"):].strip()
             html_bytes = base64.b64decode(b64_content)
             html_str = html_bytes.decode("utf-8", errors="ignore")
             return html_str  # Return full HTML, not just text
 
-        # Plain HTML
         if "<" in raw_answer and ">" in raw_answer:
             return raw_answer  # Return full HTML
 
@@ -242,17 +210,14 @@ def get_answer_rag(
     - language: manually set ('en' or 'ja')
     """
 
-    # Normalize language - handle None and variants
     if not language or not isinstance(language, str):
         language = "en"
     language = language.lower().strip()
-    # Normalize jp variants to ja
     if language in {"jp", "jpn", "ja-jp"}:
         language = "ja"
     elif not language.startswith("en") and language != "ja":
         language = "en"
 
-    # Small-talk handling (short greetings / help requests)
     canned = _smalltalk_response(query, language)
     if canned:
         return {
@@ -267,7 +232,6 @@ def get_answer_rag(
     print(f"🌐 Language: {language}")
     print(f"🤖 Using QnA project: {project_name}")
 
-    # ---------------- QnA Attempt ----------------
     try:
         topic_override = topic_for_question_exact(query)  # "hours" for listed 19; else None
         if topic_override:
@@ -318,7 +282,6 @@ def get_answer_rag(
             logger.info("Fallback RAG response for query='%s': %s", query, result)
             return result
         if qna_response and isinstance(qna_response.get("answers"), list) and qna_response["answers"]:
-            # pick the best candidate by confidenceScore
             best_answer = max(
                 qna_response["answers"],
                 key=lambda a: float(a.get("confidenceScore") or 0.0)
@@ -329,14 +292,12 @@ def get_answer_rag(
             metadata    = best_answer.get("metadata") or {}
             qna_id      = best_answer.get("id")
 
-            # consider empty/placeholder answers as "not meaningful"
             no_meaningful_answer = (
                 not answer_text
                 or "no answer" in answer_text.lower()
                 or "please choose from menu" in answer_text.lower()
             )
 
-            # If confidence is high (>0.80), return QnA answer directly
             if confidence > 0.80 and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
                 meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
@@ -353,9 +314,8 @@ def get_answer_rag(
                     "metadata": meta_copy,
                 }
 
-            # If confidence is low (<=0.80), fallback to RAG v2
             else:
-                from app.utils.rag_pipeline_v2 import get_answer_rag
+                from app.services.rag.rag_pipeline_v2 import get_answer_rag
                 rag_result = get_answer_rag(
                     query=query,
                     language=language,
@@ -410,8 +370,7 @@ def get_answer_rag(
             print(conversation_context)
             print("[DEBUG] === END OF CONTEXT PREVIEW ===\n")
 
-            # 🧩 Step 2-4: Call RAG flow using the structured helper
-            from app.utils.rag_pipeline_v2 import get_answer_rag
+            from app.services.rag.rag_pipeline_v2 import get_answer_rag
             return get_answer_rag(
                 query=query,
                 conversation_context=conversation_context or None,

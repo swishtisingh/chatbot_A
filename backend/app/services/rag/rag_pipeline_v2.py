@@ -26,19 +26,14 @@ from azure.search.documents import SearchClient
 from azure.search.documents.models import VectorizedQuery
 from langchain_openai import AzureChatOpenAI, AzureOpenAIEmbeddings
 
-# ============================================================================
-# CONFIGURATION
-# ============================================================================
 
 env_path = Path(__file__).resolve().parents[2] / ".env"
 load_dotenv(dotenv_path=env_path)
 
-# Azure Search
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
 AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
 AZURE_SEARCH_INDEX = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-clean")
 
-# Azure OpenAI
 AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
 AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
 AZURE_OPENAI_CHAT_DEPLOYMENT = os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")
@@ -46,7 +41,6 @@ AZURE_OPENAI_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT
 AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
 RAG_LOW_CONFIDENCE_THRESHOLD = float(os.getenv("RAG_LOW_CONFIDENCE_THRESHOLD", "0.03"))
 
-# Logging
 logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s",
@@ -54,9 +48,6 @@ logging.basicConfig(
 logger = logging.getLogger("RAGPipelineV2")
 
 
-# ============================================================================
-# DATA CLASSES
-# ============================================================================
 
 @dataclass
 class SearchResult:
@@ -83,9 +74,6 @@ class RAGResponse:
     is_low_confidence: bool = False
 
 
-# ============================================================================
-# AZURE CLIENTS INITIALIZATION
-# ============================================================================
 
 class RAGPipeline:
     """Advanced RAG Pipeline with hybrid search and reranking."""
@@ -94,7 +82,6 @@ class RAGPipeline:
         """Initialize all Azure clients and models."""
         logger.info("🚀 Initializing Advanced RAG Pipeline v2...")
 
-        # Initialize Search Client
         try:
             self.search_client = SearchClient(
                 endpoint=AZURE_SEARCH_ENDPOINT,
@@ -106,7 +93,6 @@ class RAGPipeline:
             logger.error(f"❌ Failed to initialize Azure Search: {e}")
             raise
 
-        # Initialize Embeddings
         try:
             self.embeddings = AzureOpenAIEmbeddings(
                 azure_endpoint=AZURE_OPENAI_ENDPOINT,
@@ -119,7 +105,6 @@ class RAGPipeline:
             logger.error(f"❌ Failed to initialize embeddings: {e}")
             raise
 
-        # Initialize Chat LLM
         try:
             self.llm = AzureChatOpenAI(
                 azure_endpoint=AZURE_OPENAI_ENDPOINT,
@@ -136,17 +121,11 @@ class RAGPipeline:
 
         logger.info("✅ RAG Pipeline v2 ready!")
 
-    # ========================================================================
-    # QUERY PROCESSING
-    # ========================================================================
 
     def rewrite_query(self, query: str, conversation_context: Optional[str] = None, language: str = "en") -> str:
         """Return the original query. Advanced rewriting is disabled for now."""
         return query
 
-    # ========================================================================
-    # HYBRID SEARCH
-    # ========================================================================
 
     def hybrid_search(
         self,
@@ -265,9 +244,6 @@ class RAGPipeline:
             logger.error("Hybrid search failed: %s", exc)
             return []
 
-    # ========================================================================
-    # RERANKING
-    # ========================================================================
 
     def rerank_results(
         self,
@@ -286,9 +262,6 @@ class RAGPipeline:
         )
         return ranked[:top_k]
 
-    # ========================================================================
-    # ANSWER GENERATION
-    # ========================================================================
 
     def generate_answer(
         self,
@@ -377,12 +350,6 @@ Using only the information above, provide a clear and helpful answer for the emp
 
         return answer_text, confidence
 
-    # ========================================================================
-    # MAIN RAG FLOW
-    # ========================================================================
-    # ========================================================================
-    # MAIN RAG FLOW
-    # ========================================================================
 
     def get_answer(
         self,
@@ -417,12 +384,10 @@ Using only the information above, provide a clear and helpful answer for the emp
 
         logger.info(f"🔍 RAG Query: '{query}' (lang: {language})")
 
-        # Step 1: Query rewriting
         rewritten_query = query
         if use_query_rewriting and conversation_context:
             rewritten_query = self.rewrite_query(query, conversation_context, language)
 
-        # Step 2: Hybrid search
         retrieval_start = time.time()
         search_results = self.hybrid_search(
             query=rewritten_query,
@@ -432,13 +397,11 @@ Using only the information above, provide a clear and helpful answer for the emp
         )
         retrieval_time_ms = int((time.time() - retrieval_start) * 1000)
 
-        # Step 3: Reranking
         if use_reranking and len(search_results) > top_k:
             search_results = self.rerank_results(rewritten_query, search_results, top_k)
         else:
             search_results = search_results[:top_k]
 
-        # Step 4: Generate answer
         answer, confidence = self.generate_answer(
             query=query,
             search_results=search_results,
@@ -447,10 +410,8 @@ Using only the information above, provide a clear and helpful answer for the emp
         )
         is_low_confidence = confidence < RAG_LOW_CONFIDENCE_THRESHOLD
 
-        # Calculate total time
         total_time_ms = int((time.time() - start_time) * 1000)
 
-        # Build response
         response = RAGResponse(
             answer=answer,
             confidence_score=confidence,
@@ -467,11 +428,7 @@ Using only the information above, provide a clear and helpful answer for the emp
         return response
 
 
-# ============================================================================
-# CONVENIENCE FUNCTIONS
-# ============================================================================
 
-# Global pipeline instance
 _pipeline: Optional[RAGPipeline] = None
 
 
@@ -494,25 +451,17 @@ def get_answer_rag(
     **kwargs
 ) -> Dict[str, Any]:
     try:
-        # Get conversation context if session_id provided
         if session_id and not conversation_context:
             try:
-                from .conversation_services import get_context_for_conversation
+                from app.utils.conversation_services import get_context_for_conversation
                 conversation_context = get_context_for_conversation(
                     session_id, user_messages=2, bot_messages=2
                 )
-                # Enable query rewriting only for reasonable queries
-                # cleaned = query.lower().strip()
-                # vowels = sum(1 for c in cleaned if c in 'aeiouあいうえお')
-                # is_gibberish = len(cleaned) > 10 and vowels < len(cleaned) * 0.2
 
-                # if not is_gibberish and len(query.strip()) >= 5:
-                #     use_query_rewriting = True
                 use_query_rewriting = False
             except Exception as e:
                 logger.warning(f"⚠️ Could not load conversation context: {e}")
 
-        # Get pipeline and generate response
         pipeline = get_pipeline()
         response = pipeline.get_answer(
             query=query,
@@ -524,7 +473,6 @@ def get_answer_rag(
             **kwargs
         )
 
-        # Return in legacy format
         doc_summary: List[Dict[str, Any]] = []
         for item in response.search_results[:5]:
             doc_summary.append(

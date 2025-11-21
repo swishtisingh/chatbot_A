@@ -1,7 +1,3 @@
-# embeddings.py
-# ------------------------------------------------------------------
-# Create embeddings using LangChain + Azure OpenAI (text-embedding-ada-002)
-# ------------------------------------------------------------------
 
 import os
 from typing import List
@@ -12,11 +8,9 @@ from langchain.schema import Document
 import time
 from more_itertools import chunked  # pip install more-itertools
 
-# ✅ Always load the .env from the project root
 env_path = Path(__file__).resolve().parents[2] / ".env"   # go up 2 levels to backend/.env
 load_dotenv(dotenv_path=env_path)
 
-# -------------------- 1. Initialize LangChain Embeddings --------------------
 print(f"\n🧠 AZURE_OPENAI_ENDPOINT: {os.getenv('AZURE_OPENAI_ENDPOINT')}")
 print(f"\n🧠 AZURE_OPENAI_API_KEY: {os.getenv('AZURE_OPENAI_API_KEY')}")
 print(f"\n🧠 AZURE_OPENAI_EMBEDDING_DEPLOYMENT: {os.getenv('AZURE_OPENAI_EMBEDDING_DEPLOYMENT')}")
@@ -28,7 +22,6 @@ embeddings_model = AzureOpenAIEmbeddings(
     model=os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"),
 )
 
-# -------------------- Helper: retry for 503 --------------------
 def embed_with_retry(batch: List[str], retries=3, delay=5) -> List[List[float]]:
     for attempt in range(retries):
         try:
@@ -41,7 +34,6 @@ def embed_with_retry(batch: List[str], retries=3, delay=5) -> List[List[float]]:
                 raise e
     raise Exception("❌ Failed to embed batch after retries")
 
-# -------------------- 2. Generate embeddings in chunks --------------------
 BATCH_SIZE = 50  # safe starting point, can tune based on document length
 
 def generate_embeddings_in_chunks(texts: List[str]) -> List[List[float]]:
@@ -59,7 +51,6 @@ def generate_embeddings(texts: List[str]) -> List[List[float]]:
     if not texts:
         raise ValueError("❌ 'texts' list is empty.")
 
-    # Ensure all items are strings and remove empty strings
     clean_texts = [str(t).strip() for t in texts if t and str(t).strip()]
     if not clean_texts:
         raise ValueError("❌ No valid text content found to embed.")
@@ -79,19 +70,15 @@ def generate_embeddings_from_docs(docs: List[Document]) -> List[List[float]]:
     texts = [d.page_content for d in docs if d.page_content.strip()]
     return generate_embeddings(texts)
 
-# -------------------- 3. Test Run (optional) --------------------
 if __name__ == "__main__":
-    # Sample texts to test embedding generation
     sample_texts = [
         "Hello world!",
         "Azure OpenAI embeddings are great for semantic search.",
         "This is a test for embeddings."
     ]
 
-    # Generate embeddings
     embs = generate_embeddings(sample_texts)
 
-    # Print summary
     for i, emb in enumerate(embs):
         print(f"\n🧠 Text: {sample_texts[i]}")
         print(f"Embedding length: {len(emb)}")
