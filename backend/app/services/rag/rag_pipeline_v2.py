@@ -26,6 +26,8 @@ from azure.search.documents import SearchClient
 from azure.search.documents.models import VectorizedQuery
 from langchain_openai import AzureChatOpenAI, AzureOpenAIEmbeddings
 
+from datetime import date
+today_str = date.today().isoformat()
 
 env_path = Path(__file__).resolve().parents[2] / ".env"
 load_dotenv(dotenv_path=env_path)
@@ -283,11 +285,15 @@ class RAGPipeline:
         if language.lower() in {"ja", "jp"}:
             system_prompt = """あなたは三菱ふそうのHRアシスタントです。提供されたドキュメントの内容だけを使用し、丁寧で実務的な回答を作成してください。
 
+            本日の日付は {today_str} です。
+
 - 質問に直接関係する情報を最優先で伝える
 - ドキュメント内のリンク(URL)はそのまま保持する
 - 手続きや問い合わせ先が分かる場合は明示する
 - 会社を指すときは『当社（三菱ふそう）』と表現し、『御社』『貴社』などは使わない
 - 情報が不足している場合は推測せず、「詳しくは○○をご参照ください」と案内する
+- ドキュメント内にユーザーの質問に明確に関連する情報が含まれていない場合は、次の文だけを返すこと:「申し訳ありませんが、この件に関する情報をドキュメントから確認できませんでした。詳細はHRヘルプデスクまでお問い合わせください。」
+- 日付に関する情報は、ドキュメント内に記載があり、かつ本日以降の日付（本日を含む）のみを具体的な年月日として記載すること。本日より前の日付（月・年を含む）は具体的な日付を示さず、「以前の期間」「過去のサイクル」などの一般的な表現に言い換えること。
 - 読みやすい日本語で簡潔にまとめ、必要に応じて箇条書きを使う"""
 
             user_prompt = f"""質問: {query}
@@ -299,11 +305,14 @@ class RAGPipeline:
         else:
             system_prompt = """You are the Mitsubishi Fuso HR assistant. Use only the provided documents to craft a professional, helpful answer.
 
+            Today's date is {today_str}.
 - Prioritise information that directly answers the question
 - Preserve any links/URLs exactly as they appear
 - Highlight next steps or contacts when they are mentioned
 - Refer to the organisation as "Mitsubishi Fuso" or "Mitsubishi Fuso Truck and Bus Corporation (MFTBC)" instead of saying "your company"
 - If information is incomplete, point the user back to the relevant source instead of guessing
+- If the provided documents do not contain any information that is clearly relevant to the user's question, reply only: "I am sorry, but I do not have information on this topic. For further assistance, please contact the HR helpdesk."
+- Only mention specific calendar dates (day/month/year) if they appear in the provided documents and are on or after today's date. Do not include any date, month, or year that is earlier than today's date; if you must refer to such information, describe it generically (e.g. "in a previous cycle") without stating the actual date.
 - Keep the response concise, using paragraphs or bullet lists for readability"""
 
             user_prompt = f"""Question: {query}
