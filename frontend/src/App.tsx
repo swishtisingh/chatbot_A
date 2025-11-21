@@ -96,6 +96,7 @@ const App = () => {
     setIsAuthenticated(false);
     localStorage.removeItem('isAuthenticated');
     sessionStorage.clear();
+    localStorage.removeItem('appLanguage'); // Clear language preference
     window.location.href = '/login';
   };
 
@@ -153,7 +154,7 @@ const App = () => {
               }
             />
 
-            {/* Root Route */}
+            {/* Root Route - Default to Japanese */}
             <Route
               path="/"
               element={

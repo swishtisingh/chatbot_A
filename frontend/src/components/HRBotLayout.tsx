@@ -40,6 +40,12 @@ const HRBotLayout = ({
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
 
+  // Reset chat_id on page load/refresh
+  useEffect(() => {
+    setCurrentSessionId('');
+    console.log('HRBotLayout: Reset chat_id on page load');
+  }, []);
+
   // Sync language from props
   useEffect(() => {
     if (propSelectedLanguage) {
@@ -83,6 +89,8 @@ const HRBotLayout = ({
             role,
             isActive
           });
+          // Dispatch custom event to notify other components
+          window.dispatchEvent(new CustomEvent('userDataUpdated'));
         }
       } catch (error) {
         console.error('HRBotLayout: Failed to call createUser from useEffect:', error);
@@ -178,8 +186,6 @@ const HRBotLayout = ({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // Removed: Session creation moved to input click handler in ChatInterface
-
   const toggleSidebar = () => {
     if (isMobile) {
       setIsMobileSidebarOpen(!isMobileSidebarOpen);
@@ -223,10 +229,22 @@ const HRBotLayout = ({
     // Clear session data
     setActiveSessionId(null);
     setCurrentSessionId('');
+    
+    // Clear local storage and session storage
+    localStorage.removeItem('isAuthenticated');
+    sessionStorage.removeItem('authCompleted');
+    sessionStorage.removeItem('userinfo');
+    sessionStorage.removeItem('userEmail');
+    sessionStorage.removeItem('userData');
+    sessionStorage.removeItem('userRole');
+    sessionStorage.removeItem('isUserActive');
 
     // Call parent logout handler
     if (propOnLogout) {
       propOnLogout();
+    } else {
+      // Fallback if no parent handler provided
+      navigate("/login");
     }
   };
 
