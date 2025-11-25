@@ -29,14 +29,10 @@ const App = () => {
   }, []);
 
   const checkAuthentication = async () => {
-    console.log("Checking authentication status...");
 
     // First check localStorage and sessionStorage
     const localAuth = localStorage.getItem('isAuthenticated');
     const sessionAuth = sessionStorage.getItem('authCompleted');
-
-    console.log("LocalStorage auth:", localAuth);
-    console.log("SessionStorage auth:", sessionAuth);
 
     // If we have local indicators of auth, verify with server
     if (localAuth === 'true' || sessionAuth === 'true') {
@@ -48,7 +44,7 @@ const App = () => {
         });
 
         if (response.data && response.status === 200) {
-          console.log("User is authenticated:", response.data);
+          // console.log("User is authenticated:", response.data);
 
           // Ensure session storage is set
           if (!sessionStorage.getItem('authCompleted')) {
@@ -79,20 +75,20 @@ const App = () => {
     }
 
     // Not authenticated
-    console.log("User is not authenticated");
+    // console.log("User is not authenticated");
     setIsAuthenticated(false);
     setIsLoading(false);
   };
 
   const handleLogin = () => {
-    console.log("Login successful, setting authenticated state");
+    // console.log("Login successful, setting authenticated state");
     setIsAuthenticated(true);
     localStorage.setItem('isAuthenticated', 'true');
     sessionStorage.setItem('authCompleted', 'true');
   };
 
   const handleLogout = () => {
-    console.log("Logging out...");
+    // console.log("Logging out...");
     setIsAuthenticated(false);
     localStorage.removeItem('isAuthenticated');
     sessionStorage.clear();

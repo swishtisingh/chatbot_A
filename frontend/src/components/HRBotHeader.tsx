@@ -34,13 +34,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleDashboardClick = () => {
     // Full navigation due to separate contexts
-    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    // console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
     window.location.href = '/admin/dashboard';
   };
 
   const handleChatbotClick = () => {
     // Full navigation due to separate contexts
-    console.log('🎯 Chatbot button clicked - navigating to /ja');
+    // console.log('🎯 Chatbot button clicked - navigating to /ja');
     window.location.href = '/ja';
   };
 
@@ -56,7 +56,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const handleLogout = () => {
     setIsDropdownOpen(false);
 
-    console.log("Logging out - clearing all storage...");
+    // console.log("Logging out - clearing all storage...");
 
     // Clear all auth flags FIRST to prevent redirect loops
     sessionStorage.removeItem('authCompleted');
@@ -66,7 +66,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     sessionStorage.clear();
     localStorage.clear();
 
-    console.log("Storage and cookies cleared, redirecting to /login...");
+    // console.log("Storage and cookies cleared, redirecting to /login...");
 
     // Call parent logout handler which will handle the redirect
     if (onLogout) {
