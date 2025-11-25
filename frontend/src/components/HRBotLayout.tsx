@@ -6,6 +6,7 @@ import WelcomeScreen from "./WelcomeScreen";
 import InactiveUserAlert from "./InactiveUserAlert";
 import { setCurrentSessionId, apiService } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
+import { useUrlProtection } from "@/hooks/useUrlProtection";
 
 interface WelcomeScreenRef {
   loadSessionMessages: (sessionData: any) => void;
@@ -39,6 +40,49 @@ const HRBotLayout = ({
   const [showInactiveAlert, setShowInactiveAlert] = useState(false);
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
+
+  const clearAllCookies = () => {
+    // Get all cookies and delete them
+    const cookies = document.cookie.split(";");
+
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i];
+      const eqPos = cookie.indexOf("=");
+      const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+
+      // Delete cookie for current domain
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+
+      // Delete cookie for parent domain
+      const domain = window.location.hostname;
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + domain;
+
+      // Delete cookie for parent domain with leading dot
+      document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=." + domain;
+    }
+  };
+
+  // Handle logout with full cleanup
+  const handleLogoutWithCleanup = () => {
+    // Clear all storage including auth flags
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // Clear all cookies to ensure Microsoft session is terminated
+    clearAllCookies();
+
+    // Redirect to OAuth2 logout to clear the OAuth session
+    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
+  };
+
+  // Get authentication status
+  const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
+
+  // Protect against manual URL changes
+  const { safeNavigate } = useUrlProtection({
+    isAuthenticated: isAuthenticated,
+    onLogout: handleLogoutWithCleanup,
+  });
 
   // Reset chat_id on page load/refresh
   useEffect(() => {
@@ -116,9 +160,9 @@ const HRBotLayout = ({
         setSelectedLanguage(newLanguage);
         // Update URL based on the new language
         if (newLanguage === "Japanese") {
-          navigate("/ja", { replace: true });
+          safeNavigate("/ja", { replace: true });
         } else {
-          navigate("/en", { replace: true });
+          safeNavigate("/en", { replace: true });
         }
       }
     };
@@ -130,7 +174,7 @@ const HRBotLayout = ({
       window.removeEventListener('languageChange', handleLanguageChangeFromStorage);
       window.removeEventListener('storage', handleLanguageChangeFromStorage);
     };
-  }, [selectedLanguage, navigate]);
+  }, [selectedLanguage, safeNavigate]);
 
   // Set language based on URL
   useEffect(() => {
@@ -147,9 +191,9 @@ const HRBotLayout = ({
       // Redirect to the language stored in localStorage or default Japanese
       const langToUse = storedLanguage || "Japanese";
       if (langToUse === "Japanese") {
-        navigate("/ja", { replace: true });
+        safeNavigate("/ja", { replace: true });
       } else {
-        navigate("/en", { replace: true });
+        safeNavigate("/en", { replace: true });
       }
       return;
     }
@@ -159,9 +203,9 @@ const HRBotLayout = ({
       // If stored language differs from URL, update URL to match stored language
       if (storedLanguage && storedLanguage !== targetLanguage) {
         if (storedLanguage === "Japanese") {
-          navigate("/ja", { replace: true });
+          safeNavigate("/ja", { replace: true });
         } else {
-          navigate("/en", { replace: true });
+          safeNavigate("/en", { replace: true });
         }
         return;
       }
@@ -177,7 +221,7 @@ const HRBotLayout = ({
         document.title = 'Jinji-san - HR Chatbot';
       }
     }
-  }, [location.pathname, navigate]);
+  }, [location.pathname, safeNavigate]);
 
   // Check if device is mobile
   useEffect(() => {
@@ -227,9 +271,9 @@ const HRBotLayout = ({
 
     // Update URL based on language
     if (language === "Japanese") {
-      navigate("/ja");
+      safeNavigate("/ja");
     } else {
-      navigate("/en");
+      safeNavigate("/en");
     }
   };
 
