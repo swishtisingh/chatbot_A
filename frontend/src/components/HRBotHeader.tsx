@@ -207,20 +207,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 }
                 return;
               }
-            } else {
-              // Fallback on error
-              sessionStorage.setItem('userRole', '');
-              sessionStorage.setItem('isUserActive', '1');
-              setUserRole('');
-              // console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
             }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Set default values on error
-            sessionStorage.setItem('userRole', '');
-            sessionStorage.setItem('isUserActive', '1');
-            setUserRole('');
-            // console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
+            // Continue even if create_user fails - don't modify userRole
           }
 
           return;
