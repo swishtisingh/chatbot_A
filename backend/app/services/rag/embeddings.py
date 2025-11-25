@@ -9,12 +9,17 @@ import time
 from more_itertools import chunked  # pip install more-itertools
 
 env_path = Path(__file__).resolve().parents[2] / ".env"   # go up 2 levels to backend/.env
+print("ENV PATH USED =", env_path)
+print("ENV FILE EXISTS =", env_path.exists())
 load_dotenv(dotenv_path=env_path)
 
-print(f"\n🧠 AZURE_OPENAI_ENDPOINT: {os.getenv('AZURE_OPENAI_ENDPOINT')}")
-print(f"\n🧠 AZURE_OPENAI_API_KEY: {os.getenv('AZURE_OPENAI_API_KEY')}")
-print(f"\n🧠 AZURE_OPENAI_EMBEDDING_DEPLOYMENT: {os.getenv('AZURE_OPENAI_EMBEDDING_DEPLOYMENT')}")
-print(f"\n🧠 AZURE_OPENAI_API_VERSION: {os.getenv('AZURE_OPENAI_API_VERSION')}")
+print("ALL ENV VARS LOADED:", dict(os.environ))
+print("DEBUG EMBEDDING DEPLOYMENT =", os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"))
+
+#print(f"\n🧠 AZURE_OPENAI_ENDPOINT: {os.getenv('AZURE_OPENAI_ENDPOINT')}")
+#print(f"\n🧠 AZURE_OPENAI_API_KEY: {os.getenv('AZURE_OPENAI_API_KEY')}")
+#print(f"\n🧠 AZURE_OPENAI_EMBEDDING_DEPLOYMENT: {os.getenv('AZURE_OPENAI_EMBEDDING_DEPLOYMENT')}")
+#print(f"\n🧠 AZURE_OPENAI_API_VERSION: {os.getenv('AZURE_OPENAI_API_VERSION')}")
 
 embeddings_model = AzureOpenAIEmbeddings(
     azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
