@@ -114,6 +114,8 @@ const AdminLayoutContent: React.FC = () => {
 
   // Handle logout
   const handleLogout = () => {
+    console.log('AdminLayout: Logging out...');
+
     // Clear all storage including auth flags
     localStorage.clear();
     sessionStorage.clear();
@@ -121,9 +123,9 @@ const AdminLayoutContent: React.FC = () => {
     // Clear all cookies to ensure Microsoft session is terminated
     clearAllCookies();
 
-    // Redirect to OAuth2 logout to clear the OAuth session
-    // This will log out from Microsoft and redirect back to login page
-    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
+    // Force immediate redirect to login page using replace
+    // This prevents the user from going back to protected pages
+    window.location.replace('/login');
   };
 
   // Protect against manual URL changes

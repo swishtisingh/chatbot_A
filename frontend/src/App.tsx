@@ -28,6 +28,34 @@ const App = () => {
     checkAuthentication();
   }, []);
 
+  // Listen for storage changes (logout from URL protection hook)
+  useEffect(() => {
+    const handleStorageChange = () => {
+      const isAuth = localStorage.getItem('isAuthenticated');
+      // If authentication was cleared, update state immediately
+      if (!isAuth && isAuthenticated) {
+        console.log('App: Auth cleared via storage event, logging out');
+        setIsAuthenticated(false);
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+
+    // Also check periodically for localStorage changes in same tab
+    const interval = setInterval(() => {
+      const isAuth = localStorage.getItem('isAuthenticated');
+      if (!isAuth && isAuthenticated) {
+        console.log('App: Auth cleared detected, logging out');
+        setIsAuthenticated(false);
+      }
+    }, 100);
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      clearInterval(interval);
+    };
+  }, [isAuthenticated]);
+
   const checkAuthentication = async () => {
 
     // First check localStorage and sessionStorage
@@ -88,12 +116,18 @@ const App = () => {
   };
 
   const handleLogout = () => {
-    // console.log("Logging out...");
-    setIsAuthenticated(false);
-    localStorage.removeItem('isAuthenticated');
+    console.log("App.tsx: Logging out...");
+
+    // IMPORTANT: Clear storage FIRST, then update state
+    localStorage.clear();
     sessionStorage.clear();
-    localStorage.removeItem('appLanguage'); // Clear language preference
-    window.location.href = '/login';
+
+    // Update state to trigger re-render with isAuthenticated = false
+    setIsAuthenticated(false);
+
+    // Force immediate redirect to login page
+    // Use replace to prevent back button from going to protected page
+    window.location.replace('/login');
   };
 
   // Show loading while checking authentication

@@ -118,18 +118,27 @@ export const useUrlProtection = ({
         console.error(`Current URL: ${currentFullUrl}`);
         console.error('User manually changed the URL! Logging out immediately!');
 
-        // Set logout flag
+        // Set logout flag to prevent re-entry
         logoutInProgressRef.current = true;
 
-        // Clear all session data
+        // Clear all session data FIRST
         localStorage.clear();
         sessionStorage.clear();
 
-        // Logout callback
-        onLogout();
+        // Prevent any further React rendering or navigation
+        // Stop the event loop immediately
+        setTimeout(() => {
+          // Call logout callback (which clears storage and redirects)
+          onLogout();
+        }, 0);
 
-        // Force hard redirect to login
-        window.location.href = '/login';
+        // Fallback: Force immediate redirect if callback doesn't work
+        // Use replace to prevent back button from returning to protected page
+        setTimeout(() => {
+          console.error('Forcing redirect to /login');
+          window.location.replace('/login');
+        }, 50);
+
         return;
       }
 
@@ -155,8 +164,15 @@ export const useUrlProtection = ({
         logoutInProgressRef.current = true;
         localStorage.clear();
         sessionStorage.clear();
-        onLogout();
-        window.location.href = '/login';
+
+        // Call logout and force redirect
+        setTimeout(() => {
+          onLogout();
+        }, 0);
+
+        setTimeout(() => {
+          window.location.replace('/login');
+        }, 50);
       }
     };
 
