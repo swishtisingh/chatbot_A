@@ -47,11 +47,11 @@ export const useUrlProtection = ({
 
   // Main effect: Check for unauthorized URL changes on EVERY render
   useEffect(() => {
-    // console.log('⚡ useEffect fired! location.pathname:', location.pathname, 'location.key:', location.key);
+    console.log('🔐 useUrlProtection effect - isAuthenticated:', isAuthenticated, 'location:', location.pathname);
 
     // Skip if not authenticated or logout in progress
     if (!isAuthenticated || logoutInProgressRef.current) {
-      // console.log('⏭️ Skipping: not authenticated or logout in progress');
+      console.log('⏭️ Skipping: not authenticated or logout in progress');
       // Clear authorized path when not authenticated
       if (!isAuthenticated) {
         sessionStorage.removeItem(AUTHORIZED_PATH_KEY);

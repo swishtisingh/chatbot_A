@@ -20,6 +20,8 @@ const AdminLayoutContent: React.FC = () => {
   // This prevents premature redirects when userRole hasn't been loaded yet
   const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
 
+  console.log('AdminLayout render - isAuthenticated:', isAuthenticated, 'userRole:', userRole, 'isAuthorized:', isAuthorized, 'isCheckingAuth:', isCheckingAuth);
+
   const clearAllCookies = () => {
     // Get all cookies and delete them
     const cookies = document.cookie.split(";");
