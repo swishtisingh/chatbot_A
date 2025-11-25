@@ -16,6 +16,8 @@ const AdminLayoutContent: React.FC = () => {
   // Get authentication status
   const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
   const [userRole, setUserRole] = useState<string | null>(sessionStorage.getItem('userRole'));
+  // Only check authorization after we've finished checking auth (API call completed)
+  // This prevents premature redirects when userRole hasn't been loaded yet
   const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
 
   const clearAllCookies = () => {
@@ -123,8 +125,10 @@ const AdminLayoutContent: React.FC = () => {
   };
 
   // Protect against manual URL changes
+  // Note: Only check isAuthenticated here, not isAuthorized
+  // Authorization is checked separately in this component after API call completes
   const { safeNavigate } = useUrlProtection({
-    isAuthenticated: isAuthenticated && isAuthorized,
+    isAuthenticated: isAuthenticated,
     onLogout: handleLogout,
   });
 
@@ -166,6 +170,7 @@ const AdminLayoutContent: React.FC = () => {
   }
 
   // After checking auth, if user is not authorized (not admin/super_admin), redirect to chat
+  // IMPORTANT: Only check authorization AFTER API call completes (when isCheckingAuth is false)
   if (!isAuthorized) {
     // Don't clear storage here - user is authenticated but just not an admin
     // Redirect to HR chat page instead
