@@ -68,11 +68,11 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
 
           {expanded && (
             <div className="flex justify-left mb-4">
-              <img 
-                src={HRLogo} 
-                alt="Admin" 
-                className="h-[42px] cursor-pointer hover:opacity-80 transition-opacity" 
-                onClick={() => navigate('/hr-bot-en')}
+              <img
+                src={HRLogo}
+                alt="Admin"
+                className="h-[42px] cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => navigate('/en')}
               />
             </div>
           )}
