@@ -8,6 +8,7 @@ import DataTable from "./components/DataTable";
 import { GoDownload } from "react-icons/go";
 import { ChevronDown } from "lucide-react";
 import { FaArrowLeft } from "react-icons/fa6";
+import { FaThumbsUp, FaThumbsDown } from "react-icons/fa";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 import { useTranslation } from "@/utils/translations";
@@ -392,6 +393,20 @@ export default function ConversationDetail() {
                   ) : (
                     <div className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${msg.role === 'bot' ? 'text-gray-700' : 'text-white'}`}>
                       {msg.message_text}
+                    </div>
+                  )}
+                  {msg.rating !== null && msg.rating !== undefined && (
+                    <div className={`mt-3 inline-flex items-center gap-2 text-xs font-semibold ${
+                      msg.rating === 0
+                        ? 'text-red-600'
+                        : 'text-emerald-600'
+                    }`}>
+                      <span>{t('rating')}</span>
+                      {msg.rating === 0 ? (
+                        <FaThumbsDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <FaThumbsUp className="w-3.5 h-3.5" />
+                      )}
                     </div>
                   )}
                   {msg.comments && msg.comments.trim() !== '' && (
