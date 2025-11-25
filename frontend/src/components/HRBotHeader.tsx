@@ -2,7 +2,7 @@ import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard, MessageSq
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import HRIcon from "@/assets/fuso-logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
@@ -19,6 +19,7 @@ interface HRBotHeaderProps {
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const location = useLocation();
+  const navigate = useNavigate();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
@@ -34,15 +35,15 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   }, [location.pathname]);
 
   const handleDashboardClick = () => {
-    // Full navigation due to separate contexts
+    // Use navigate instead of window.location.href to avoid full page reload
     // console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
-    window.location.href = '/admin/dashboard';
+    navigate('/admin/dashboard');
   };
 
   const handleChatbotClick = () => {
-    // Full navigation due to separate contexts
+    // Use navigate instead of window.location.href to avoid full page reload
     // console.log('🎯 Chatbot button clicked - navigating to /ja');
-    window.location.href = '/ja';
+    navigate('/ja');
   };
 
   const handleEmailClick = () => {
