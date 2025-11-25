@@ -36,7 +36,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleDashboardClick = () => {
     // Use navigate instead of window.location.href to avoid full page reload
-    // console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    console.log('Current location:', location.pathname);
+    console.log('isAuthenticated:', localStorage.getItem('isAuthenticated'));
+    console.log('userRole:', sessionStorage.getItem('userRole'));
     navigate('/admin/dashboard');
   };
 

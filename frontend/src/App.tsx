@@ -160,11 +160,11 @@ const App = () => {
 
             {/* Admin Routes - wrapped in AuthProvider */}
             <Route element={
-              // <AuthProvider>
+              <AuthProvider>
                 <AdminLanguageProvider>
                   <RequireAdmin />
                 </AdminLanguageProvider>
-              // </AuthProvider>
+              </AuthProvider>
             }>
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<DashboardPage />} />

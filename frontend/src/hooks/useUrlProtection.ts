@@ -86,7 +86,17 @@ export const useUrlProtection = ({
 
     // If current path doesn't match authorized path, check if navigation is safe
     if (authorizedPath !== currentPath) {
-      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus();
+      // Check if this is navigation between authenticated areas (admin <-> chat)
+      const isAdminToChat = authorizedPath?.startsWith('/admin') && (currentPath === '/ja' || currentPath === '/en');
+      const isChatToAdmin = (authorizedPath === '/ja' || authorizedPath === '/en') && currentPath.startsWith('/admin');
+      const isAuthenticatedNavigation = isAdminToChat || isChatToAdmin;
+
+      console.log('🔍 PATH MISMATCH - Checking authorization');
+      console.log('  authorizedPath:', authorizedPath, 'currentPath:', currentPath);
+      console.log('  isAdminToChat:', isAdminToChat, 'isChatToAdmin:', isChatToAdmin);
+      console.log('  isAuthenticatedNavigation:', isAuthenticatedNavigation);
+
+      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus() || isAuthenticatedNavigation;
 
       if (!isAuthorized) {
         // UNAUTHORIZED NAVIGATION DETECTED!
