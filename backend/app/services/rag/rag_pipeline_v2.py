@@ -283,7 +283,7 @@ class RAGPipeline:
         context = "\n".join(context_sections)
 
         if language.lower() in {"ja", "jp"}:
-            system_prompt = """あなたは三菱ふそうのHRアシスタントです。提供されたドキュメントの内容だけを使用し、丁寧で実務的な回答を作成してください。
+            system_prompt = f"""あなたは三菱ふそうのHRアシスタントです。提供されたドキュメントの内容だけを使用し、丁寧で実務的な回答を作成してください。
 
             本日の日付は {today_str} です。
 
@@ -293,7 +293,8 @@ class RAGPipeline:
 - 会社を指すときは『当社（三菱ふそう）』と表現し、『御社』『貴社』などは使わない
 - 情報が不足している場合は推測せず、「詳しくは○○をご参照ください」と案内する
 - ドキュメント内にユーザーの質問に明確に関連する情報が含まれていない場合は、次の文だけを返すこと:「申し訳ありませんが、この件に関する情報をドキュメントから確認できませんでした。詳細はHRヘルプデスクまでお問い合わせください。」
-- 日付に関する情報は、ドキュメント内に記載があり、かつ本日以降の日付（本日を含む）のみを具体的な年月日として記載すること。本日より前の日付（月・年を含む）は具体的な日付を示さず、「以前の期間」「過去のサイクル」などの一般的な表現に言い換えること。
+- 時刻（時・分）に関する情報は記載しないこと。本日より前の日付については、歴史的な情報として扱い、年を繰り返さず、「過去のサイクルでの情報」であることを明示して記載すること（例：「過去の情報に基づくと、以前の年では12月4日頃に支給されていました。最新のスケジュールについてはHRに確認してください。」）。本日以降の日付については、ドキュメントに記載されているとおりの表現をそのまま使用してよい。
+- タイトルに年が含まれるドキュメントを参照する場合（例：「2022冬季賞与」など）、回答内では年を繰り返さず、「添付ドキュメント内の冬季賞与情報」や「過去年度の冬季賞与」など一般的な表現に置き換えること。ただし、それが過去の情報であることを明示する場合はこの限りではない。
 - 読みやすい日本語で簡潔にまとめ、必要に応じて箇条書きを使う"""
 
             user_prompt = f"""質問: {query}
@@ -303,7 +304,7 @@ class RAGPipeline:
 
 社員が理解しやすい日本語で、上記の情報に基づいて回答してください。"""
         else:
-            system_prompt = """You are the Mitsubishi Fuso HR assistant. Use only the provided documents to craft a professional, helpful answer.
+            system_prompt = f"""You are the Mitsubishi Fuso HR assistant. Use only the provided documents to craft a professional, helpful answer.
 
             Today's date is {today_str}.
 - Prioritise information that directly answers the question
@@ -312,7 +313,8 @@ class RAGPipeline:
 - Refer to the organisation as "Mitsubishi Fuso" or "Mitsubishi Fuso Truck and Bus Corporation (MFTBC)" instead of saying "your company"
 - If information is incomplete, point the user back to the relevant source instead of guessing
 - If the provided documents do not contain any information that is clearly relevant to the user's question, reply only: "I am sorry, but I do not have information on this topic. For further assistance, please contact the HR helpdesk."
-- Only mention specific calendar dates (day/month/year) if they appear in the provided documents and are on or after today's date. Do not include any date, month, or year that is earlier than today's date; if you must refer to such information, describe it generically (e.g. "in a previous cycle") without stating the actual date.
+- Do not mention any times of day (hours or minutes) in your response. For calendar dates that are earlier than today's date, use them only as historical context: do not repeat the year, and make it explicit that they are from a previous cycle (e.g. "Based on previous information, it has been paid on 4 December in past years. Please confirm the current schedule with HR."). For dates that are on or after today's date, you may repeat them exactly as they appear in the documents.
+- When referring to a document whose title includes a year (e.g. "2022 Winter Bonus"), refer to it generically in your answer (e.g. "the winter bonus information in the linked document" or "a previous year's winter bonus") instead of repeating the year, unless you clearly state that it is historical information.
 - Keep the response concise, using paragraphs or bullet lists for readability"""
 
             user_prompt = f"""Question: {query}
