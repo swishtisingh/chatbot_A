@@ -397,12 +397,12 @@ export default function ConversationDetail() {
                   )}
                   {msg.rating !== null && msg.rating !== undefined && (
                     <div className={`mt-3 inline-flex items-center gap-2 text-xs font-semibold ${
-                      msg.rating === 0
+                      msg.rating === -1
                         ? 'text-red-600'
                         : 'text-emerald-600'
                     }`}>
                       <span>{t('rating')}</span>
-                      {msg.rating === 0 ? (
+                      {msg.rating === -1 ? (
                         <FaThumbsDown className="w-3.5 h-3.5" />
                       ) : (
                         <FaThumbsUp className="w-3.5 h-3.5" />
