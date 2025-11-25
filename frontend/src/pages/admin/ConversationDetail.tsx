@@ -412,7 +412,7 @@ export default function ConversationDetail() {
                   {msg.comments && msg.comments.trim() !== '' && (
                     <div className={`mt-3 pt-3 border-t ${msg.role === 'bot' ? 'border-gray-200' : 'border-white/20'}`}>
                       <div className={`text-xs font-semibold mb-1 ${msg.role === 'bot' ? 'text-amber-600' : 'text-amber-300'}`}>
-                        Remarks:
+                        {t('Remarks')}:
                       </div>
                       <div className={`text-xs leading-relaxed whitespace-pre-wrap break-words ${msg.role === 'bot' ? 'text-amber-700' : 'text-white/90'}`}>
                         {msg.comments}

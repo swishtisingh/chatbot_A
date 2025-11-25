@@ -194,7 +194,9 @@ export const translations = {
     Memberrole : "Member role updated successfully",
     roleModify: "You cannot modify your own role.",
     inactiveUser : "Your account is inactive. Please contact your administrator for access.",
-    or : "OR"
+    or : "OR",
+    rating : "Rating",
+    Remarks : "Remarks"
 
 
   },
@@ -394,7 +396,9 @@ export const translations = {
     roleModify: "自分自身の役割を変更することはできません。",
     memberStatus : "メンバーステータスの更新に失敗しました",
     inactiveUser : "あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。",
-    or : "または"
+    or : "または",
+    rating : "評価",
+    Remarks : "備考"
     
  
   }
