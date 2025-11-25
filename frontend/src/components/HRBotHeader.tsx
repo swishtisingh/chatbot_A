@@ -35,9 +35,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleDashboardClick = () => {
     // Full navigation due to separate contexts
-    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
-    console.log('Current userRole in sessionStorage:', sessionStorage.getItem('userRole'));
-    console.log('Current isAuthenticated:', localStorage.getItem('isAuthenticated'));
+    // console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
     window.location.href = '/admin/dashboard';
   };
 
@@ -87,22 +85,15 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   // Load user info from sessionStorage or fetch from API
   useEffect(() => {
     const loadUserInfo = async () => {
-      console.log('📋 HRBotHeader: loadUserInfo started');
       // First check if user data is already in sessionStorage
       const storedUserData = sessionStorage.getItem('userData');
       const storedUserInfo = sessionStorage.getItem('userinfo');
       const storedUserRole = sessionStorage.getItem('userRole');
 
-      console.log('📋 HRBotHeader: Current stored values:', {
-        hasUserData: !!storedUserData,
-        hasUserInfo: !!storedUserInfo,
-        storedUserRole
-      });
-
       // Load user role - set it immediately to avoid delayed rendering
       if (storedUserRole !== null && storedUserRole !== '') {
         setUserRole(storedUserRole);
-        console.log("✅ Loaded user role from session:", storedUserRole);
+        // console.log("Loaded user role from session:", storedUserRole);
       }
 
       if (storedUserData) {
@@ -216,32 +207,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 }
                 return;
               }
-            } else {
-              // Fallback on error - keep existing role if available, don't overwrite
-              const existingRole = sessionStorage.getItem('userRole');
-              console.log('⚠️ HRBotHeader: API returned no data, existing role:', existingRole);
-              if (!existingRole) {
-                console.log('❌ HRBotHeader: No existing role, setting to empty');
-                sessionStorage.setItem('userRole', '');
-                sessionStorage.setItem('isUserActive', '1');
-                setUserRole('');
-              } else {
-                console.log('✅ HRBotHeader: Keeping existing role:', existingRole);
-              }
             }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Keep existing role on error - don't overwrite with empty string
-            const existingRole = sessionStorage.getItem('userRole');
-            console.log('⚠️ HRBotHeader: API error, existing role:', existingRole);
-            if (!existingRole) {
-              console.log('❌ HRBotHeader: No existing role after error, setting to empty');
-              sessionStorage.setItem('userRole', '');
-              sessionStorage.setItem('isUserActive', '1');
-              setUserRole('');
-            } else {
-              console.log('✅ HRBotHeader: Keeping existing role after error:', existingRole);
-            }
+            // Continue even if create_user fails - don't modify userRole
           }
 
           return;
