@@ -22,7 +22,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
-  const [userRole, setUserRole] = useState('');
+  // Initialize userRole from sessionStorage to avoid delayed rendering
+  const [userRole, setUserRole] = useState(() => sessionStorage.getItem('userRole') || '');
   const [isAdminPage, setIsAdminPage] = useState(false);
   const [showInactiveAlert, setShowInactiveAlert] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -89,8 +90,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       const storedUserInfo = sessionStorage.getItem('userinfo');
       const storedUserRole = sessionStorage.getItem('userRole');
 
-      // Load user role
-      if (storedUserRole !== null) {
+      // Load user role - set it immediately to avoid delayed rendering
+      if (storedUserRole !== null && storedUserRole !== '') {
         setUserRole(storedUserRole);
         // console.log("Loaded user role from session:", storedUserRole);
       }
