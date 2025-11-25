@@ -165,6 +165,14 @@ const AdminLayoutContent: React.FC = () => {
     );
   }
 
+  // After checking auth, if user is not authorized (not admin/super_admin), redirect to chat
+  if (!isAuthorized) {
+    // Don't clear storage here - user is authenticated but just not an admin
+    // Redirect to HR chat page instead
+    navigate('/ja', { replace: true });
+    return null;
+  }
+
   return (
     <div className="h-screen bg-white flex">
       {/* Sidebar (overlay on mobile) */}
