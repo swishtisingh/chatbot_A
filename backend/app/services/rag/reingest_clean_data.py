@@ -43,7 +43,10 @@ from langchain.schema import Document
 load_dotenv()
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
 AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
-INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-clean")
+INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-clean-01")
+
+#just to debug
+print("DEBUG model:", os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"))
 
 def mask_key(key: str) -> str:
     if not key:
@@ -97,7 +100,7 @@ def create_enhanced_index():
     """
     print(f"\n📝 Creating enhanced index '{INDEX_NAME}'...")
 
-    embedding_dim = 1536  # OpenAI ada-002 dimension
+    embedding_dim = 3072
 
     fields = [
         SimpleField(
@@ -253,8 +256,8 @@ def validate_document(doc: dict, index: int) -> tuple[bool, str]:
     if not isinstance(doc['content_vector'], list):
         return False, f"'content_vector' must be list, got {type(doc['content_vector'])}"
 
-    if len(doc['content_vector']) != 1536:
-        return False, f"'content_vector' must have 1536 dimensions, got {len(doc['content_vector'])}"
+    if len(doc['content_vector']) != 3072:
+        return False, f"'content_vector' must have 3072 dimensions, got {len(doc['content_vector'])}"
 
     if not doc['content'].strip():
         return False, f"'content' cannot be empty"
