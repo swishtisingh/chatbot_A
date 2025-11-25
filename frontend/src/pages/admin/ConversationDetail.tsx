@@ -28,6 +28,11 @@ export default function ConversationDetail() {
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
 
+  // Debug: Log language changes
+  useEffect(() => {
+    console.log('ConversationDetail - Current language:', selectedLanguage);
+  }, [selectedLanguage]);
+
   // Render helper to enhance and safely display HTML or plain text content from bot
   const processHtml = (raw: string) => {
     try {
@@ -401,7 +406,7 @@ export default function ConversationDetail() {
                         ? 'text-red-600'
                         : 'text-emerald-600'
                     }`}>
-                      <span>{t('rating')}</span>
+                      <span>{(() => { const val = t('rating'); console.log('Rating translation:', val, 'Language:', selectedLanguage); return val; })()}</span>
                       {msg.rating === -1 ? (
                         <FaThumbsDown className="w-3.5 h-3.5" />
                       ) : (
@@ -412,7 +417,7 @@ export default function ConversationDetail() {
                   {msg.comments && msg.comments.trim() !== '' && (
                     <div className={`mt-3 pt-3 border-t ${msg.role === 'bot' ? 'border-gray-200' : 'border-white/20'}`}>
                       <div className={`text-xs font-semibold mb-1 ${msg.role === 'bot' ? 'text-amber-600' : 'text-amber-300'}`}>
-                        {t('Remarks')}:
+                        {(() => { const val = t('remarks'); console.log('Remarks translation:', val, 'Language:', selectedLanguage); return val; })()}:
                       </div>
                       <div className={`text-xs leading-relaxed whitespace-pre-wrap break-words ${msg.role === 'bot' ? 'text-amber-700' : 'text-white/90'}`}>
                         {msg.comments}
