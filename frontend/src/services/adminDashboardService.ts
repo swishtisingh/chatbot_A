@@ -349,6 +349,8 @@ export interface Message {
   comments: string | null;
   is_failed: number;
   created_utc?: string;
+  user_name?: string;
+  rating?: number | null;
 }
 
 export interface GetAllMessagesResponse {

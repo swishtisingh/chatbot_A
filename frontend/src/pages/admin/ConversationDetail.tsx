@@ -8,6 +8,7 @@ import DataTable from "./components/DataTable";
 import { GoDownload } from "react-icons/go";
 import { ChevronDown } from "lucide-react";
 import { FaArrowLeft } from "react-icons/fa6";
+import { FaThumbsUp, FaThumbsDown } from "react-icons/fa";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 import { useTranslation } from "@/utils/translations";
@@ -368,19 +369,19 @@ export default function ConversationDetail() {
                         <div className="w-6 h-6 bg-gradient-to-br from-teal-400 to-teal-500 rounded-full flex items-center justify-center">
                           <span className="text-xs">👤</span>
                         </div>
-                        <span className="text-xs font-semibold text-white/90">User</span>
+                        <span className="text-xs font-semibold text-white/90">{msg.user_name || 'User'}</span>
                       </div>
                     )}
                     {msg.role === 'bot' && (
                       <span className={`ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                        msg.is_failed === 1 
-                          ? 'bg-red-100 text-red-600' 
+                        msg.is_failed === 1
+                          ? 'bg-red-100 text-red-600'
                           : 'bg-emerald-100 text-emerald-600'
                       }`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${
                           msg.is_failed === 1 ? 'bg-red-500' : 'bg-emerald-500'
                         }`}></span>
-                        {msg.is_failed === 1 ? 'Failed' : 'Success'}
+                        {msg.is_failed === 1 ? t('failed') : t('success')}
                       </span>
                     )}
                   </div>
@@ -394,10 +395,24 @@ export default function ConversationDetail() {
                       {msg.message_text}
                     </div>
                   )}
+                  {msg.rating !== null && msg.rating !== undefined && (
+                    <div className={`mt-3 inline-flex items-center gap-2 text-xs font-semibold ${
+                      msg.rating === -1
+                        ? 'text-red-600'
+                        : 'text-emerald-600'
+                    }`}>
+                      <span>{t('rating')}</span>
+                      {msg.rating === -1 ? (
+                        <FaThumbsDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <FaThumbsUp className="w-3.5 h-3.5" />
+                      )}
+                    </div>
+                  )}
                   {msg.comments && msg.comments.trim() !== '' && (
                     <div className={`mt-3 pt-3 border-t ${msg.role === 'bot' ? 'border-gray-200' : 'border-white/20'}`}>
                       <div className={`text-xs font-semibold mb-1 ${msg.role === 'bot' ? 'text-amber-600' : 'text-amber-300'}`}>
-                        Remarks:
+                        {t('remarks')}:
                       </div>
                       <div className={`text-xs leading-relaxed whitespace-pre-wrap break-words ${msg.role === 'bot' ? 'text-amber-700' : 'text-white/90'}`}>
                         {msg.comments}

@@ -613,8 +613,20 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         WHERE m.session_id = :sid
           {status_sql}
     """)
+    owner_sql = text(
+        """
+        SELECT
+          COALESCE(pm.name, s.user_id) AS display_name
+        FROM sessions s
+        LEFT JOIN project_members pm ON pm.chat_user_id = s.user_id
+        WHERE s.session_id = :sid
+        LIMIT 1
+        """
+    )
 
     with ENGINE.begin() as cx:
+        owner_row = cx.execute(owner_sql, {"sid": session_id}).mappings().first()
+        session_user_name = owner_row["display_name"] if owner_row else None
         total = int(cx.execute(count_sql, {"sid": session_id}).scalar() or 0)
         rows  = cx.execute(sql, {"sid": session_id, "limit": page_size, "offset": offset}).mappings().all()
 
@@ -651,6 +663,7 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
             "id": int(r["id"]),
             "session_id": r["session_id"],
             "role": r["role"],
+            "user_name": session_user_name,
             "message_text": clean_text,
             "message_html": r.get("message_html"),
             "is_failed": int(r["is_failed"] or 0),
@@ -676,6 +689,7 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         "page_size": page_size,
         "total_pages": math.ceil(total / page_size) if page_size else 1,
         "total": total,
+        "user_name": session_user_name,
         "data": groups,
     }
     

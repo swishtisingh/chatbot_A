@@ -26,17 +26,17 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
     const authCompleted = sessionStorage.getItem('authCompleted') === 'true';
 
-    console.log("LoginPage mounted:", {
-      code: code ? 'present' : 'missing',
-      state: state ? 'present' : 'missing',
-      isAuthenticated,
-      authCompleted,
-      pathname: window.location.pathname
-    });
+    // console.log("LoginPage mounted:", {
+    //   code: code ? 'present' : 'missing',
+    //   state: state ? 'present' : 'missing',
+    //   isAuthenticated,
+    //   authCompleted,
+    //   pathname: window.location.pathname
+    // });
 
     // If we have code and state from OAuth callback, redirect to oauth2-proxy callback
     if (code && state && !authCompleted) {
-      console.log("OAuth callback detected, redirecting to /oauth2/callback...");
+      // console.log("OAuth callback detected, redirecting to /oauth2/callback...");
       sessionStorage.setItem('authCompleted', 'true');
       window.location.href = `/oauth2/callback?code=${code}&state=${state}`;
       return;
@@ -44,19 +44,19 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
     // If already authenticated, fetch user info and redirect to app
     if (authCompleted && isAuthenticated) {
-      console.log("Already authenticated, fetching user info...");
+      // console.log("Already authenticated, fetching user info...");
       fetchUserInfo();
       return;
     }
 
     // Skip auto-login check if user was previously marked as inactive to prevent infinite loop
     if (sessionStorage.getItem('userMarkedInactive')) {
-      console.log("User was marked as inactive, skipping auto-login check");
+      // console.log("User was marked as inactive, skipping auto-login check");
       return;
     }
 
     // Otherwise, user is on login page to login (do nothing, show login button)
-    console.log("User on login page, not authenticated");
+    // console.log("User on login page, not authenticated");
   }, [onLogin]);
 
   // Fetch user info from oauth2-proxy after successful authentication
@@ -253,7 +253,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
   // OAuth login for dev/prod - redirect to /ja after authentication
   const handleMicrosoftLogin = () => {
-    console.log("Initiating Microsoft login with redirect to /ja...");
+    // console.log("Initiating Microsoft login with redirect to /ja...");
     // Clear any existing auth state before starting new login
     // Also clear inactive marker to allow fresh login attempt
     sessionStorage.clear();

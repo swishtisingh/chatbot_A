@@ -22,7 +22,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
-  const [userRole, setUserRole] = useState('');
+  // Initialize userRole from sessionStorage to avoid delayed rendering
+  const [userRole, setUserRole] = useState(() => sessionStorage.getItem('userRole') || '');
   const [isAdminPage, setIsAdminPage] = useState(false);
   const [showInactiveAlert, setShowInactiveAlert] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -34,13 +35,13 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
 
   const handleDashboardClick = () => {
     // Full navigation due to separate contexts
-    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    // console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
     window.location.href = '/admin/dashboard';
   };
 
   const handleChatbotClick = () => {
     // Full navigation due to separate contexts
-    console.log('🎯 Chatbot button clicked - navigating to /ja');
+    // console.log('🎯 Chatbot button clicked - navigating to /ja');
     window.location.href = '/ja';
   };
 
@@ -56,7 +57,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   const handleLogout = () => {
     setIsDropdownOpen(false);
 
-    console.log("Logging out - clearing all storage...");
+    // console.log("Logging out - clearing all storage...");
 
     // Clear all auth flags FIRST to prevent redirect loops
     sessionStorage.removeItem('authCompleted');
@@ -66,7 +67,7 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     sessionStorage.clear();
     localStorage.clear();
 
-    console.log("Storage and cookies cleared, redirecting to /login...");
+    // console.log("Storage and cookies cleared, redirecting to /login...");
 
     // Call parent logout handler which will handle the redirect
     if (onLogout) {
@@ -89,8 +90,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
       const storedUserInfo = sessionStorage.getItem('userinfo');
       const storedUserRole = sessionStorage.getItem('userRole');
 
-      // Load user role
-      if (storedUserRole !== null) {
+      // Load user role - set it immediately to avoid delayed rendering
+      if (storedUserRole !== null && storedUserRole !== '') {
         setUserRole(storedUserRole);
         // console.log("Loaded user role from session:", storedUserRole);
       }
@@ -308,6 +309,22 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     };
 
     loadUserInfo();
+  }, []);
+
+  // Listen for userDataUpdated event from HRBotLayout
+  useEffect(() => {
+    const handleUserDataUpdated = () => {
+      const updatedRole = sessionStorage.getItem('userRole');
+      if (updatedRole !== null) {
+        setUserRole(updatedRole);
+        // console.log("HRBotHeader: Updated user role from userDataUpdated event:", updatedRole);
+      }
+    };
+
+    window.addEventListener('userDataUpdated', handleUserDataUpdated);
+    return () => {
+      window.removeEventListener('userDataUpdated', handleUserDataUpdated);
+    };
   }, []);
 
   // Close dropdown when clicking outside

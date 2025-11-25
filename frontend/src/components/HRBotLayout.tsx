@@ -43,7 +43,7 @@ const HRBotLayout = ({
   // Reset chat_id on page load/refresh
   useEffect(() => {
     setCurrentSessionId('');
-    console.log('HRBotLayout: Reset chat_id on page load');
+    // console.log('HRBotLayout: Reset chat_id on page load');
   }, []);
 
   // Sync language from props
@@ -85,10 +85,10 @@ const HRBotLayout = ({
           const isActive = createUserResponse.data.active ?? 1;
           sessionStorage.setItem('userRole', role === null ? '' : role);
           sessionStorage.setItem('isUserActive', String(isActive));
-          console.log('HRBotLayout: User role/active status refreshed from createUser call:', {
-            role,
-            isActive
-          });
+          // console.log('HRBotLayout: User role/active status refreshed from createUser call:', {
+          //   role,
+          //   isActive
+          // });
           // Dispatch custom event to notify other components
           window.dispatchEvent(new CustomEvent('userDataUpdated'));
         }

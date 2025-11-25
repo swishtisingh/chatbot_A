@@ -153,9 +153,9 @@ const ICONS = {
           <KpiGrid items={kpis} />
         </div>
         <div className="border border-gray-200 bg-white relative">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
+          <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-center lg:justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200">
             <h3 className="text-xl font-semibold">{t("usersList")}</h3>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 flex-shrink-0 w-full lg:w-auto">
               {/* Search input */}
               <div className="relative w-full sm:w-48">
                 <input
