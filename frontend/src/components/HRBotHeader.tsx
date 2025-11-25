@@ -2,12 +2,13 @@ import { Menu, Info, Mail, User, LogOut, ChevronDown, LayoutDashboard, MessageSq
 import { Button } from "@/components/ui/button";
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import HRIcon from "@/assets/fuso-logo.svg";
 import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
 import { apiService } from "@/services/apiService";
 import InactiveUserAlert from "./InactiveUserAlert";
+import { useSafeNavigate } from "./SafeNavLink";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
@@ -19,7 +20,7 @@ interface HRBotHeaderProps {
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const location = useLocation();
-  const navigate = useNavigate();
+  const safeNavigate = useSafeNavigate();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
@@ -35,18 +36,18 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   }, [location.pathname]);
 
   const handleDashboardClick = () => {
-    // Use navigate instead of window.location.href to avoid full page reload
+    // Use safeNavigate to mark navigation as authorized and avoid logout
     console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
     console.log('Current location:', location.pathname);
     console.log('isAuthenticated:', localStorage.getItem('isAuthenticated'));
     console.log('userRole:', sessionStorage.getItem('userRole'));
-    navigate('/admin/dashboard');
+    safeNavigate('/admin/dashboard');
   };
 
   const handleChatbotClick = () => {
-    // Use navigate instead of window.location.href to avoid full page reload
+    // Use safeNavigate to mark navigation as authorized and avoid logout
     // console.log('🎯 Chatbot button clicked - navigating to /ja');
-    navigate('/ja');
+    safeNavigate('/ja');
   };
 
   const handleEmailClick = () => {
