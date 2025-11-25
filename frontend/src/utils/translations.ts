@@ -196,7 +196,8 @@ export const translations = {
     inactiveUser : "Your account is inactive. Please contact your administrator for access.",
     or : "OR",
     rating : "Rating",
-    Remarks : "Remarks"
+    Remarks : "Remarks",
+    // success : "Success"
 
 
   },

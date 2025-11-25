@@ -374,14 +374,14 @@ export default function ConversationDetail() {
                     )}
                     {msg.role === 'bot' && (
                       <span className={`ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                        msg.is_failed === 1 
-                          ? 'bg-red-100 text-red-600' 
+                        msg.is_failed === 1
+                          ? 'bg-red-100 text-red-600'
                           : 'bg-emerald-100 text-emerald-600'
                       }`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${
                           msg.is_failed === 1 ? 'bg-red-500' : 'bg-emerald-500'
                         }`}></span>
-                        {msg.is_failed === 1 ? 'Failed' : 'Success'}
+                        {msg.is_failed === 1 ? t('failed') : t('success')}
                       </span>
                     )}
                   </div>
