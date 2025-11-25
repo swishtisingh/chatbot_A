@@ -8,6 +8,7 @@ import pdf from "@/assets/HR_Bot_Screenshots.pdf";
 import { useTranslation } from "@/utils/translations";
 import { apiService } from "@/services/apiService";
 import InactiveUserAlert from "./InactiveUserAlert";
+import { useSafeNavigate } from "./SafeNavLink";
 
 interface HRBotHeaderProps {
   onMenuClick: () => void;
@@ -19,6 +20,7 @@ interface HRBotHeaderProps {
 const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }: HRBotHeaderProps) => {
   const { t } = useTranslation(selectedLanguage || 'English');
   const location = useLocation();
+  const safeNavigate = useSafeNavigate();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [userName, setUserName] = useState('ADMIN');
   const [userEmail, setUserEmail] = useState('');
@@ -34,15 +36,18 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   }, [location.pathname]);
 
   const handleDashboardClick = () => {
-    // Full navigation due to separate contexts
-    // console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
-    window.location.href = '/admin/dashboard';
+    // Use safeNavigate to mark navigation as authorized and avoid logout
+    console.log('🎯 Dashboard button clicked - navigating to /admin/dashboard');
+    console.log('Current location:', location.pathname);
+    console.log('isAuthenticated:', localStorage.getItem('isAuthenticated'));
+    console.log('userRole:', sessionStorage.getItem('userRole'));
+    safeNavigate('/admin/dashboard');
   };
 
   const handleChatbotClick = () => {
-    // Full navigation due to separate contexts
+    // Use safeNavigate to mark navigation as authorized and avoid logout
     // console.log('🎯 Chatbot button clicked - navigating to /ja');
-    window.location.href = '/ja';
+    safeNavigate('/ja');
   };
 
   const handleEmailClick = () => {
@@ -190,10 +195,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             if (createUserResponse.success && createUserResponse.data) {
               const role = createUserResponse.data.role ?? null;
               const isActive = createUserResponse.data.active ?? 1;
-              sessionStorage.setItem('userRole', role === null ? '' : role);
+
+              // Only update userRole if we got a valid role from API
+              // Don't overwrite existing role with null/empty
+              if (role !== null && role !== '') {
+                sessionStorage.setItem('userRole', role);
+                setUserRole(role);
+                // console.log('HRBotHeader: Local dev - User role set to:', role);
+              } else {
+                // Keep existing role if API returns null/empty
+                // console.log('HRBotHeader: Local dev - Keeping existing role, API returned:', role);
+              }
+
               sessionStorage.setItem('isUserActive', String(isActive));
-              setUserRole(role === null ? '' : role);
-              // console.log('HRBotHeader: Local dev - User role set to:', role);
               // console.log('HRBotHeader: Local dev - User active status set to:', isActive);
 
               // Check if user is inactive (from active field)
@@ -265,14 +279,23 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 return;
               }
 
-              // Store role and active status in session storage (even if null)
+              // Store role and active status in session storage
               if (createUserResponse.success && createUserResponse.data) {
                 const role = createUserResponse.data.role ?? null;
                 const isActive = createUserResponse.data.active ?? 1;
-                sessionStorage.setItem('userRole', role === null ? '' : role);
+
+                // Only update userRole if we got a valid role from API
+                // Don't overwrite existing role with null/empty
+                if (role !== null && role !== '') {
+                  sessionStorage.setItem('userRole', role);
+                  setUserRole(role);
+                  // console.log('HRBotHeader: User role stored in session storage:', role);
+                } else {
+                  // Keep existing role if API returns null/empty
+                  // console.log('HRBotHeader: Keeping existing role, API returned:', role);
+                }
+
                 sessionStorage.setItem('isUserActive', String(isActive));
-                setUserRole(role === null ? '' : role);
-                // console.log('HRBotHeader: User role stored in session storage:', role);
                 // console.log('HRBotHeader: User active status stored in session storage:', isActive);
 
                 // Check if user is inactive (from active field)

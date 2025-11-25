@@ -299,8 +299,8 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
 
       // Set new timeout
       debounceTimeoutRef.current = setTimeout(async () => {
-        if (query.trim().length > 1) {
-          // Only search if query has more than 1 character
+        if (query.trim().length >= 1) {
+          // Only search if query has at least 1 character
           setIsLoadingSuggestions(true);
           try {
             // Map the UI language to the API language code

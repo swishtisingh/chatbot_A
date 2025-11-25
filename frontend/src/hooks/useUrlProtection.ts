@@ -11,8 +11,8 @@ interface UseUrlProtectionOptions {
 let isSafeNavigating = false;
 let navigationTimeout: NodeJS.Timeout | null = null;
 
-// SessionStorage key for tracking last authorized path
-const AUTHORIZED_PATH_KEY = 'hr_authorized_path';
+// SessionStorage key for tracking last authorized URL (full URL including search and hash)
+const AUTHORIZED_URL_KEY = 'hr_authorized_full_url';
 
 export const useUrlProtection = ({
   isAuthenticated,
@@ -23,13 +23,19 @@ export const useUrlProtection = ({
   const logoutInProgressRef = useRef(false);
   const hasInitializedRef = useRef(false);
 
+  // Get full URL string including pathname, search, and hash
+  const getFullUrl = () => {
+    return location.pathname + location.search + location.hash;
+  };
+
   // Track ONLY safe programmatic navigation
   const safeNavigate = (to: string, options?: any) => {
     // console.log('🔐 safeNavigate called to:', to);
     isSafeNavigating = true;
 
-    // Store the authorized path in sessionStorage
-    sessionStorage.setItem(AUTHORIZED_PATH_KEY, to);
+    // Store the full authorized URL in sessionStorage
+    // If 'to' doesn't include search/hash, it will be just the path
+    sessionStorage.setItem(AUTHORIZED_URL_KEY, to);
 
     // Clear existing timeout
     if (navigationTimeout) {
@@ -47,77 +53,103 @@ export const useUrlProtection = ({
 
   // Main effect: Check for unauthorized URL changes on EVERY render
   useEffect(() => {
-    // console.log('⚡ useEffect fired! location.pathname:', location.pathname, 'location.key:', location.key);
+    const currentFullUrl = getFullUrl();
+    console.log('🔐 useUrlProtection effect - isAuthenticated:', isAuthenticated, 'Full URL:', currentFullUrl);
 
     // Skip if not authenticated or logout in progress
     if (!isAuthenticated || logoutInProgressRef.current) {
-      // console.log('⏭️ Skipping: not authenticated or logout in progress');
-      // Clear authorized path when not authenticated
+      console.log('⏭️ Skipping: not authenticated or logout in progress');
+      // Clear authorized URL when not authenticated
       if (!isAuthenticated) {
-        sessionStorage.removeItem(AUTHORIZED_PATH_KEY);
+        sessionStorage.removeItem(AUTHORIZED_URL_KEY);
       }
       return;
     }
 
-    // Get the authorized path from sessionStorage
-    const authorizedPath = sessionStorage.getItem(AUTHORIZED_PATH_KEY);
-    const currentPath = location.pathname;
+    // Get the authorized full URL from sessionStorage
+    const authorizedUrl = sessionStorage.getItem(AUTHORIZED_URL_KEY);
 
-    // On first initialization, ONLY set authorized path if it doesn't exist yet
+    // On first initialization, ONLY set authorized URL if it doesn't exist yet
     if (!hasInitializedRef.current) {
       hasInitializedRef.current = true;
 
-      if (!authorizedPath) {
-        // No authorized path exists - this is first time after login
-        sessionStorage.setItem(AUTHORIZED_PATH_KEY, currentPath);
-        // console.log('🟢 Initial setup - authorized path set to:', currentPath);
+      if (!authorizedUrl) {
+        // No authorized URL exists - this is first time after login
+        sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
+        console.log('🟢 Initial setup - authorized URL set to:', currentFullUrl);
         return;
       }
 
-      // Authorized path exists - check if current path matches
-      // console.log('🟢 Component initialized - authorized path already exists:', authorizedPath);
+      // Authorized URL exists - check if current URL matches
+      console.log('🟢 Component initialized - authorized URL already exists:', authorizedUrl);
     }
 
-    // console.log('🔍 PATH CHECK:');
-    // console.log('  Authorized path:', authorizedPath);
-    // console.log('  Current path:', currentPath);
-    // console.log('  isSafeNavigating:', isSafeNavigating);
-    // console.log('  isNavLinkSafe:', getNavigationSafetyStatus());
+    console.log('🔍 URL CHECK:');
+    console.log('  Authorized URL:', authorizedUrl);
+    console.log('  Current URL:', currentFullUrl);
+    console.log('  isSafeNavigating:', isSafeNavigating);
+    console.log('  isNavLinkSafe:', getNavigationSafetyStatus());
 
-    // If current path doesn't match authorized path, check if navigation is safe
-    if (authorizedPath !== currentPath) {
-      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus();
+    // STRICT CHECK: If current full URL doesn't match authorized URL exactly, check if navigation is safe
+    if (authorizedUrl !== currentFullUrl) {
+      // Extract just the pathname for checking navigation between authenticated areas
+      const authorizedPath = authorizedUrl?.split('?')[0].split('#')[0];
+      const currentPath = location.pathname;
+
+      // Check if this is navigation between authenticated areas (admin <-> chat)
+      // ONLY allow this if there are NO query params or hash
+      const hasQueryOrHash = location.search || location.hash;
+      const isAdminToChat = authorizedPath?.startsWith('/admin') && (currentPath === '/ja' || currentPath === '/en') && !hasQueryOrHash;
+      const isChatToAdmin = (authorizedPath === '/ja' || authorizedPath === '/en') && currentPath.startsWith('/admin') && !hasQueryOrHash;
+      const isAuthenticatedNavigation = isAdminToChat || isChatToAdmin;
+
+      console.log('🔍 URL MISMATCH - Checking authorization');
+      console.log('  authorizedUrl:', authorizedUrl, 'currentUrl:', currentFullUrl);
+      console.log('  hasQueryOrHash:', hasQueryOrHash);
+      console.log('  isAdminToChat:', isAdminToChat, 'isChatToAdmin:', isChatToAdmin);
+      console.log('  isAuthenticatedNavigation:', isAuthenticatedNavigation);
+
+      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus() || isAuthenticatedNavigation;
 
       if (!isAuthorized) {
         // UNAUTHORIZED NAVIGATION DETECTED!
         console.error('❌❌❌ UNAUTHORIZED URL CHANGE DETECTED! ❌❌❌');
-        console.error(`Expected path: ${authorizedPath}`);
-        console.error(`Current path: ${currentPath}`);
+        console.error(`Expected URL: ${authorizedUrl}`);
+        console.error(`Current URL: ${currentFullUrl}`);
         console.error('User manually changed the URL! Logging out immediately!');
 
-        // Set logout flag
+        // Set logout flag to prevent re-entry
         logoutInProgressRef.current = true;
 
-        // Clear all session data
+        // Clear all session data FIRST
         localStorage.clear();
         sessionStorage.clear();
 
-        // Logout callback
-        onLogout();
+        // Prevent any further React rendering or navigation
+        // Stop the event loop immediately
+        setTimeout(() => {
+          // Call logout callback (which clears storage and redirects)
+          onLogout();
+        }, 0);
 
-        // Force hard redirect to login
-        window.location.href = '/login';
+        // Fallback: Force immediate redirect if callback doesn't work
+        // Use replace to prevent back button from returning to protected page
+        setTimeout(() => {
+          console.error('Forcing redirect to /login');
+          window.location.replace('/login');
+        }, 50);
+
         return;
       }
 
-      // Navigation is authorized - update the authorized path
-      // console.log('✅ Authorized navigation approved - updating authorized path');
-      sessionStorage.setItem(AUTHORIZED_PATH_KEY, currentPath);
+      // Navigation is authorized - update the authorized URL
+      console.log('✅ Authorized navigation approved - updating authorized URL to:', currentFullUrl);
+      sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
     } else {
-      // console.log('✅ Path matches authorized path - no navigation');
+      // console.log('✅ URL matches authorized URL - no navigation');
     }
 
-  }, [location, location.pathname, location.key, isAuthenticated, onLogout]);
+  }, [location, location.pathname, location.search, location.hash, location.key, isAuthenticated, onLogout]);
 
   // Block browser back/forward buttons
   useEffect(() => {
@@ -132,8 +164,15 @@ export const useUrlProtection = ({
         logoutInProgressRef.current = true;
         localStorage.clear();
         sessionStorage.clear();
-        onLogout();
-        window.location.href = '/login';
+
+        // Call logout and force redirect
+        setTimeout(() => {
+          onLogout();
+        }, 0);
+
+        setTimeout(() => {
+          window.location.replace('/login');
+        }, 50);
       }
     };
 

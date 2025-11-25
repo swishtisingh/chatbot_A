@@ -16,7 +16,11 @@ const AdminLayoutContent: React.FC = () => {
   // Get authentication status
   const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
   const [userRole, setUserRole] = useState<string | null>(sessionStorage.getItem('userRole'));
+  // Only check authorization after we've finished checking auth (API call completed)
+  // This prevents premature redirects when userRole hasn't been loaded yet
   const isAuthorized = userRole === 'admin' || userRole === 'super_admin';
+
+  console.log('AdminLayout render - isAuthenticated:', isAuthenticated, 'userRole:', userRole, 'isAuthorized:', isAuthorized, 'isCheckingAuth:', isCheckingAuth);
 
   const clearAllCookies = () => {
     // Get all cookies and delete them
@@ -80,10 +84,18 @@ const AdminLayoutContent: React.FC = () => {
               return;
             }
 
-            sessionStorage.setItem('userRole', role === null ? '' : role);
+            // Only update userRole if we got a valid role from API
+            // Don't overwrite existing role with null/empty
+            if (role !== null && role !== '') {
+              sessionStorage.setItem('userRole', role);
+              setUserRole(role);
+              // console.log('AdminLayout: User role updated to:', role);
+            } else {
+              // Keep existing role if API returns null/empty
+              // console.log('AdminLayout: Keeping existing role, API returned:', role);
+            }
+
             sessionStorage.setItem('isUserActive', String(isActive));
-            setUserRole(role);
-            // console.log('AdminLayout: User role updated to:', role);
           }
         }
       } catch (error) {
@@ -102,6 +114,8 @@ const AdminLayoutContent: React.FC = () => {
 
   // Handle logout
   const handleLogout = () => {
+    console.log('AdminLayout: Logging out...');
+
     // Clear all storage including auth flags
     localStorage.clear();
     sessionStorage.clear();
@@ -109,14 +123,16 @@ const AdminLayoutContent: React.FC = () => {
     // Clear all cookies to ensure Microsoft session is terminated
     clearAllCookies();
 
-    // Redirect to OAuth2 logout to clear the OAuth session
-    // This will log out from Microsoft and redirect back to login page
-    window.location.href = `/oauth2/sign_out?rd=${encodeURIComponent('/login')}`;
+    // Force immediate redirect to login page using replace
+    // This prevents the user from going back to protected pages
+    window.location.replace('/login');
   };
 
   // Protect against manual URL changes
+  // Note: Only check isAuthenticated here, not isAuthorized
+  // Authorization is checked separately in this component after API call completes
   const { safeNavigate } = useUrlProtection({
-    isAuthenticated: isAuthenticated && isAuthorized,
+    isAuthenticated: isAuthenticated,
     onLogout: handleLogout,
   });
 
@@ -155,6 +171,15 @@ const AdminLayoutContent: React.FC = () => {
         </div>
       </div>
     );
+  }
+
+  // After checking auth, if user is not authorized (not admin/super_admin), redirect to chat
+  // IMPORTANT: Only check authorization AFTER API call completes (when isCheckingAuth is false)
+  if (!isAuthorized) {
+    // Don't clear storage here - user is authenticated but just not an admin
+    // Redirect to HR chat page instead
+    navigate('/ja', { replace: true });
+    return null;
   }
 
   return (

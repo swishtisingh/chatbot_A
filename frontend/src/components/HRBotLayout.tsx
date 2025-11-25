@@ -6,6 +6,7 @@ import WelcomeScreen from "./WelcomeScreen";
 import InactiveUserAlert from "./InactiveUserAlert";
 import { setCurrentSessionId, apiService } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
+import { useUrlProtection } from "@/hooks/useUrlProtection";
 
 interface WelcomeScreenRef {
   loadSessionMessages: (sessionData: any) => void;
@@ -39,6 +40,21 @@ const HRBotLayout = ({
   const [showInactiveAlert, setShowInactiveAlert] = useState(false);
   const welcomeScreenRef = useRef<WelcomeScreenRef>();
   const sidebarRef = useRef<SidebarRef>();
+
+  // Get authentication status
+  const isAuthenticated = localStorage.getItem('isAuthenticated') === 'true';
+
+  // Protect against manual URL changes
+  // Use the parent's onLogout handler which properly updates App state
+  const { safeNavigate } = useUrlProtection({
+    isAuthenticated: isAuthenticated,
+    onLogout: propOnLogout || (() => {
+      console.log('HRBotLayout: No logout handler provided, using fallback');
+      localStorage.clear();
+      sessionStorage.clear();
+      window.location.replace('/login');
+    }),
+  });
 
   // Reset chat_id on page load/refresh
   useEffect(() => {
@@ -83,12 +99,20 @@ const HRBotLayout = ({
         if (createUserResponse.success && createUserResponse.data) {
           const role = createUserResponse.data.role ?? null;
           const isActive = createUserResponse.data.active ?? 1;
-          sessionStorage.setItem('userRole', role === null ? '' : role);
+
+          // Only update userRole if we got a valid role from API
+          // Don't overwrite existing role with null/empty
+          if (role !== null && role !== '') {
+            sessionStorage.setItem('userRole', role);
+            // console.log('HRBotLayout: User role updated:', role);
+          } else {
+            // Keep existing role if API returns null/empty
+            // console.log('HRBotLayout: Keeping existing role, API returned:', role);
+          }
+
           sessionStorage.setItem('isUserActive', String(isActive));
-          // console.log('HRBotLayout: User role/active status refreshed from createUser call:', {
-          //   role,
-          //   isActive
-          // });
+          // console.log('HRBotLayout: User active status:', isActive);
+
           // Dispatch custom event to notify other components
           window.dispatchEvent(new CustomEvent('userDataUpdated'));
         }
@@ -108,9 +132,9 @@ const HRBotLayout = ({
         setSelectedLanguage(newLanguage);
         // Update URL based on the new language
         if (newLanguage === "Japanese") {
-          navigate("/ja", { replace: true });
+          safeNavigate("/ja", { replace: true });
         } else {
-          navigate("/en", { replace: true });
+          safeNavigate("/en", { replace: true });
         }
       }
     };
@@ -122,7 +146,7 @@ const HRBotLayout = ({
       window.removeEventListener('languageChange', handleLanguageChangeFromStorage);
       window.removeEventListener('storage', handleLanguageChangeFromStorage);
     };
-  }, [selectedLanguage, navigate]);
+  }, [selectedLanguage, safeNavigate]);
 
   // Set language based on URL
   useEffect(() => {
@@ -139,9 +163,9 @@ const HRBotLayout = ({
       // Redirect to the language stored in localStorage or default Japanese
       const langToUse = storedLanguage || "Japanese";
       if (langToUse === "Japanese") {
-        navigate("/ja", { replace: true });
+        safeNavigate("/ja", { replace: true });
       } else {
-        navigate("/en", { replace: true });
+        safeNavigate("/en", { replace: true });
       }
       return;
     }
@@ -151,9 +175,9 @@ const HRBotLayout = ({
       // If stored language differs from URL, update URL to match stored language
       if (storedLanguage && storedLanguage !== targetLanguage) {
         if (storedLanguage === "Japanese") {
-          navigate("/ja", { replace: true });
+          safeNavigate("/ja", { replace: true });
         } else {
-          navigate("/en", { replace: true });
+          safeNavigate("/en", { replace: true });
         }
         return;
       }
@@ -169,7 +193,7 @@ const HRBotLayout = ({
         document.title = 'Jinji-san - HR Chatbot';
       }
     }
-  }, [location.pathname, navigate]);
+  }, [location.pathname, safeNavigate]);
 
   // Check if device is mobile
   useEffect(() => {
@@ -219,9 +243,9 @@ const HRBotLayout = ({
 
     // Update URL based on language
     if (language === "Japanese") {
-      navigate("/ja");
+      safeNavigate("/ja");
     } else {
-      navigate("/en");
+      safeNavigate("/en");
     }
   };
 
