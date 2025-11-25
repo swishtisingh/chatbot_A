@@ -190,10 +190,19 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             if (createUserResponse.success && createUserResponse.data) {
               const role = createUserResponse.data.role ?? null;
               const isActive = createUserResponse.data.active ?? 1;
-              sessionStorage.setItem('userRole', role === null ? '' : role);
+
+              // Only update userRole if we got a valid role from API
+              // Don't overwrite existing role with null/empty
+              if (role !== null && role !== '') {
+                sessionStorage.setItem('userRole', role);
+                setUserRole(role);
+                // console.log('HRBotHeader: Local dev - User role set to:', role);
+              } else {
+                // Keep existing role if API returns null/empty
+                // console.log('HRBotHeader: Local dev - Keeping existing role, API returned:', role);
+              }
+
               sessionStorage.setItem('isUserActive', String(isActive));
-              setUserRole(role === null ? '' : role);
-              // console.log('HRBotHeader: Local dev - User role set to:', role);
               // console.log('HRBotHeader: Local dev - User active status set to:', isActive);
 
               // Check if user is inactive (from active field)
@@ -265,14 +274,23 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 return;
               }
 
-              // Store role and active status in session storage (even if null)
+              // Store role and active status in session storage
               if (createUserResponse.success && createUserResponse.data) {
                 const role = createUserResponse.data.role ?? null;
                 const isActive = createUserResponse.data.active ?? 1;
-                sessionStorage.setItem('userRole', role === null ? '' : role);
+
+                // Only update userRole if we got a valid role from API
+                // Don't overwrite existing role with null/empty
+                if (role !== null && role !== '') {
+                  sessionStorage.setItem('userRole', role);
+                  setUserRole(role);
+                  // console.log('HRBotHeader: User role stored in session storage:', role);
+                } else {
+                  // Keep existing role if API returns null/empty
+                  // console.log('HRBotHeader: Keeping existing role, API returned:', role);
+                }
+
                 sessionStorage.setItem('isUserActive', String(isActive));
-                setUserRole(role === null ? '' : role);
-                // console.log('HRBotHeader: User role stored in session storage:', role);
                 // console.log('HRBotHeader: User active status stored in session storage:', isActive);
 
                 // Check if user is inactive (from active field)

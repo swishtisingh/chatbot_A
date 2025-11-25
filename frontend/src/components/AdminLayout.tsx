@@ -80,10 +80,18 @@ const AdminLayoutContent: React.FC = () => {
               return;
             }
 
-            sessionStorage.setItem('userRole', role === null ? '' : role);
+            // Only update userRole if we got a valid role from API
+            // Don't overwrite existing role with null/empty
+            if (role !== null && role !== '') {
+              sessionStorage.setItem('userRole', role);
+              setUserRole(role);
+              // console.log('AdminLayout: User role updated to:', role);
+            } else {
+              // Keep existing role if API returns null/empty
+              // console.log('AdminLayout: Keeping existing role, API returned:', role);
+            }
+
             sessionStorage.setItem('isUserActive', String(isActive));
-            setUserRole(role);
-            // console.log('AdminLayout: User role updated to:', role);
           }
         }
       } catch (error) {

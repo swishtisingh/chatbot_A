@@ -83,12 +83,20 @@ const HRBotLayout = ({
         if (createUserResponse.success && createUserResponse.data) {
           const role = createUserResponse.data.role ?? null;
           const isActive = createUserResponse.data.active ?? 1;
-          sessionStorage.setItem('userRole', role === null ? '' : role);
+
+          // Only update userRole if we got a valid role from API
+          // Don't overwrite existing role with null/empty
+          if (role !== null && role !== '') {
+            sessionStorage.setItem('userRole', role);
+            // console.log('HRBotLayout: User role updated:', role);
+          } else {
+            // Keep existing role if API returns null/empty
+            // console.log('HRBotLayout: Keeping existing role, API returned:', role);
+          }
+
           sessionStorage.setItem('isUserActive', String(isActive));
-          // console.log('HRBotLayout: User role/active status refreshed from createUser call:', {
-          //   role,
-          //   isActive
-          // });
+          // console.log('HRBotLayout: User active status:', isActive);
+
           // Dispatch custom event to notify other components
           window.dispatchEvent(new CustomEvent('userDataUpdated'));
         }
