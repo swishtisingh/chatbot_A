@@ -311,6 +311,22 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     loadUserInfo();
   }, []);
 
+  // Listen for userDataUpdated event from HRBotLayout
+  useEffect(() => {
+    const handleUserDataUpdated = () => {
+      const updatedRole = sessionStorage.getItem('userRole');
+      if (updatedRole !== null) {
+        setUserRole(updatedRole);
+        // console.log("HRBotHeader: Updated user role from userDataUpdated event:", updatedRole);
+      }
+    };
+
+    window.addEventListener('userDataUpdated', handleUserDataUpdated);
+    return () => {
+      window.removeEventListener('userDataUpdated', handleUserDataUpdated);
+    };
+  }, []);
+
   // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
