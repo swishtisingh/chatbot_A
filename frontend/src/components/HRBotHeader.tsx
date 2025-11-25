@@ -208,19 +208,25 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
                 return;
               }
             } else {
-              // Fallback on error
-              sessionStorage.setItem('userRole', '');
-              sessionStorage.setItem('isUserActive', '1');
-              setUserRole('');
-              // console.log('HRBotHeader: Local dev - User role set to empty (fallback)');
+              // Fallback on error - keep existing role if available, don't overwrite
+              const existingRole = sessionStorage.getItem('userRole');
+              if (!existingRole) {
+                sessionStorage.setItem('userRole', '');
+                sessionStorage.setItem('isUserActive', '1');
+                setUserRole('');
+              }
+              // console.log('HRBotHeader: Local dev - Keeping existing role or setting empty (fallback)');
             }
           } catch (createUserError) {
             console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Set default values on error
-            sessionStorage.setItem('userRole', '');
-            sessionStorage.setItem('isUserActive', '1');
-            setUserRole('');
-            // console.log('HRBotHeader: Local dev - User role set to empty (error fallback)');
+            // Keep existing role on error - don't overwrite with empty string
+            const existingRole = sessionStorage.getItem('userRole');
+            if (!existingRole) {
+              sessionStorage.setItem('userRole', '');
+              sessionStorage.setItem('isUserActive', '1');
+              setUserRole('');
+            }
+            // console.log('HRBotHeader: Local dev - Keeping existing role on error');
           }
 
           return;
