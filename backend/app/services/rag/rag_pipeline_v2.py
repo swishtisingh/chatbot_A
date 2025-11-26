@@ -134,7 +134,7 @@ class RAGPipeline:
         query: str,
         top_k: int = 10,
         language: Optional[str] = None,
-        use_semantic: bool = True,
+        use_semantic: bool = False,
     ) -> List[SearchResult]:
         """Run hybrid retrieval (vector + keyword; optional semantic ranking)."""
         start_time = time.time()

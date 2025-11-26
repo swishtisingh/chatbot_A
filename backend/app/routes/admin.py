@@ -348,7 +348,19 @@ def insights_summary(
         ws.set_column(1, 1, 12)
         wb.close()
         buf.seek(0)
-        fname = f"top_queries_{(summary['window']['lang'] or 'all')}_{view}.xlsx"
+        window_info = summary["window"]
+        parts = [
+            "top_queries",
+            (window_info["lang"] or "all"),
+            view,
+        ]
+        if window_info.get("year"):
+            parts.append(str(window_info["year"]))
+        if window_info.get("month"):
+            parts.append(f"m{int(window_info['month']):02d}")
+        if window_info.get("week"):
+            parts.append(f"w{int(window_info['week'])}")
+        fname = "_".join(parts) + ".xlsx"
         return StreamingResponse(
             buf,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
