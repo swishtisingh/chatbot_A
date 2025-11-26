@@ -161,6 +161,15 @@ const AdminLayoutContent: React.FC = () => {
     window.dispatchEvent(new Event('languageChange'));
   };
 
+  // Update document title when language changes
+  useEffect(() => {
+    if (selectedLanguage === 'Japanese') {
+      document.title = 'じんじさん - 管理ダッシュボード';
+    } else {
+      document.title = 'Jinji-san - Admin Dashboard';
+    }
+  }, [selectedLanguage]);
+
   // Show loading while checking auth
   if (isCheckingAuth) {
     return (
