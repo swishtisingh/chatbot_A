@@ -39,6 +39,15 @@ def load_clean_json_as_documents(file_path: Union[str, Path]) -> List[Document]:
     with open(file_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
+    # Determine language from filename (more reliable than auto-detection)
+    filename = file_path.stem.lower()
+    if "-jp" in filename or "-ja" in filename or "japan" in filename:
+        file_language = "ja"
+    elif "-en" in filename or "english" in filename:
+        file_language = "en"
+    else:
+        file_language = None  # Will use auto-detection
+
     docs = []
 
     for item in data:
@@ -49,10 +58,14 @@ def load_clean_json_as_documents(file_path: Union[str, Path]) -> List[Document]:
         if not answer:
             continue
 
-        try:
-            language = detect(answer) if answer else "unknown"
-        except Exception:
-            language = "unknown"
+        # Use filename-based language if available, otherwise auto-detect
+        if file_language:
+            language = file_language
+        else:
+            try:
+                language = detect(answer) if answer else "unknown"
+            except Exception:
+                language = "unknown"
 
         question_text = " | ".join(questions) if questions else ""
         searchable_content = f"{question_text}\n\n{answer}" if question_text else answer
