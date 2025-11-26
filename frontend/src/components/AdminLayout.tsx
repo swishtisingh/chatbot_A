@@ -177,8 +177,8 @@ const AdminLayoutContent: React.FC = () => {
   // IMPORTANT: Only check authorization AFTER API call completes (when isCheckingAuth is false)
   if (!isAuthorized) {
     // Don't clear storage here - user is authenticated but just not an admin
-    // Redirect to HR chat page instead
-    navigate('/ja', { replace: true });
+    // Redirect to HR chat page instead using safeNavigate
+    safeNavigate('/ja', { replace: true });
     return null;
   }
 

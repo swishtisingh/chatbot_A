@@ -1,6 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import SafeNavLink from './SafeNavLink';
+import SafeNavLink, { useSafeNavigate } from './SafeNavLink';
 import { Button } from '@/components/ui/button';
 import HRLogo from '@/assets/hr_logo.svg';
 import MenuToggle from '@/assets/Menu.svg';
@@ -19,7 +18,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
   // When on mobile, always render the expanded UI (overlay)
   const expanded = isMobile ? true : isExpanded;
   const { t } = useTranslation(selectedLanguage);
-  const navigate = useNavigate();
+  const safeNavigate = useSafeNavigate();
 
   const baseClass = isMobile
     ? 'fixed left-0 top-0 h-full z-50 w-[18rem] border-r border-gray-200 bg-white'
@@ -72,7 +71,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
                 src={HRLogo}
                 alt="Admin"
                 className="h-[42px] cursor-pointer hover:opacity-80 transition-opacity"
-                onClick={() => navigate('/en')}
+                onClick={() => safeNavigate('/en')}
               />
             </div>
           )}
