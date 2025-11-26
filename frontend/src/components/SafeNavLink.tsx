@@ -20,10 +20,13 @@ export const markNavigationAsSafe = (targetPath?: string) => {
   // console.log('🔐 Navigation marked as SAFE', targetPath ? `to: ${targetPath}` : '');
   isSafeNavigating = true;
 
-  // Store authorized path if provided
+  // Store authorized full URL if provided (pathname + search + hash)
   if (targetPath) {
+    // Update the new key that tracks full URL
+    sessionStorage.setItem('hr_authorized_full_url', targetPath);
+    // Also update the old key for backward compatibility
     sessionStorage.setItem('hr_authorized_path', targetPath);
-    // console.log('📝 Stored authorized path in sessionStorage:', targetPath);
+    // console.log('📝 Stored authorized URL in sessionStorage:', targetPath);
   }
 
   if (navTimeout) {

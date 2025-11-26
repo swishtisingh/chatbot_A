@@ -161,6 +161,15 @@ const AdminLayoutContent: React.FC = () => {
     window.dispatchEvent(new Event('languageChange'));
   };
 
+  // Update document title when language changes
+  useEffect(() => {
+    if (selectedLanguage === 'Japanese') {
+      document.title = 'じんじさん - 管理ダッシュボード';
+    } else {
+      document.title = 'Jinji-san - Admin Dashboard';
+    }
+  }, [selectedLanguage]);
+
   // Show loading while checking auth
   if (isCheckingAuth) {
     return (
@@ -177,8 +186,8 @@ const AdminLayoutContent: React.FC = () => {
   // IMPORTANT: Only check authorization AFTER API call completes (when isCheckingAuth is false)
   if (!isAuthorized) {
     // Don't clear storage here - user is authenticated but just not an admin
-    // Redirect to HR chat page instead
-    navigate('/ja', { replace: true });
+    // Redirect to HR chat page instead using safeNavigate
+    safeNavigate('/ja', { replace: true });
     return null;
   }
 

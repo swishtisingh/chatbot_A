@@ -92,24 +92,15 @@ export const useUrlProtection = ({
 
     // STRICT CHECK: If current full URL doesn't match authorized URL exactly, check if navigation is safe
     if (authorizedUrl !== currentFullUrl) {
-      // Extract just the pathname for checking navigation between authenticated areas
-      const authorizedPath = authorizedUrl?.split('?')[0].split('#')[0];
-      const currentPath = location.pathname;
-
-      // Check if this is navigation between authenticated areas (admin <-> chat)
-      // ONLY allow this if there are NO query params or hash
-      const hasQueryOrHash = location.search || location.hash;
-      const isAdminToChat = authorizedPath?.startsWith('/admin') && (currentPath === '/ja' || currentPath === '/en') && !hasQueryOrHash;
-      const isChatToAdmin = (authorizedPath === '/ja' || authorizedPath === '/en') && currentPath.startsWith('/admin') && !hasQueryOrHash;
-      const isAuthenticatedNavigation = isAdminToChat || isChatToAdmin;
-
       console.log('🔍 URL MISMATCH - Checking authorization');
       console.log('  authorizedUrl:', authorizedUrl, 'currentUrl:', currentFullUrl);
-      console.log('  hasQueryOrHash:', hasQueryOrHash);
-      console.log('  isAdminToChat:', isAdminToChat, 'isChatToAdmin:', isChatToAdmin);
-      console.log('  isAuthenticatedNavigation:', isAuthenticatedNavigation);
+      console.log('  isSafeNavigating:', isSafeNavigating);
+      console.log('  isNavLinkSafe:', getNavigationSafetyStatus());
 
-      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus() || isAuthenticatedNavigation;
+      // ONLY allow navigation if it was done through safeNavigate or SafeNavLink
+      // Remove the exception for admin <-> chat navigation
+      // ANY manual URL change should trigger logout
+      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus();
 
       if (!isAuthorized) {
         // UNAUTHORIZED NAVIGATION DETECTED!
