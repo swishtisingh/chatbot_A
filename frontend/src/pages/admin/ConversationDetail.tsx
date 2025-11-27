@@ -27,6 +27,7 @@ export default function ConversationDetail() {
   const adminEmail = getAdminEmail();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
+  const langCode = selectedLanguage === "Japanese" ? "ja" : "en";
 
   // Render helper to enhance and safely display HTML or plain text content from bot
   const processHtml = (raw: string) => {
@@ -478,7 +479,7 @@ export default function ConversationDetail() {
                 if (!chatId) return;
                 setLoading(true);
                 try {
-                  await exportMessages({ session_id: String(chatId), adminEmail: adminEmail });
+                  await exportMessages({ session_id: String(chatId), adminEmail: adminEmail, lang: langCode });
                 } finally {
                   setLoading(false);
                 }

@@ -710,6 +710,16 @@ export default function DashboardPage() {
             <button className="rounded-md border border-gray-200 px-3 py-1 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-60 disabled:cursor-not-allowed" aria-label="download" disabled={loading} onClick={async () => {
               try {
                 setLoading(true);
+                const countHeader = filterLang === "ja" ? "カウント" : "Count";
+                const nameParts = [
+                  "top_queries",
+                  filterYear,
+                  filterView,
+                  filterView !== "yearly" ? `m${filterMonth}` : undefined,
+                  filterView === "weekly" && filterWeekRange?.label ? `w${filterWeekRange.label}` : undefined,
+                  filterLang,
+                ].filter(Boolean);
+                const downloadName = `${nameParts.join("_")}.csv`;
                 const params = {
                   view: filterView,
                   year: filterYear,
@@ -718,6 +728,8 @@ export default function DashboardPage() {
                   lang: filterLang,
                   active_window_seconds: 120,
                   adminEmail: adminEmail,
+                  fileName: downloadName,
+                  countHeader,
                 } as any;
                 // Optional non-download hit (mirror first curl)
                 await getDashboardSummary8010(params);

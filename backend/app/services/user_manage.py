@@ -211,7 +211,12 @@ def export_all_sessions(
     date_fmt = wb.add_format({"border": 1, "num_format": "dd/mm/yyyy", "valign": "top"})
     number_fmt = wb.add_format({"border": 1, "valign": "top"})
 
-    headers = ["Chat Title", "Date", "Positive Ratings", "Negative Ratings"]
+    headers_map = {
+        "en": ["Chat Title", "Date", "Positive Ratings", "Negative Ratings"],
+        "ja": ["チャットタイトル", "日付", "ポジティブ評価", "ネガティブ評価"],
+    }
+    lang_key = "ja" if lang_norm in {"ja", "jp"} else "en"
+    headers = headers_map.get(lang_key, headers_map["en"])
     for col, header in enumerate(headers):
         ws.write(0, col, header, header_fmt)
 
@@ -380,8 +385,14 @@ def _extract_links(text: str) -> tuple[str, list[tuple[str, str]]]:
     return text, links
 
 
-def export_all_messages(session_id: str):
-    query = text("""
+def export_all_messages(session_id: str, lang: str | None = None):
+    """
+    Export all messages for a session to XLSX.
+    - Localizes headers/status based on lang (en/ja)
+    - Falls back to first message snippet as title if session title is empty
+    """
+    query = text(
+        """
         SELECT
             m.role,
             m.MESSAGE_TEXT,
@@ -392,16 +403,33 @@ def export_all_messages(session_id: str):
         LEFT JOIN feedback f ON m.id = f.message_id
         WHERE m.session_id = :session_id
         ORDER BY m.created_utc ASC, m.id ASC
-    """)
+        """
+    )
     session_title = text("select title from sessions where session_id = :session_id")
     with ENGINE.begin() as conn:
         rows = conn.execute(query, {"session_id": session_id}).mappings().all()
         title_row = conn.execute(session_title, {"session_id": session_id}).mappings().first()
+
     export_title = ""
     if title_row:
         export_title = (title_row.get("title") or "").strip()
+
+    # Derive a fallback title from the first non-empty message
     if not export_title:
-        export_title = session_id
+        for msg_row in rows:
+            raw_html = msg_row.get("message_html")
+            raw_text = msg_row.get("MESSAGE_TEXT") or ""
+            source_text = raw_html or raw_text
+            cleaned_source, _ = _extract_links(source_text or "")
+            snippet = _html_to_excel_text(cleaned_source).strip()
+            if snippet:
+                export_title = snippet.replace("\\n", " ")
+                if len(export_title) > 60:
+                    export_title = export_title[:60].rstrip() + "…"
+                break
+    if not export_title:
+        export_title = "conversation"
+
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
     ws = wb.add_worksheet("Conversation")
@@ -414,10 +442,23 @@ def export_all_messages(session_id: str):
     bot_link_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
     user_link_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
 
-    ws.write(0, 0, "Conversation", hdr)
-    ws.write(0, 1, "Comments", hdr)
-    ws.write(0, 2, "Status", hdr)
-    ws.write(0, 3, "Links", hdr)
+    lang_norm = (lang or "en").strip().lower()
+    header_map = {
+        "en": ["Conversation", "Remarks", "Status", "Links"],
+        "ja": ["\\u4f1a\\u8a71", "\\u5099\\u8003", "\\u30b9\\u30c6\\u30fc\\u30bf\\u30b9", "\\u30ea\\u30f3\\u30af"],
+    }
+    status_map = {
+        "en": {"success": "Success", "failed": "Failed"},
+        "ja": {"success": "\\u6210\\u529f", "failed": "\\u5931\\u6557"},
+    }
+    lang_key = "ja" if lang_norm in {"ja", "jp"} else "en"
+    headers = header_map.get(lang_key, header_map["en"])
+    status_labels = status_map.get(lang_key, status_map["en"])
+
+    ws.write(0, 0, headers[0], hdr)
+    ws.write(0, 1, headers[1], hdr)
+    ws.write(0, 2, headers[2], hdr)
+    ws.write(0, 3, headers[3], hdr)
 
     ws.set_column(0, 0, 80)
     ws.set_column(1, 1, 30)
@@ -434,7 +475,7 @@ def export_all_messages(session_id: str):
         source_text = raw_html or raw_text
         cleaned_source, links = _extract_links(source_text or "")
         message_body = _html_to_excel_text(cleaned_source)
-        status = "Failed" if int(row.get("is_failed") or 0) else "Success"
+        status = status_labels["failed"] if int(row.get("is_failed") or 0) else status_labels["success"]
         fmt = bot_fmt if is_bot else user_fmt
         meta_fmt = bot_meta_fmt if is_bot else user_meta_fmt
         link_fmt = bot_link_fmt if is_bot else user_link_fmt
@@ -465,10 +506,10 @@ def export_all_messages(session_id: str):
                 ws.write_url(row_idx, 3, url, link_fmt, label or url)
                 row_idx += 1
 
-
     wb.close()
     buf.seek(0)
     return buf.getvalue(), export_title
+
 
 def get_filtered_chats_(chat_id: str | None,
                         to_date: datetime,
