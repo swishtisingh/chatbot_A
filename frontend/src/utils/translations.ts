@@ -363,7 +363,7 @@ export const translations = {
     member: "メンバー",
 
     // Common
-    exportButton: "エクスポート",
+    exportButton: "抽出",
 
     // Conversation Detail
     conversation: "会話",
