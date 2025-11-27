@@ -149,8 +149,10 @@ export const useUrlProtection = ({
     }
 
     const handlePopState = (event: PopStateEvent) => {
-      // Get the current URL after popstate
-      const currentFullUrl = location.pathname + location.search + location.hash;
+      // IMPORTANT: Use window.location instead of React Router's location
+      // because popstate fires BEFORE React Router updates its location state
+      const currentPath = window.location.pathname;
+      const currentFullUrl = currentPath + window.location.search + window.location.hash;
       const authorizedUrl = sessionStorage.getItem(AUTHORIZED_URL_KEY);
 
       console.log('🔙 Browser back/forward detected');
@@ -159,7 +161,6 @@ export const useUrlProtection = ({
 
       // Allow back/forward navigation within the same app section
       // For example, allow navigation within /admin/* or between /ja and /en
-      const currentPath = location.pathname;
       const isAdminPath = currentPath.startsWith('/admin');
       const isChatPath = currentPath === '/ja' || currentPath === '/en';
 
