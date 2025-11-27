@@ -648,9 +648,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             setChatMessages((prev) => [...prev, assistantResponse]);
           } else {
             // Handle API failure - show fallback response
+            const fallbackMessage = selectedLanguage === "Japanese"
+              ? "お問い合わせいただきありがとうございます。大変恐縮ですが、ご質問の内容を正確に理解できませんでした。お手数ですが、もう少し詳しくご説明いただくか、言い換えていただけますでしょうか。より適切にサポートさせていただきます。"
+              : "Thank you for contacting us. I'm very sorry, but I couldn't understand your question correctly. I apologize for the inconvenience, but could you please explain it in more detail or rephrase it? We will support you more appropriately.";
+
             const fallbackResponse = {
               type: "assistant",
-              content: `Thank you for your question: "${currentMessage}". I'm here to help you with that. Let me provide you with the relevant information.`,
+              content: fallbackMessage,
               timestamp: Date.now(),
             };
             setChatMessages((prev) => [...prev, fallbackResponse]);
@@ -658,9 +662,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         } catch (error) {
           console.error("Error asking question:", error);
           // Handle error - show error response
+          const errorMessage = selectedLanguage === "Japanese"
+            ? "お問い合わせいただきありがとうございます。大変恐縮ですが、ご質問の内容を正確に理解できませんでした。お手数ですが、もう少し詳しくご説明いただくか、言い換えていただけますでしょうか。より適切にサポートさせていただきます。"
+            : "Thank you for contacting us. I'm very sorry, but I couldn't understand your question correctly. I apologize for the inconvenience, but could you please explain it in more detail or rephrase it? We will support you more appropriately.";
+
           const errorResponse = {
             type: "assistant",
-            content: `I'm sorry, I encountered an error while processing your question: "${currentMessage}". Please try again.`,
+            content: errorMessage,
             timestamp: Date.now(),
           };
           setChatMessages((prev) => [...prev, errorResponse]);
@@ -750,9 +758,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             }
           } else {
             // Handle API failure - show fallback response and no subcategories
+            const fallbackMessage = selectedLanguage === "Japanese"
+              ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+              : "Thank You for the selection. But I apologize for the inconvenience.";
+
             const fallbackResponse = {
               type: "assistant",
-              content: `You've selected "${buttonText}". I'm here to help you with that.`,
+              content: fallbackMessage,
               timestamp: Date.now(),
             };
             setChatMessages((prev) => [...prev, fallbackResponse]);
@@ -761,9 +773,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         } catch (error) {
           console.error("Error fetching subcategories:", error);
           // Handle error - show fallback response
+          const errorMessage = selectedLanguage === "Japanese"
+            ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+            : "Thank You for the selection. But I apologize for the inconvenience.";
+
           const errorResponse = {
             type: "assistant",
-            content: `You've selected "${buttonText}". I'm here to help you with that.`,
+            content: errorMessage,
             timestamp: Date.now(),
           };
           setChatMessages((prev) => [...prev, errorResponse]);
@@ -806,9 +822,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             setChatMessages((prev) => [...prev, response]);
           } else {
             // Handle API failure
+            const fallbackMessage = selectedLanguage === "Japanese"
+              ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+              : "Thank You for the selection. But I apologize for the inconvenience.";
+
             const fallbackResponse = {
               type: "assistant",
-              content: `You've selected "${buttonText}" under ${selectedCategory}. How can I assist you with this specific topic?`,
+              content: fallbackMessage,
               timestamp: Date.now(),
             };
             setChatMessages((prev) => [...prev, fallbackResponse]);
@@ -817,9 +837,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         } catch (error) {
           console.error("Error fetching questions:", error);
           // Handle error - show fallback response
+          const errorMessage = selectedLanguage === "Japanese"
+            ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+            : "Thank You for the selection. But I apologize for the inconvenience.";
+
           const errorResponse = {
             type: "assistant",
-            content: `You've selected "${buttonText}" under ${selectedCategory}. How can I assist you with this specific topic?`,
+            content: errorMessage,
             timestamp: Date.now(),
           };
           setChatMessages((prev) => [...prev, errorResponse]);
@@ -855,11 +879,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             const processed = processMessageContent(processedHtml);
 
             // Create assistant response with processed content
+            const defaultMessage = selectedLanguage === "Japanese"
+              ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+              : "Thank You for the selection. But I apologize for the inconvenience.";
+
             const assistantResponse = {
               type: "assistant",
-              content:
-                processed.content ||
-                `Thank you for your question: "${buttonText}". Let me provide you with the relevant information.`,
+              content: processed.content || defaultMessage,
               timestamp: Date.now(),
               isHtml: processed.isHtml, // Use the isHtml value from processed result
               matchedQuestion: matched_question || buttonText, // Store the matched question for reference
@@ -868,9 +894,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             setChatMessages((prev) => [...prev, assistantResponse]);
           } else {
             // Handle API failure - show fallback response
+            const fallbackMessage = selectedLanguage === "Japanese"
+              ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+              : "Thank You for the selection. But I apologize for the inconvenience.";
+
             const fallbackResponse = {
               type: "assistant",
-              content: `Thank you for your question: "${buttonText}". Let me provide you with the relevant information and steps to help you with this query.`,
+              content: fallbackMessage,
               timestamp: Date.now(),
             };
             setChatMessages((prev) => [...prev, fallbackResponse]);
@@ -878,9 +908,13 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
         } catch (error) {
           console.error("Error fetching answer:", error);
           // Handle error - show fallback response
+          const errorMessage = selectedLanguage === "Japanese"
+            ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+            : "Thank You for the selection. But I apologize for the inconvenience.";
+
           const errorResponse = {
             type: "assistant",
-            content: `Thank you for your question: "${buttonText}". I'm here to help you with that query.`,
+            content: errorMessage,
             timestamp: Date.now(),
           };
           setChatMessages((prev) => [...prev, errorResponse]);
