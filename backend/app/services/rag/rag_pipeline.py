@@ -360,11 +360,8 @@ def get_answer_rag(
             print("💡 Using RAG pipeline fallback...")
             if session_id:
                 try:
-                    conversation_context = get_context_for_conversation(
-                        session_id, user_messages=1, bot_messages=1
-                    )
-                    if conversation_context:
-                        print(
+                    conversation_context = get_context_for_conversation(session_id)
+                    print(
                             f"\n🧠 Loaded conversation context for session {session_id}:\n{conversation_context}\n"
                         )
                 except Exception as e:
@@ -387,5 +384,6 @@ def get_answer_rag(
             "confidenceScore": 0.0,
             "source": "fallback",
         }
+
 
 
