@@ -5,18 +5,58 @@ import { getNavigationSafetyStatus } from '@/components/SafeNavLink';
 interface UseUrlProtectionOptions {
   isAuthenticated: boolean;
   onLogout: () => void;
+  enabledPaths?: string[]; // Optional: Only monitor these paths (e.g., ['/ja', '/en'] or ['/admin'])
 }
 
 // Global flag to track ONLY safe programmatic navigation
 let isSafeNavigating = false;
 let navigationTimeout: NodeJS.Timeout | null = null;
 
+// Global flag to track browser back/forward navigation
+let isPopStateNavigation = false;
+
 // SessionStorage key for tracking last authorized URL (full URL including search and hash)
 const AUTHORIZED_URL_KEY = 'hr_authorized_full_url';
 
+// Global popstate listener - attach once at module load
+// This ensures popstate is captured BEFORE React Router processes it
+let globalPopStateAttached = false;
+
+if (typeof window !== 'undefined' && !globalPopStateAttached) {
+  globalPopStateAttached = true;
+
+  window.addEventListener('popstate', (event) => {
+    const currentPath = window.location.pathname;
+    const currentFullUrl = currentPath + window.location.search + window.location.hash;
+
+    console.log('🌍🔙 GLOBAL POPSTATE LISTENER FIRED!');
+    console.log('  URL:', currentFullUrl);
+
+    // Set global flags immediately
+    isPopStateNavigation = true;
+    isSafeNavigating = true;
+
+    // Update authorized URL
+    sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
+
+    // Clear flags after navigation completes
+    if (navigationTimeout) {
+      clearTimeout(navigationTimeout);
+    }
+    navigationTimeout = setTimeout(() => {
+      isPopStateNavigation = false;
+      isSafeNavigating = false;
+      console.log('🌍🔓 Global popstate flags cleared');
+    }, 1000);
+  }, { capture: true }); // Use capture phase to fire before React Router
+
+  console.log('🌍 Global popstate listener attached');
+}
+
 export const useUrlProtection = ({
   isAuthenticated,
-  onLogout
+  onLogout,
+  enabledPaths
 }: UseUrlProtectionOptions) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -69,6 +109,56 @@ export const useUrlProtection = ({
     // Get the authorized full URL from sessionStorage
     const authorizedUrl = sessionStorage.getItem(AUTHORIZED_URL_KEY);
 
+    // If enabledPaths is specified, only monitor those paths
+    // BUT: If we're navigating AWAY from an enabled path, we need to handle it gracefully
+    if (enabledPaths && enabledPaths.length > 0) {
+      const isCurrentPathEnabled = enabledPaths.some(path => location.pathname.startsWith(path));
+      const wasLastPathEnabled = authorizedUrl ? enabledPaths.some(path => authorizedUrl.startsWith(path)) : false;
+
+      // If current path is not enabled and last path was not enabled, skip completely
+      if (!isCurrentPathEnabled && !wasLastPathEnabled) {
+        console.log('⏭️ Skipping: neither current nor last path in enabledPaths', location.pathname);
+        return;
+      }
+
+      // If we're navigating away from an enabled path to a disabled path (e.g., /admin -> /ja)
+      // Only allow if it's a safe navigation (browser back/forward or programmatic)
+      if (!isCurrentPathEnabled && wasLastPathEnabled) {
+        // Check if this navigation is authorized
+        const isAuthorized = isSafeNavigating || getNavigationSafetyStatus() || isPopStateNavigation;
+
+        if (isAuthorized) {
+          console.log('✅ Authorized navigation away from enabled path - allowing', location.pathname);
+          sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
+          return;
+        } else {
+          // Manual URL change detected while navigating away - trigger logout
+          console.error('❌ UNAUTHORIZED navigation away from enabled path!', location.pathname);
+          console.error('This hook monitors:', enabledPaths);
+          console.error('Navigation flags:', {
+            isSafeNavigating,
+            isPopStateNavigation,
+            isNavLinkSafe: getNavigationSafetyStatus()
+          });
+
+          // Trigger logout
+          logoutInProgressRef.current = true;
+          localStorage.clear();
+          sessionStorage.clear();
+
+          setTimeout(() => {
+            onLogout();
+          }, 0);
+
+          setTimeout(() => {
+            window.location.replace('/login');
+          }, 50);
+
+          return;
+        }
+      }
+    }
+
     // On first initialization, ONLY set authorized URL if it doesn't exist yet
     if (!hasInitializedRef.current) {
       hasInitializedRef.current = true;
@@ -88,6 +178,7 @@ export const useUrlProtection = ({
     console.log('  Authorized URL:', authorizedUrl);
     console.log('  Current URL:', currentFullUrl);
     console.log('  isSafeNavigating:', isSafeNavigating);
+    console.log('  isPopStateNavigation:', isPopStateNavigation);
     console.log('  isNavLinkSafe:', getNavigationSafetyStatus());
 
     // STRICT CHECK: If current full URL doesn't match authorized URL exactly, check if navigation is safe
@@ -95,18 +186,65 @@ export const useUrlProtection = ({
       console.log('🔍 URL MISMATCH - Checking authorization');
       console.log('  authorizedUrl:', authorizedUrl, 'currentUrl:', currentFullUrl);
       console.log('  isSafeNavigating:', isSafeNavigating);
+      console.log('  isPopStateNavigation:', isPopStateNavigation);
       console.log('  isNavLinkSafe:', getNavigationSafetyStatus());
 
-      // ONLY allow navigation if it was done through safeNavigate or SafeNavLink
-      // Remove the exception for admin <-> chat navigation
-      // ANY manual URL change should trigger logout
-      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus();
+      // Special case: Allow navigation to /login (browser back button from authenticated page)
+      // This is intentional user action to go back to login page
+      if (currentFullUrl === '/login') {
+        console.log('✅ Navigation to /login detected - allowing and triggering logout');
+        // Mark as safe to prevent the main check from blocking
+        isSafeNavigating = true;
+        sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
+
+        // Trigger logout to clear authentication
+        logoutInProgressRef.current = true;
+        localStorage.clear();
+        sessionStorage.clear();
+
+        setTimeout(() => {
+          onLogout();
+        }, 0);
+
+        return;
+      }
+
+      // Check if navigation was done through safe methods (safeNavigate, SafeNavLink, or browser back/forward)
+      const isAuthorized = isSafeNavigating || getNavigationSafetyStatus() || isPopStateNavigation;
+
+      // Special case: Allow navigation between admin routes or between chat routes
+      // ONLY if it was done through safe navigation methods (not manual URL editing)
+      const isCurrentAdmin = currentFullUrl.startsWith('/admin');
+      const isAuthorizedAdmin = authorizedUrl?.startsWith('/admin');
+      const isCurrentChat = currentFullUrl.startsWith('/ja') || currentFullUrl.startsWith('/en');
+      const isAuthorizedChat = authorizedUrl?.startsWith('/ja') || authorizedUrl?.startsWith('/en');
+
+      // Allow transitions within the same section (admin <-> admin, chat <-> chat)
+      // ONLY if authorized (via safe navigation or browser back/forward)
+      if (isAuthorized && ((isCurrentAdmin && isAuthorizedAdmin) || (isCurrentChat && isAuthorizedChat))) {
+        console.log('✅ Authorized navigation within same section detected - allowing');
+        sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
+        return;
+      }
+
+      // Allow navigation from chat to admin or admin to chat (for authorized users)
+      // ONLY if authorized (via safe navigation or browser back/forward)
+      if (isAuthorized && ((isCurrentAdmin && isAuthorizedChat) || (isCurrentChat && isAuthorizedAdmin))) {
+        console.log('✅ Authorized navigation between chat and admin detected - allowing');
+        sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
+        return;
+      }
 
       if (!isAuthorized) {
         // UNAUTHORIZED NAVIGATION DETECTED!
         console.error('❌❌❌ UNAUTHORIZED URL CHANGE DETECTED! ❌❌❌');
         console.error(`Expected URL: ${authorizedUrl}`);
         console.error(`Current URL: ${currentFullUrl}`);
+        console.error('Navigation flags:', {
+          isSafeNavigating,
+          isPopStateNavigation,
+          isNavLinkSafe: getNavigationSafetyStatus()
+        });
         console.error('User manually changed the URL! Logging out immediately!');
 
         // Set logout flag to prevent re-entry
@@ -140,7 +278,7 @@ export const useUrlProtection = ({
       // console.log('✅ URL matches authorized URL - no navigation');
     }
 
-  }, [location, location.pathname, location.search, location.hash, location.key, isAuthenticated, onLogout]);
+  }, [location, location.pathname, location.search, location.hash, location.key, isAuthenticated, onLogout, enabledPaths]);
 
   // Handle browser back/forward buttons
   useEffect(() => {
@@ -154,23 +292,30 @@ export const useUrlProtection = ({
       const currentPath = window.location.pathname;
       const currentFullUrl = currentPath + window.location.search + window.location.hash;
 
-      console.log('🔙 Browser back/forward detected');
+      console.log('🔙🔙🔙 POPSTATE EVENT FIRED! 🔙🔙🔙');
       console.log('  Current URL:', currentFullUrl);
-      console.log('  Allowing all back/forward navigation (Option 2: Most Lenient)');
+      console.log('  EnabledPaths for this hook:', enabledPaths);
+      console.log('  Event:', event);
 
-      // Option 2: Allow ALL back/forward browser navigation
-      // Only block manual URL changes (handled in the main useEffect above)
-      // Mark this navigation as safe
+      // ALWAYS mark popstate as safe, regardless of enabledPaths
+      // This is because browser back/forward should work across all sections
+      isPopStateNavigation = true;
       isSafeNavigating = true;
+
+      // Update the authorized URL immediately
       sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
 
-      // Clear the safe flag after a short delay
+      console.log('  ✅ MARKED AS SAFE GLOBALLY - isPopStateNavigation = true, isSafeNavigating = true');
+
+      // Clear the flags after the navigation completes
       if (navigationTimeout) {
         clearTimeout(navigationTimeout);
       }
       navigationTimeout = setTimeout(() => {
+        isPopStateNavigation = false;
         isSafeNavigating = false;
-      }, 300);
+        console.log('🔓 Popstate flags cleared after timeout');
+      }, 1000); // Increased timeout even more to ensure React Router completes its update
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -181,7 +326,7 @@ export const useUrlProtection = ({
         clearTimeout(navigationTimeout);
       }
     };
-  }, [isAuthenticated, onLogout, location]);
+  }, [isAuthenticated, onLogout, location, enabledPaths]);
 
   return { safeNavigate };
 };

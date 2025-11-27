@@ -46,6 +46,7 @@ const HRBotLayout = ({
 
   // Protect against manual URL changes
   // Use the parent's onLogout handler which properly updates App state
+  // Only monitor chat paths (/ja, /en) - don't interfere with admin routes
   const { safeNavigate } = useUrlProtection({
     isAuthenticated: isAuthenticated,
     onLogout: propOnLogout || (() => {
@@ -54,6 +55,7 @@ const HRBotLayout = ({
       sessionStorage.clear();
       window.location.replace('/login');
     }),
+    enabledPaths: ['/ja', '/en'], // Only monitor chat routes
   });
 
   // Reset chat_id on page load/refresh
