@@ -165,6 +165,15 @@ def ask(
 ) -> AskResponse:
     logger.info("[ASK] hit | lang=%s | top=%s", getattr(req, "lang", None), getattr(req, "top", None))
 
+    # Validate query is not empty or only special characters
+    cleaned_query = req.question.strip()
+    if not cleaned_query or not any(c.isalnum() or c in ' \u3000' for c in cleaned_query):
+        logger.warning("[ASK] Empty or invalid query after cleaning: '%s'", req.question)
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid query. Please provide a valid question with alphanumeric characters."
+        )
+
     def _normalize_source(raw: Optional[str], obj: Optional[dict]) -> str:
         if raw:
             v = str(raw).strip().lower()

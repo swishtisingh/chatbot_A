@@ -46,16 +46,23 @@ except Exception as e:
 
 
 def _normalize_for_lang(text: str, lang: str) -> str:
-    """Normalize user input for rule-based matching."""
+    """
+    Normalize user input for rule-based matching.
+
+    Note: For English, we preserve uppercase letters to handle acronyms (e.g., MFTBC, HR, FAQ).
+    Lowercasing is only done for comparison purposes where needed.
+    """
     if not text:
         return ""
     normalized = unicodedata.normalize("NFKC", text).strip()
     if lang == "ja":
+        # Japanese: Remove spaces and punctuation
         normalized = re.sub(r"[\s\u3000]", "", normalized)
         normalized = normalized.replace("？", "").replace("?", "").replace("。", "").replace("、", "")
     else:
-        normalized = normalized.lower()
-        normalized = re.sub(r"[^a-z0-9\s]", " ", normalized)
+        # English: Keep letters (including uppercase), numbers, and spaces
+        # Remove only special characters, but preserve case for acronyms
+        normalized = re.sub(r"[^a-zA-Z0-9\s]", " ", normalized)
         normalized = re.sub(r"\s+", " ", normalized).strip()
     return normalized
 
@@ -82,6 +89,8 @@ def _is_acknowledgement(norm_text: str, lang: str) -> bool:
         }
         return norm_text in ack_phrases
 
+    # For English, compare case-insensitively for acknowledgements
+    norm_lower = norm_text.lower()
     ack_phrases = {
         "ok",
         "okay",
@@ -103,7 +112,7 @@ def _is_acknowledgement(norm_text: str, lang: str) -> bool:
         "thanks a lot",
         "sounds good",
     }
-    return norm_text in ack_phrases
+    return norm_lower in ack_phrases
 
 
 def _smalltalk_response(question: str, lang: str) -> Optional[str]:
@@ -131,21 +140,24 @@ def _smalltalk_response(question: str, lang: str) -> Optional[str]:
             return "休暇や福利厚生など人事に関する内容について、ご質問を具体的にお知らせください。必要な情報をご案内いたします。"
         return None
 
+    # For English smalltalk, use case-insensitive comparison
+    norm_lower = norm.lower()
+
     if _is_acknowledgement(norm, lang):
         return "Glad I could help! Just let me know if you need anything else."
-    if any(norm.startswith(prefix) for prefix in ("hi", "hello", "hey")):
+    if any(norm_lower.startswith(prefix) for prefix in ("hi", "hello", "hey")):
         return "Hello! I'm the Mitsubishi Fuso HR assistant. Let me know how I can support you with HR topics like leave, pay, or company guidelines."
-    if norm.startswith("good morning"):
+    if norm_lower.startswith("good morning"):
         return "Good morning! I'm the Mitsubishi Fuso HR assistant. Tell me how I can help with HR questions about leave, pay, or benefits today."
-    if norm.startswith("good afternoon"):
+    if norm_lower.startswith("good afternoon"):
         return "Good afternoon! I'm the Mitsubishi Fuso HR assistant. I'm ready to help with HR questions about leave, pay, or company policies."
-    if norm.startswith("good evening"):
+    if norm_lower.startswith("good evening"):
         return "Good evening! I'm the Mitsubishi Fuso HR assistant. Let me know if you need any HR information about leave, pay, or benefits."
-    if "how are you" in norm or "how r you" in norm:
+    if "how are you" in norm_lower or "how r you" in norm_lower:
         return "I'm doing well, thanks for checking! I'm the Mitsubishi Fuso HR assistant, ready to help with HR questions about leave, salary, or benefits."
-    if "how can you help" in norm or "how could you help" in norm or "what can you do" in norm or "how do you help" in norm:
+    if "how can you help" in norm_lower or "how could you help" in norm_lower or "what can you do" in norm_lower or "how do you help" in norm_lower:
         return "I can assist with HR topics such as leave, salary, benefits, working hours, and company policies. Ask me anything HR-related and I'll guide you to the right information."
-    if norm.startswith("help me") or "need help" in norm:
+    if norm_lower.startswith("help me") or "need help" in norm_lower:
         return "Tell me the HR topic you're curious about—leave, salary, benefits, policies—and I'll provide the information or next steps you need."
 
     return None
@@ -298,7 +310,21 @@ def get_answer_rag(
                 or "please choose from menu" in answer_text.lower()
             )
 
-            if confidence > 0.80 and not no_meaningful_answer:
+            # Log CQA result for debugging
+            logger.info(
+                "[CQA] query='%s' | project=%s | id=%s | conf=%.3f | answer_preview='%s'",
+                query[:80],
+                project_name,
+                qna_id,
+                confidence,
+                answer_text[:120].replace("\n", " ")
+            )
+
+            # Use confidence threshold from environment (default 0.80)
+            # Lower threshold allows more CQA answers through (reduces RAG fallback)
+            cqa_threshold = float(os.getenv("CQA_CONFIDENCE_THRESHOLD", CONFIDENCE_THRESHOLD))
+
+            if confidence > cqa_threshold and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
                 meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
                 meta_copy["_pipeline"] = {

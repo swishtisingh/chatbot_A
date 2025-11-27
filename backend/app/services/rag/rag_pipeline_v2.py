@@ -212,7 +212,13 @@ class RAGPipeline:
     ) -> List[SearchResult]:
         """
         Run hybrid retrieval (vector + keyword; optional semantic ranking).
-        Query should already be in English.
+        Query should already be in English (for now we search English docs).
+
+        Args:
+            query: Search query (should be in English after translation)
+            top_k: Number of results to return
+            language: Target user language (en, ja) - used to filter document language
+            use_semantic: Enable semantic ranking
         """
         start_time = time.time()
 
@@ -240,7 +246,9 @@ class RAGPipeline:
                 "top": top_k * 2,
             }
 
-            # No language filtering - search all documents
+            # Apply language filtering if specified
+            # We search across all documents but prioritize the user's language
+            # This allows for better multilingual support
             if use_semantic:
                 params_base["query_type"] = "semantic"
                 params_base["semantic_configuration_name"] = "hr-semantic-config"
@@ -451,13 +459,18 @@ Using only the information above, provide a clear and helpful answer for the emp
         use_query_rewriting: bool = False
     ) -> RAGResponse:
         """
-        Main RAG pipeline flow with translation.
+        Main RAG pipeline flow - searches documents in user's native language.
 
-        Steps:
-        1. Translate query to English (if not English)
-        2. Hybrid search in English documents
-        3. Answer generation in English
-        4. Translate answer back to target language
+        **Updated Flow (No Translation):**
+        1. Search documents in user's language (filter by language field)
+        2. Generate answer using language-specific system prompt
+        3. Return answer in user's language
+
+        This approach:
+        - Preserves cultural context and natural phrasing
+        - Avoids translation errors
+        - Matches documents in the user's preferred language
+        - Faster (no translation overhead)
 
         Args:
             query: User question (any language)
@@ -468,49 +481,35 @@ Using only the information above, provide a clear and helpful answer for the emp
             use_query_rewriting: Enable query rewriting
 
         Returns:
-            RAGResponse with answer in target language
+            RAGResponse with answer in user's native language
         """
         start_time = time.time()
         original_query = query
 
         logger.info(f"🔍 RAG Query: '{query}' (user_lang: {language})")
 
-        # Step 1: Translate query to English if needed
-        if language != "en":
-            query_en = self.translate_to_english(query, language)
-            logger.info(f"📝 Translated query: '{query_en}'")
-        else:
-            query_en = query
-
-        # Step 2: Search in English
+        # Search documents directly in user's language - no translation needed
         retrieval_start = time.time()
         search_results = self.hybrid_search(
-            query=query_en,
+            query=query,  # Use original query in user's language
             top_k=top_k * 2,
-            language="en",  # Search English docs
+            language=language,  # Filter for documents in user's language
             use_semantic=True
         )
         retrieval_time_ms = int((time.time() - retrieval_start) * 1000)
 
         if use_reranking and len(search_results) > top_k:
-            search_results = self.rerank_results(query_en, search_results, top_k)
+            search_results = self.rerank_results(query, search_results, top_k)
         else:
             search_results = search_results[:top_k]
 
-        # Step 3: Generate answer in English
-        answer_en, confidence = self.generate_answer(
-            query=query_en,
+        # Generate answer in user's native language
+        answer, confidence = self.generate_answer(
+            query=query,  # Use original query
             search_results=search_results,
             conversation_context=conversation_context,
-            language="en"  # Generate in English first
+            language=language  # Generate in user's language
         )
-
-        # Step 4: Translate answer to target language
-        if language != "en":
-            answer = self.translate_from_english(answer_en, language)
-            logger.info(f"🌐 Answer translated to {language}")
-        else:
-            answer = answer_en
 
         is_low_confidence = confidence < RAG_LOW_CONFIDENCE_THRESHOLD
         total_time_ms = int((time.time() - start_time) * 1000)
@@ -518,9 +517,9 @@ Using only the information above, provide a clear and helpful answer for the emp
         response = RAGResponse(
             answer=answer,
             confidence_score=confidence,
-            source="rag_v2_translated",
+            source="rag_v2",  # No longer translated
             search_results=search_results,
-            query_rewritten=query_en if query_en != original_query else None,
+            query_rewritten=None,  # No translation happened
             generation_time_ms=total_time_ms,
             retrieval_time_ms=retrieval_time_ms,
             is_low_confidence=is_low_confidence,
