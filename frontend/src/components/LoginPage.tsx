@@ -266,7 +266,10 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   return (
     <>
       {showInactiveAlert && (
-        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
+        <InactiveUserAlert
+          onClose={() => setShowInactiveAlert(false)}
+          selectedLanguage={selectedLanguage}
+        />
       )}
       <div  style={{
               backgroundImage: `url(${Background})`}}

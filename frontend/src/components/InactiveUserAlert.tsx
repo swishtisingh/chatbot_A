@@ -1,16 +1,20 @@
 import React from 'react';
+import { useTranslation } from '@/utils/translations';
 
 interface InactiveUserAlertProps {
   onClose: () => void;
+  selectedLanguage?: string;
 }
 
-const InactiveUserAlert: React.FC<InactiveUserAlertProps> = ({ onClose }) => {
+const InactiveUserAlert: React.FC<InactiveUserAlertProps> = ({ onClose, selectedLanguage }) => {
+  const { t } = useTranslation(selectedLanguage || 'English');
+
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black bg-opacity-50">
       <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6">
         <div className="text-center">
           <p className="text-lg text-gray-800 mb-6">
-            あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。
+            {t('inactiveUser')}
           </p>
           <button
             onClick={onClose}
