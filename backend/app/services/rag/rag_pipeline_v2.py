@@ -562,7 +562,7 @@ def get_answer_rag(
         if session_id and not conversation_context:
             try:
                 from app.utils.conversation_services import get_context_for_conversation
-                conversation_context = get_context_for_conversation(session_id)
+                conversation_context = get_context_for_conversation(session_id, minutes=10)
 
                 use_query_rewriting = False
             except Exception as e:
