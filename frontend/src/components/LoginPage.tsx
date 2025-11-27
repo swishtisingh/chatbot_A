@@ -52,6 +52,7 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
     // Skip auto-login check if user was previously marked as inactive to prevent infinite loop
     if (sessionStorage.getItem('userMarkedInactive')) {
       // console.log("User was marked as inactive, skipping auto-login check");
+      setShowInactiveAlert(true);
       return;
     }
 
@@ -266,7 +267,14 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
   return (
     <>
       {showInactiveAlert && (
-        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
+        <InactiveUserAlert
+          onClose={() => {
+            setShowInactiveAlert(false);
+            // Clear the inactive marker so user can attempt login again
+            sessionStorage.removeItem('userMarkedInactive');
+          }}
+          selectedLanguage={selectedLanguage}
+        />
       )}
       <div  style={{
               backgroundImage: `url(${Background})`}}

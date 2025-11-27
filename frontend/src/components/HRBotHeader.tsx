@@ -359,7 +359,10 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
   return (
     <>
       {showInactiveAlert && (
-        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
+        <InactiveUserAlert
+          onClose={() => setShowInactiveAlert(false)}
+          selectedLanguage={selectedLanguage}
+        />
       )}
       <header className="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-4 sticky top-0 z-5" style={{zIndex:'20'}}>
       <div className="flex items-center gap-2">

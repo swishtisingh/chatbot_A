@@ -336,7 +336,10 @@ const HRBotLayout = ({
   return (
     <>
       {showInactiveAlert && (
-        <InactiveUserAlert onClose={() => setShowInactiveAlert(false)} />
+        <InactiveUserAlert
+          onClose={() => setShowInactiveAlert(false)}
+          selectedLanguage={selectedLanguage}
+        />
       )}
       <div className="h-screen bg-white flex">
       {/* Left Sidebar - Desktop: Always visible, Mobile: Overlay when open */}

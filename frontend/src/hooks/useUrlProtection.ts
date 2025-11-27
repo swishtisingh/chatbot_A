@@ -149,51 +149,28 @@ export const useUrlProtection = ({
     }
 
     const handlePopState = (event: PopStateEvent) => {
-      // Get the current URL after popstate
-      const currentFullUrl = location.pathname + location.search + location.hash;
-      const authorizedUrl = sessionStorage.getItem(AUTHORIZED_URL_KEY);
+      // IMPORTANT: Use window.location instead of React Router's location
+      // because popstate fires BEFORE React Router updates its location state
+      const currentPath = window.location.pathname;
+      const currentFullUrl = currentPath + window.location.search + window.location.hash;
 
       console.log('🔙 Browser back/forward detected');
       console.log('  Current URL:', currentFullUrl);
-      console.log('  Authorized URL:', authorizedUrl);
+      console.log('  Allowing all back/forward navigation (Option 2: Most Lenient)');
 
-      // Allow back/forward navigation within the same app section
-      // For example, allow navigation within /admin/* or between /ja and /en
-      const currentPath = location.pathname;
-      const isAdminPath = currentPath.startsWith('/admin');
-      const isChatPath = currentPath === '/ja' || currentPath === '/en';
+      // Option 2: Allow ALL back/forward browser navigation
+      // Only block manual URL changes (handled in the main useEffect above)
+      // Mark this navigation as safe
+      isSafeNavigating = true;
+      sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
 
-      // If navigating within allowed sections, mark as safe and update authorized URL
-      if (isAdminPath || isChatPath) {
-        console.log('✅ Browser navigation within allowed section - marking as safe');
-        // Mark this navigation as safe
-        isSafeNavigating = true;
-        sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
-
-        // Clear the safe flag after a short delay
-        if (navigationTimeout) {
-          clearTimeout(navigationTimeout);
-        }
-        navigationTimeout = setTimeout(() => {
-          isSafeNavigating = false;
-        }, 300);
-        return;
+      // Clear the safe flag after a short delay
+      if (navigationTimeout) {
+        clearTimeout(navigationTimeout);
       }
-
-      // If navigating outside allowed sections, log out
-      console.error('❌ Browser back/forward to unauthorized section - logging out');
-      logoutInProgressRef.current = true;
-      localStorage.clear();
-      sessionStorage.clear();
-
-      // Call logout and force redirect
-      setTimeout(() => {
-        onLogout();
-      }, 0);
-
-      setTimeout(() => {
-        window.location.replace('/login');
-      }, 50);
+      navigationTimeout = setTimeout(() => {
+        isSafeNavigating = false;
+      }, 300);
     };
 
     window.addEventListener('popstate', handlePopState);
