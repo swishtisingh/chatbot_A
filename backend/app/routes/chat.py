@@ -140,7 +140,7 @@ def _replace_input_placeholder(text: Optional[str], question: Optional[str]) -> 
         return f"{prefix}Q) {q}"
 
     text = _question_prefix_re.sub(prefix_repl, text)
-    text = _placeholder_re.sub(q, text)
+    text = _placeholder_re.sub(lambda m: q, text)
     return text
 
 
