@@ -166,13 +166,15 @@ def clean_json_file(input_path: Path, output_path: Path) -> Dict[str, int]:
 def main():
     """Clean all JSON data files."""
     script_dir = Path(__file__).parent
-    data_dir = script_dir / 'data'
+    repo_root = Path(__file__).resolve().parents[3]
+    data_dir = repo_root / "data"
+
     output_dir = script_dir / 'data_cleaned'
 
     output_dir.mkdir(exist_ok=True)
 
     files_to_clean = [
-        ('JIniji-san-jp.json', 'jinji-san-jp-clean.json'),
+        ('Jinji-san-jp.json', 'jinji-san-jp-clean.json'),
         ('Jinji-san-en.json', 'jinji-san-en-clean.json'),
     ]
 
