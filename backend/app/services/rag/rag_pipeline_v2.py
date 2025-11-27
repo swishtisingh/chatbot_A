@@ -380,9 +380,11 @@ class RAGPipeline:
 - 質問に直接関係する情報を最優先で伝える
 - ドキュメント内のリンク(URL)はそのまま保持する
 - 手続きや問い合わせ先が分かる場合は明示する
+- ユーザーが挨拶や世間話のみをしている場合、簡潔な友好的な返答で応じ、人事関連の質問をするよう促すこと。無関係な雑談を創作してはならない。
 - 会社を指すときは『当社（三菱ふそう）』と表現し、『御社』『貴社』などは使わない
 - 情報が不足している場合は推測せず、「詳しくは○○をご参照ください」と案内する
 - 時刻（時・分）に関する情報は記載しないこと。本日より前の日付については、歴史的な情報として扱い、年を繰り返さず、「過去のサイクルでの情報」であることを明示して記載すること（例：「過去の情報に基づくと、以前の年では12月4日頃に支給されていました。最新のスケジュールについてはHRに確認してください。」）。本日以降の日付については、ドキュメントに記載されているとおりの表現をそのまま使用してよい。
+- ユーザーが挨拶や世間話だけをしている場合は、1文だけ丁寧に返し、「HRに関するご質問があればお知らせください」と促すこと。雑談内容を新たに作らないこと。
 - タイトルに年が含まれるドキュメントを参照する場合（例：「2022冬季賞与」など）、回答内では年を繰り返さず、「添付ドキュメント内の冬季賞与情報」や「過去年度の冬季賞与」など一般的な表現に置き換えること。ただし、それが過去の情報であることを明示する場合はこの限りではない。
 - 読みやすい日本語で簡潔にまとめ、必要に応じて箇条書きを使う"""
 
@@ -403,6 +405,7 @@ class RAGPipeline:
 - If information is incomplete, point the user back to the relevant source instead of guessing
 - Do not mention any times of day (hours or minutes) in your response. For calendar dates that are earlier than today's date, use them only as historical context: do not repeat the year, and make it explicit that they are from a previous cycle (e.g. "Based on previous information, it has been paid on 4 December in past years. Please confirm the current schedule with HR."). For dates that are on or after today's date, you may repeat them exactly as they appear in the documents.
 - When referring to a document whose title includes a year (e.g. "2022 Winter Bonus"), refer to it generically in your answer (e.g. "the winter bonus information in the linked document" or "a previous year's winter bonus") instead of repeating the year, unless you clearly state that it is historical information.
+- If the user is only making a greeting or small-talk, respond with a one-sentence friendly acknowledgement (varying phrasing so it feels natural) and remind them to ask an HR-related question; do not invent unrelated chit-chat.
 - Keep the response concise, using paragraphs or bullet lists for readability"""
 
             user_prompt = f"""Question: {query}
