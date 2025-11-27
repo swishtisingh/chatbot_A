@@ -159,14 +159,26 @@ export const useUrlProtection = ({
       console.log('  Current URL:', currentFullUrl);
       console.log('  Authorized URL:', authorizedUrl);
 
-      // Allow back/forward navigation within the same app section
-      // For example, allow navigation within /admin/* or between /ja and /en
+      // Allow back/forward navigation within allowed app sections
+      // Allow navigation:
+      // 1. Within /admin/* pages
+      // 2. Within chat pages (/ja or /en)
+      // 3. Between admin and chat sections (e.g., /admin/dashboard <-> /ja)
       const isAdminPath = currentPath.startsWith('/admin');
       const isChatPath = currentPath === '/ja' || currentPath === '/en';
 
-      // If navigating within allowed sections, mark as safe and update authorized URL
-      if (isAdminPath || isChatPath) {
-        console.log('✅ Browser navigation within allowed section - marking as safe');
+      // Check if the previous URL was also in an allowed section
+      const previousPath = authorizedUrl ? authorizedUrl.split('?')[0].split('#')[0] : '';
+      const wasAdminPath = previousPath.startsWith('/admin');
+      const wasChatPath = previousPath === '/ja' || previousPath === '/en';
+
+      // Allow navigation if both current and previous paths are in allowed sections
+      const isAllowedNavigation = (isAdminPath || isChatPath) && (wasAdminPath || wasChatPath || !authorizedUrl);
+
+      if (isAllowedNavigation) {
+        console.log('✅ Browser navigation within allowed sections - marking as safe');
+        console.log('  Previous path:', previousPath);
+        console.log('  Current path:', currentPath);
         // Mark this navigation as safe
         isSafeNavigating = true;
         sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
@@ -183,6 +195,8 @@ export const useUrlProtection = ({
 
       // If navigating outside allowed sections, log out
       console.error('❌ Browser back/forward to unauthorized section - logging out');
+      console.error('  Previous path:', previousPath);
+      console.error('  Current path:', currentPath);
       logoutInProgressRef.current = true;
       localStorage.clear();
       sessionStorage.clear();
