@@ -28,7 +28,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger("RAGPipeline")
 
-CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.80))
+CONFIDENCE_THRESHOLD = float(
+    os.getenv(
+        "QNA_CONFIDENCE_THRESHOLD",
+        os.getenv("CONFIDENCE_THRESHOLD", "0.80"),
+    )
+)
 
 try:
     llm = AzureChatOpenAI(
@@ -161,8 +166,6 @@ sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
 
 from app.services.azure_qna import query_kb, QnAError
 from app.services.rag.topic_overrides import topic_for_question_exact
-
-CONFIDENCE_THRESHOLD = 0.80  # adjust if needed
 
 def clean_qna_answer(raw_answer: str) -> str:
     """
@@ -306,7 +309,7 @@ def get_answer_rag(
             # Lower threshold allows more CQA answers through (reduces RAG fallback)
             cqa_threshold = float(os.getenv("CQA_CONFIDENCE_THRESHOLD", CONFIDENCE_THRESHOLD))
 
-            if confidence > cqa_threshold and not no_meaningful_answer:
+            if confidence >= cqa_threshold and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
                 meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
                 meta_copy["_pipeline"] = {
