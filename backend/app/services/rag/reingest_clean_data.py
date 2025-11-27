@@ -13,9 +13,15 @@ Usage:
 """
 
 import os
+import sys
 import time
 from pathlib import Path
 from dotenv import load_dotenv
+
+# Fix Windows console encoding for Unicode
+if sys.platform == "win32":
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
 
 from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import HttpResponseError
@@ -43,7 +49,7 @@ from langchain.schema import Document
 load_dotenv()
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
 AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
-INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-clean-01")
+INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-documents-dev")
 
 #just to debug
 print("DEBUG model:", os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"))
@@ -124,28 +130,28 @@ def create_enhanced_index():
             searchable=True,
             filterable=True,
             sortable=True,
-            analyzer_name="ja.microsoft"  # Japanese analyzer
+            analyzer_name="standard.lucene"  # Multi-language support
         ),
 
         SearchableField(
             name="content",
             type=SearchFieldDataType.String,
             searchable=True,
-            analyzer_name="ja.microsoft"
+            analyzer_name="standard.lucene"  # Multi-language support
         ),
 
         SearchableField(
             name="answer",
             type=SearchFieldDataType.String,
             searchable=True,
-            analyzer_name="ja.microsoft"
+            analyzer_name="standard.lucene"  # Multi-language support
         ),
 
         SearchField(
             name="questions",
             type=SearchFieldDataType.Collection(SearchFieldDataType.String),
             searchable=True,
-            analyzer_name="ja.microsoft"
+            analyzer_name="standard.lucene"  # Multi-language support
         ),
 
         SearchField(
@@ -160,7 +166,8 @@ def create_enhanced_index():
             name="language",
             type=SearchFieldDataType.String,
             filterable=True,
-            facetable=True
+            facetable=True,
+            sortable=True
         ),
 
         SimpleField(
@@ -228,7 +235,7 @@ def create_enhanced_index():
         print(f"✅ Enhanced index '{INDEX_NAME}' created successfully!")
         print(f"   ✓ Vector search enabled")
         print(f"   ✓ Semantic search configured")
-        print(f"   ✓ Japanese language analyzer")
+        print(f"   ✓ Multi-language analyzer (Japanese + English)")
     except Exception as e:
         print(f"❌ Error creating index: {e}")
         raise

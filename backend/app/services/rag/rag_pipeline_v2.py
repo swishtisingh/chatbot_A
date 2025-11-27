@@ -43,6 +43,11 @@ AZURE_OPENAI_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT
 AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
 RAG_LOW_CONFIDENCE_THRESHOLD = float(os.getenv("RAG_LOW_CONFIDENCE_THRESHOLD", "0.03"))
 
+# Azure Translator (for query translation)
+AZURE_TRANSLATOR_KEY = os.getenv("AZURE_TRANSLATOR_KEY")
+AZURE_TRANSLATOR_ENDPOINT = os.getenv("AZURE_TRANSLATOR_ENDPOINT", "https://api.cognitive.microsofttranslator.com")
+AZURE_TRANSLATOR_REGION = os.getenv("AZURE_TRANSLATOR_REGION", "japaneast")
+
 logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s",
@@ -82,7 +87,7 @@ class RAGPipeline:
 
     def __init__(self):
         """Initialize all Azure clients and models."""
-        logger.info("🚀 Initializing Advanced RAG Pipeline v2...")
+        logger.info("🚀 Initializing Advanced RAG Pipeline v2 with Translation...")
 
         try:
             self.search_client = SearchClient(
@@ -121,7 +126,76 @@ class RAGPipeline:
             logger.error(f"❌ Failed to initialize LLM: {e}")
             raise
 
-        logger.info("✅ RAG Pipeline v2 ready!")
+        # Initialize Azure Translator (using direct LLM for now, can switch to Azure Translator later)
+        self.translator_llm = AzureChatOpenAI(
+            azure_endpoint=AZURE_OPENAI_ENDPOINT,
+            api_key=AZURE_OPENAI_API_KEY,
+            deployment_name=AZURE_OPENAI_CHAT_DEPLOYMENT,
+            api_version=AZURE_OPENAI_API_VERSION,
+            temperature=0.0,  # Deterministic translation
+            request_timeout=30,
+        )
+        logger.info("✅ Translation service initialized (using LLM)")
+
+        logger.info("✅ RAG Pipeline v2 ready with translation support!")
+
+
+    def translate_to_english(self, text: str, source_lang: str) -> str:
+        """
+        Translate text to English using LLM.
+
+        Args:
+            text: Text to translate
+            source_lang: Source language code (ja, en, etc.)
+
+        Returns:
+            Translated text in English
+        """
+        if source_lang == "en":
+            return text  # Already English
+
+        try:
+            messages = [
+                {"role": "system", "content": "You are a professional translator. Translate the following text to English. Return ONLY the translation, nothing else."},
+                {"role": "user", "content": text}
+            ]
+            response = self.translator_llm.invoke(messages)
+            translated = response.content.strip()
+            logger.info(f"Translated '{text[:50]}...' → '{translated[:50]}...'")
+            return translated
+        except Exception as e:
+            logger.error(f"Translation to English failed: {e}")
+            return text  # Return original on error
+
+
+    def translate_from_english(self, text: str, target_lang: str) -> str:
+        """
+        Translate text from English to target language using LLM.
+
+        Args:
+            text: Text in English
+            target_lang: Target language code (ja, en, etc.)
+
+        Returns:
+            Translated text in target language
+        """
+        if target_lang == "en":
+            return text  # Already English
+
+        lang_name = "Japanese" if target_lang == "ja" else target_lang
+
+        try:
+            messages = [
+                {"role": "system", "content": f"You are a professional translator. Translate the following English text to {lang_name}. Return ONLY the translation, nothing else. Preserve all formatting, links, and structure."},
+                {"role": "user", "content": text}
+            ]
+            response = self.translator_llm.invoke(messages)
+            translated = response.content.strip()
+            logger.info(f"Translated EN → {target_lang}: '{text[:50]}...' → '{translated[:50]}...'")
+            return translated
+        except Exception as e:
+            logger.error(f"Translation from English failed: {e}")
+            return text  # Return original on error
 
 
     def rewrite_query(self, query: str, conversation_context: Optional[str] = None, language: str = "en") -> str:
@@ -134,9 +208,18 @@ class RAGPipeline:
         query: str,
         top_k: int = 10,
         language: Optional[str] = None,
-        use_semantic: bool = False,
+        use_semantic: bool = True,
     ) -> List[SearchResult]:
-        """Run hybrid retrieval (vector + keyword; optional semantic ranking)."""
+        """
+        Run hybrid retrieval (vector + keyword; optional semantic ranking).
+        Query should already be in English (for now we search English docs).
+
+        Args:
+            query: Search query (should be in English after translation)
+            top_k: Number of results to return
+            language: Target user language (en, ja) - used to filter document language
+            use_semantic: Enable semantic ranking
+        """
         start_time = time.time()
 
         try:
@@ -163,9 +246,11 @@ class RAGPipeline:
                 "top": top_k * 2,
             }
 
-            if language and language.lower() in {"ja", "jp", "en"}:
-                lang_code = "ja" if language.lower() in {"ja", "jp"} else "en"
-                logger.info(f"Preferred language: {lang_code}")
+            # Apply language filtering if specified
+            # Filter to only search documents in the user's language
+            if language and language in ["en", "ja"]:
+                params_base["filter"] = f"language eq '{language}'"
+                logger.info(f"Language filter applied: language='{language}'")
 
             if use_semantic:
                 params_base["query_type"] = "semantic"
@@ -218,6 +303,8 @@ class RAGPipeline:
             search_results: List[SearchResult] = []
             for result in results_list:
                 answer_text = result.get("answer") or result.get("content") or ""
+                result_lang = result.get("language", "unknown")
+
                 search_results.append(
                     SearchResult(
                         intent_id=result.get("intent_id", ""),
@@ -225,20 +312,23 @@ class RAGPipeline:
                         questions=result.get("questions") or [],
                         score=result.get("@search.score", 0.0),
                         rerank_score=result.get("@search.reranker_score"),
-                        language=result.get("language", "unknown"),
+                        language=result_lang,
                         source=result.get("source", ""),
                     )
                 )
 
-            if language and search_results:
-                lang_code = "ja" if language.lower() in {"ja", "jp"} else "en"
-                for item in search_results:
-                    if item.language == lang_code:
-                        item.score *= 1.2
-                search_results.sort(key=lambda r: r.score, reverse=True)
+            # Sort by score (rerank_score if available, otherwise regular score)
+            search_results.sort(
+                key=lambda r: (r.rerank_score if r.rerank_score is not None else r.score),
+                reverse=True
+            )
 
             elapsed_ms = int((time.time() - start_time) * 1000)
-            logger.info("Hybrid search completed: %s results in %sms", len(search_results), elapsed_ms)
+            logger.info(
+                "Hybrid search completed: %s results in %sms",
+                len(search_results),
+                elapsed_ms
+            )
 
             return search_results[:top_k]
 
@@ -367,68 +457,72 @@ Using only the information above, provide a clear and helpful answer for the emp
         query: str,
         conversation_context: Optional[str] = None,
         language: str = "en",
-        top_k: int = 8,  # More results by default
-        use_reranking: bool = False,  # Disable by default for speed
-        use_query_rewriting: bool = False  # Disable by default, only useful with context
+        top_k: int = 8,
+        use_reranking: bool = False,
+        use_query_rewriting: bool = False
     ) -> RAGResponse:
         """
-        Main RAG pipeline flow.
+        Main RAG pipeline flow - searches documents in user's native language.
 
-        Steps:
-        1. Query rewriting (optional)
-        2. Hybrid search (vector + keyword + semantic)
-        3. Reranking (optional)
-        4. Answer generation with LLM
+        **Updated Flow (No Translation):**
+        1. Search documents in user's language (filter by language field)
+        2. Generate answer using language-specific system prompt
+        3. Return answer in user's language
+
+        This approach:
+        - Preserves cultural context and natural phrasing
+        - Avoids translation errors
+        - Matches documents in the user's preferred language
+        - Faster (no translation overhead)
 
         Args:
-            query: User question
+            query: User question (any language)
             conversation_context: Previous conversation history
-            language: Response language ("en" or "ja")
+            language: User's language ("en" or "ja")
             top_k: Number of documents to retrieve
             use_reranking: Enable LLM-based reranking
             use_query_rewriting: Enable query rewriting
 
         Returns:
-            RAGResponse with answer and metadata
+            RAGResponse with answer in user's native language
         """
         start_time = time.time()
+        original_query = query
 
-        logger.info(f"🔍 RAG Query: '{query}' (lang: {language})")
+        logger.info(f"🔍 RAG Query: '{query}' (user_lang: {language})")
 
-        rewritten_query = query
-        if use_query_rewriting and conversation_context:
-            rewritten_query = self.rewrite_query(query, conversation_context, language)
-
+        # Search documents directly in user's language - no translation needed
         retrieval_start = time.time()
         search_results = self.hybrid_search(
-            query=rewritten_query,
-            top_k=top_k * 2,  # Get more results for reranking
-            language=language,
+            query=query,  # Use original query in user's language
+            top_k=top_k * 2,
+            language=language,  # Filter for documents in user's language
             use_semantic=True
         )
         retrieval_time_ms = int((time.time() - retrieval_start) * 1000)
 
         if use_reranking and len(search_results) > top_k:
-            search_results = self.rerank_results(rewritten_query, search_results, top_k)
+            search_results = self.rerank_results(query, search_results, top_k)
         else:
             search_results = search_results[:top_k]
 
+        # Generate answer in user's native language
         answer, confidence = self.generate_answer(
-            query=query,
+            query=query,  # Use original query
             search_results=search_results,
             conversation_context=conversation_context,
-            language=language
+            language=language  # Generate in user's language
         )
-        is_low_confidence = confidence < RAG_LOW_CONFIDENCE_THRESHOLD
 
+        is_low_confidence = confidence < RAG_LOW_CONFIDENCE_THRESHOLD
         total_time_ms = int((time.time() - start_time) * 1000)
 
         response = RAGResponse(
             answer=answer,
             confidence_score=confidence,
-            source="rag_v2",
+            source="rag_v2",  # No longer translated
             search_results=search_results,
-            query_rewritten=rewritten_query if rewritten_query != query else None,
+            query_rewritten=None,  # No translation happened
             generation_time_ms=total_time_ms,
             retrieval_time_ms=retrieval_time_ms,
             is_low_confidence=is_low_confidence,

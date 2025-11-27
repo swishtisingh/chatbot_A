@@ -28,7 +28,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger("RAGPipeline")
 
-CONFIDENCE_THRESHOLD = float(os.getenv("QNA_CONFIDENCE_THRESHOLD", 0.80))
+CONFIDENCE_THRESHOLD = float(
+    os.getenv(
+        "QNA_CONFIDENCE_THRESHOLD",
+        os.getenv("CONFIDENCE_THRESHOLD", "0.80"),
+    )
+)
 
 try:
     llm = AzureChatOpenAI(
@@ -46,109 +51,103 @@ except Exception as e:
 
 
 def _normalize_for_lang(text: str, lang: str) -> str:
-    """Normalize user input for rule-based matching."""
+    """
+    Normalize user input for rule-based matching.
+
+    Note: For English, we preserve uppercase letters to handle acronyms (e.g., MFTBC, HR, FAQ).
+    Lowercasing is only done for comparison purposes where needed.
+    """
     if not text:
         return ""
     normalized = unicodedata.normalize("NFKC", text).strip()
     if lang == "ja":
+        # Japanese: Remove spaces and punctuation
         normalized = re.sub(r"[\s\u3000]", "", normalized)
         normalized = normalized.replace("？", "").replace("?", "").replace("。", "").replace("、", "")
     else:
-        normalized = normalized.lower()
-        normalized = re.sub(r"[^a-z0-9\s]", " ", normalized)
+        # English: Keep letters (including uppercase), numbers, and spaces
+        # Remove only special characters, but preserve case for acronyms
+        normalized = re.sub(r"[^a-zA-Z0-9\s]", " ", normalized)
         normalized = re.sub(r"\s+", " ", normalized).strip()
     return normalized
 
 
-def _is_acknowledgement(norm_text: str, lang: str) -> bool:
-    """Return True if the normalized text is just an acknowledgement/closure."""
-    if not norm_text:
-        return False
-
-    norm_text = norm_text.strip().strip("!！。｡？?")
-
-    if lang == "ja":
-        ack_phrases = {
-            "わかりました",
-            "了解",
-            "了解です",
-            "ありがとうございます",
-            "ありがとう",
-            "感謝します",
-            "はい",
-            "了解しました",
-            "助かりました",
-            "大丈夫です",
-        }
-        return norm_text in ack_phrases
-
-    ack_phrases = {
-        "ok",
-        "okay",
-        "okey",
-        "thanks",
-        "thank you",
-        "thx",
-        "understood",
-        "got it",
-        "alright",
-        "all right",
-        "cool",
-        "fine",
-        "sure",
-        "ok thanks",
-        "ok thank you",
-        "ok understood",
-        "got it thanks",
-        "thanks a lot",
-        "sounds good",
-    }
-    return norm_text in ack_phrases
+# Removed hardcoded _is_acknowledgement function - now using LLM for all smalltalk detection
 
 
 def _smalltalk_response(question: str, lang: str) -> Optional[str]:
-    """Return a canned response for small-talk style prompts."""
+    """
+    Use LLM to detect and respond to greetings/smalltalk in any language.
+    Response language always matches the user's UI language (lang parameter).
+    """
     if not question:
         return None
 
     lang = (lang or "en").lower()
-    norm = _normalize_for_lang(question, lang)
+    question_stripped = question.strip()
 
-    if lang == "ja":
-        if _is_acknowledgement(norm, lang):
-            return "了解しました。また必要であればいつでもお知らせください。"
-        if any(norm.startswith(prefix) for prefix in ("こんにちは", "こんには", "こんにちわ", "こんちは")):
-            return "こんにちは！三菱ふそうのHRアシスタントです。休暇や給与など、人事に関するご質問があればお聞かせください。"
-        if norm.startswith("おはよう"):
-            return "おはようございます！三菱ふそうのHRアシスタントです。人事に関することで知りたいことがあれば、いつでもお知らせください。"
-        if norm.startswith("こんばんは"):
-            return "こんばんは！三菱ふそうのHRアシスタントです。休暇、給与、福利厚生など人事に関するご相談があればお伝えください。"
-        if "元気ですか" in norm:
-            return "おかげさまで元気です。三菱ふそうのHRアシスタントとして、休暇や給与など人事に関するご質問にお答えします。"
-        if "どうすれば助けてもらえますか" in norm or ("助け" in norm and "どうすれ" in norm):
-            return "私は休暇、給与、福利厚生など人事に関する情報をご案内できます。知りたい内容を教えていただければ、順番にサポートいたします。"
-        if "どうすれば支援してもらえますか" in norm or "どうすれば手伝ってもらえますか" in norm:
-            return "休暇や福利厚生など人事に関する内容について、ご質問を具体的にお知らせください。必要な情報をご案内いたします。"
+    # Quick bailout for obvious non-smalltalk (performance optimization)
+    if len(question_stripped) > 100:
         return None
 
-    if _is_acknowledgement(norm, lang):
-        return "Glad I could help! Just let me know if you need anything else."
-    if any(norm.startswith(prefix) for prefix in ("hi", "hello", "hey")):
-        return "Hello! I'm the Mitsubishi Fuso HR assistant. Let me know how I can support you with HR topics like leave, pay, or company guidelines."
-    if norm.startswith("good morning"):
-        return "Good morning! I'm the Mitsubishi Fuso HR assistant. Tell me how I can help with HR questions about leave, pay, or benefits today."
-    if norm.startswith("good afternoon"):
-        return "Good afternoon! I'm the Mitsubishi Fuso HR assistant. I'm ready to help with HR questions about leave, pay, or company policies."
-    if norm.startswith("good evening"):
-        return "Good evening! I'm the Mitsubishi Fuso HR assistant. Let me know if you need any HR information about leave, pay, or benefits."
-    if "how are you" in norm or "how r you" in norm:
-        return "I'm doing well, thanks for checking! I'm the Mitsubishi Fuso HR assistant, ready to help with HR questions about leave, salary, or benefits."
-    if "how can you help" in norm or "how could you help" in norm or "what can you do" in norm or "how do you help" in norm:
-        return "I can assist with HR topics such as leave, salary, benefits, working hours, and company policies. Ask me anything HR-related and I'll guide you to the right information."
-    if norm.startswith("help me") or "need help" in norm:
-        return "Tell me the HR topic you're curious about—leave, salary, benefits, policies—and I'll provide the information or next steps you need."
+    try:
+        # Use LLM to classify if this is smalltalk and what type
+        classification_prompt = f"""You are a classifier. Analyze this user message and determine if it's smalltalk/greeting or a real question.
 
-    return None
+User message: "{question_stripped}"
+
+Respond with ONLY ONE of these categories:
+- GREETING (hello, hi, good morning, hey, こんにちは, おはよう, etc.)
+- ACKNOWLEDGEMENT (thanks, ok, got it, ありがとう, 了解, etc.)
+- HOW_ARE_YOU (how are you, what's up, 元気ですか, etc.)
+- HELP_REQUEST (what can you do, how can you help, what do you know, who are you, introduce yourself, etc.)
+- NOT_SMALLTALK (if it's a specific HR question like "tell me about leave", "MFTBC policy", "what is flextime", etc.)
+
+Important: Generic questions like "what you know", "what do you know", "who are you" should be HELP_REQUEST.
+Only classify as NOT_SMALLTALK if the user is asking about specific HR topics.
+
+Respond with ONLY the category name, nothing else."""
+
+        messages = [{"role": "user", "content": classification_prompt}]
+        classification = llm.invoke(messages).content.strip().upper()
+
+        # If not smalltalk, return None to let RAG handle it
+        if "NOT_SMALLTALK" in classification:
+            return None
+
+        # Generate appropriate response in user's UI language
+        response_lang = "Japanese" if lang == "ja" else "English"
+
+        response_prompt = f"""You are Jinji-san, the Mitsubishi Fuso HR assistant.
+
+User said: "{question_stripped}"
+This is a: {classification}
+
+Generate a friendly, brief response in {response_lang}. Guidelines:
+- Keep it conversational and warm (1-2 sentences)
+- Mention you're the Mitsubishi Fuso HR assistant
+- For greetings: welcome them and mention you help with HR topics (leave, pay, benefits)
+- For acknowledgements: confirm and offer continued help
+- For "how are you": respond warmly and mention your role
+- For help requests: briefly list what you can help with (leave, salary, benefits, policies)
+- DO NOT ask a question back
+- Be concise and natural
+
+Respond ONLY with the greeting message, nothing else."""
+
+        messages = [{"role": "user", "content": response_prompt}]
+        response = llm.invoke(messages).content.strip()
+
+        logger.info(f"[SMALLTALK] Detected: {classification} | Lang: {lang} | Response: {response[:80]}")
+        return response
+
+    except Exception as e:
+        logger.warning(f"[SMALLTALK] LLM classification failed: {e}")
+        # Fallback to simple defaults only on error
+        if lang == "ja":
+            return "こんにちは！三菱ふそうのHRアシスタントです。休暇や給与など、人事に関するご質問があればお聞かせください。"
+        else:
+            return "Hello! I'm the Mitsubishi Fuso HR assistant. Let me know how I can support you with HR topics like leave, pay, or company guidelines."
 
 def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
     """Retrieve relevant documents from Azure Cognitive Search."""
@@ -167,8 +166,6 @@ sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
 
 from app.services.azure_qna import query_kb, QnAError
 from app.services.rag.topic_overrides import topic_for_question_exact
-
-CONFIDENCE_THRESHOLD = 0.80  # adjust if needed
 
 def clean_qna_answer(raw_answer: str) -> str:
     """
@@ -298,7 +295,21 @@ def get_answer_rag(
                 or "please choose from menu" in answer_text.lower()
             )
 
-            if confidence > 0.80 and not no_meaningful_answer:
+            # Log CQA result for debugging
+            logger.info(
+                "[CQA] query='%s' | project=%s | id=%s | conf=%.3f | answer_preview='%s'",
+                query[:80],
+                project_name,
+                qna_id,
+                confidence,
+                answer_text[:120].replace("\n", " ")
+            )
+
+            # Use confidence threshold from environment (default 0.80)
+            # Lower threshold allows more CQA answers through (reduces RAG fallback)
+            cqa_threshold = float(os.getenv("CQA_CONFIDENCE_THRESHOLD", CONFIDENCE_THRESHOLD))
+
+            if confidence >= cqa_threshold and not no_meaningful_answer:
                 cleaned = clean_qna_answer(answer_text)
                 meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
                 meta_copy["_pipeline"] = {

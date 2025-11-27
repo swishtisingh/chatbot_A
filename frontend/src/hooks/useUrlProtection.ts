@@ -142,33 +142,60 @@ export const useUrlProtection = ({
 
   }, [location, location.pathname, location.search, location.hash, location.key, isAuthenticated, onLogout]);
 
-  // Block browser back/forward buttons
+  // Handle browser back/forward buttons
   useEffect(() => {
     if (!isAuthenticated || logoutInProgressRef.current) {
       return;
     }
 
-    const handlePopState = () => {
-      if (!isSafeNavigating && !getNavigationSafetyStatus()) {
-        console.error('❌ Browser back/forward detected - logging out');
+    const handlePopState = (event: PopStateEvent) => {
+      // Get the current URL after popstate
+      const currentFullUrl = location.pathname + location.search + location.hash;
+      const authorizedUrl = sessionStorage.getItem(AUTHORIZED_URL_KEY);
 
-        logoutInProgressRef.current = true;
-        localStorage.clear();
-        sessionStorage.clear();
+      console.log('🔙 Browser back/forward detected');
+      console.log('  Current URL:', currentFullUrl);
+      console.log('  Authorized URL:', authorizedUrl);
 
-        // Call logout and force redirect
-        setTimeout(() => {
-          onLogout();
-        }, 0);
+      // Allow back/forward navigation within the same app section
+      // For example, allow navigation within /admin/* or between /ja and /en
+      const currentPath = location.pathname;
+      const isAdminPath = currentPath.startsWith('/admin');
+      const isChatPath = currentPath === '/ja' || currentPath === '/en';
 
-        setTimeout(() => {
-          window.location.replace('/login');
-        }, 50);
+      // If navigating within allowed sections, mark as safe and update authorized URL
+      if (isAdminPath || isChatPath) {
+        console.log('✅ Browser navigation within allowed section - marking as safe');
+        // Mark this navigation as safe
+        isSafeNavigating = true;
+        sessionStorage.setItem(AUTHORIZED_URL_KEY, currentFullUrl);
+
+        // Clear the safe flag after a short delay
+        if (navigationTimeout) {
+          clearTimeout(navigationTimeout);
+        }
+        navigationTimeout = setTimeout(() => {
+          isSafeNavigating = false;
+        }, 300);
+        return;
       }
+
+      // If navigating outside allowed sections, log out
+      console.error('❌ Browser back/forward to unauthorized section - logging out');
+      logoutInProgressRef.current = true;
+      localStorage.clear();
+      sessionStorage.clear();
+
+      // Call logout and force redirect
+      setTimeout(() => {
+        onLogout();
+      }, 0);
+
+      setTimeout(() => {
+        window.location.replace('/login');
+      }, 50);
     };
 
-    // Push a dummy state to prevent back button
-    window.history.pushState(null, '', window.location.href);
     window.addEventListener('popstate', handlePopState);
 
     return () => {
@@ -177,7 +204,7 @@ export const useUrlProtection = ({
         clearTimeout(navigationTimeout);
       }
     };
-  }, [isAuthenticated, onLogout]);
+  }, [isAuthenticated, onLogout, location]);
 
   return { safeNavigate };
 };

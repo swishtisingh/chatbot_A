@@ -45,6 +45,57 @@ _placeholder_re = re.compile(r"\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
 _question_prefix_re = re.compile(r"(^|\n)\s*Q\)\s*\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[a-zA-Z/][^>]*>")
 
+# Fallback phrases to detect when chatbot couldn't answer properly
+FALLBACK_PHRASES_EN = [
+    "i apologize, but i couldn't find specific information",
+    "i do not have information on this topic",
+    "i do not have enough information",
+    "please contact the hr service desk",
+    "sorry, i couldn't find a confident answer",
+    "i couldn't find specific information",
+    "no information available",
+]
+
+FALLBACK_PHRASES_JA = [
+    "申し訳ありませんが、この件に関する情報をドキュメントから確認できませんでした",
+    "人事に関する別のキーワードでお試しください",
+    "詳細はhrヘルプデスクまでお問い合わせください",
+    "情報が見つかりませんでした",
+]
+
+# Confidence threshold for marking as failed
+CONFIDENCE_THRESHOLD_FAILED = 0.5
+
+
+def _is_fallback_answer(answer: str, confidence: float) -> bool:
+    """
+    Detect if the answer is a fallback/failure response.
+
+    Returns True if:
+    - Answer is empty
+    - Confidence is below threshold
+    - Answer contains fallback phrases
+    """
+    if not answer or not answer.strip():
+        return True
+
+    if confidence < CONFIDENCE_THRESHOLD_FAILED:
+        return True
+
+    answer_lower = answer.lower()
+
+    # Check for English fallback phrases
+    for phrase in FALLBACK_PHRASES_EN:
+        if phrase in answer_lower:
+            return True
+
+    # Check for Japanese fallback phrases (case-sensitive)
+    for phrase in FALLBACK_PHRASES_JA:
+        if phrase in answer:
+            return True
+
+    return False
+
 
 def _format_answer_text(answer: Optional[str]) -> str:
     if not answer:
@@ -113,6 +164,15 @@ def ask(
     x_session_id: Optional[str] = Header(default=None),
 ) -> AskResponse:
     logger.info("[ASK] hit | lang=%s | top=%s", getattr(req, "lang", None), getattr(req, "top", None))
+
+    # Validate query is not empty or only special characters
+    cleaned_query = req.question.strip()
+    if not cleaned_query or not any(c.isalnum() or c in ' \u3000' for c in cleaned_query):
+        logger.warning("[ASK] Empty or invalid query after cleaning: '%s'", req.question)
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid query. Please provide a valid question with alphanumeric characters."
+        )
 
     def _normalize_source(raw: Optional[str], obj: Optional[dict]) -> str:
         if raw:
@@ -315,11 +375,17 @@ def ask(
     formatted_answer = _format_answer_text(ans_text)
     answer_html = _render_answer_html(ans_text)
 
+    # Check if this is a failed/fallback response
+    is_failed_response = _is_fallback_answer(formatted_answer, conf)
+
+    # If empty answer, provide a fallback message
     if not formatted_answer:
         formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
         answer_html = _render_answer_html(formatted_answer)
         answer_source = answer_source or "rag_v2"
         is_pipeline_fallback = True
+        is_failed_response = True
+
         bot_mid = insert_message(
             session_id,
             user_id,
@@ -331,10 +397,11 @@ def ask(
             confidence=conf,
         )
         logger.info(
-            "[ASK] final_source=%s | cqa=%s | rag=%s | msg_id=%s",
+            "[ASK] final_source=%s | cqa=%s | rag=%s | is_failed=True | conf=%.2f | msg_id=%s",
             answer_source,
             cqa_status,
             rag_status,
+            conf,
             bot_mid,
         )
         elapsed_ms_total = (time.perf_counter() - t0) * 1000
@@ -349,15 +416,17 @@ def ask(
         )
         raise HTTPException(status_code=404, detail="No answer found")
 
-    response_mode = "fallback" if is_pipeline_fallback else "answer"
+    # Determine response mode based on failure detection
+    response_mode = "fallback" if (is_pipeline_fallback or is_failed_response) else "answer"
 
     logger.info(
-        "[ASK][RAG ANSWER] session=%s | user=%s | mode=%s | source=%s | conf=%.2f | snippet=%s",
+        "[ASK][RAG ANSWER] session=%s | user=%s | mode=%s | source=%s | conf=%.2f | is_failed=%s | snippet=%s",
         session_id,
         user_id,
         response_mode,
         answer_source,
         conf,
+        is_failed_response,
         (formatted_answer or "")[:160].replace("\n", " "),
     )
 
@@ -370,7 +439,7 @@ def ask(
         answer_source=answer_source,
         confidence=conf,
         message_format="html",
-        is_failed=bool(is_pipeline_fallback),
+        is_failed=is_failed_response,
     )
 
     logger.info(
