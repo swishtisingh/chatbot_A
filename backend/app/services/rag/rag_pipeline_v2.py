@@ -247,8 +247,11 @@ class RAGPipeline:
             }
 
             # Apply language filtering if specified
-            # We search across all documents but prioritize the user's language
-            # This allows for better multilingual support
+            # Filter to only search documents in the user's language
+            if language and language in ["en", "ja"]:
+                params_base["filter"] = f"language eq '{language}'"
+                logger.info(f"Language filter applied: language='{language}'")
+
             if use_semantic:
                 params_base["query_type"] = "semantic"
                 params_base["semantic_configuration_name"] = "hr-semantic-config"
