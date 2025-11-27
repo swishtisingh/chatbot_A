@@ -215,14 +215,7 @@ def get_answer_rag(
     elif not language.startswith("en") and language != "ja":
         language = "en"
 
-    canned = _smalltalk_response(query, language)
-    if canned:
-        return {
-            "answer": canned,
-            "confidenceScore": 0.8,
-            "source": "smalltalk",
-            "metadata": {"matched": "smalltalk"},
-        }
+    # Disable canned smalltalk responses so every query goes through CQA/RAG.
 
     project_name = AZURE_QNA_PROJECT_JP if language == "ja" else AZURE_QNA_PROJECT_EN
 
