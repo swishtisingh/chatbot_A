@@ -797,7 +797,12 @@ export default function DashboardPage() {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="week" tickLine={false} axisLine={false} />
                 <YAxis tickLine={false} axisLine={false} domain={calculateStackedYAxisDomain(understoodVsMisSeries, ['understood', 'misunderstood'])} />
-                <Tooltip />
+                <Tooltip
+                  formatter={(value: any, name: string) => {
+                    const translatedName = name === 'understood' ? t('understood') : name === 'misunderstood' ? t('misunderstood') : name;
+                    return [value, translatedName];
+                  }}
+                />
                 <Bar dataKey="understood" stackId="a" fill="#0C6879" radius={[8, 8, 0, 0]} />
                 <Bar dataKey="misunderstood" stackId="a" fill="#9EDBE6" radius={[8, 8, 0, 0]} />
               </BarChart>

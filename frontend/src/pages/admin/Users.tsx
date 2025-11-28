@@ -234,6 +234,7 @@ const ICONS = {
               defaultPageSize={pageSize}
               onExport={() => {}}
               pageSizeOptions={[20]}
+              noDataText={t("noDataAvailable")}
               // Custom pagination
               page={page}
               setPage={setPage}

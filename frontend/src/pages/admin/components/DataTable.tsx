@@ -10,6 +10,7 @@ export default function DataTable({
   page: controlledPage,
   setPage: setControlledPage,
   totalPages: controlledTotalPages,
+  noDataText = "No data available",
 }) {
   const [sort, setSort] = useState(initialSort);
   const [pageSize, setPageSize] = useState(defaultPageSize);
@@ -102,7 +103,7 @@ export default function DataTable({
             {pageRows.length === 0 && (
               <tr>
                 <td colSpan={columns.length} className="px-6 py-10 text-center text-slate-500">
-                  No data available
+                  {noDataText}
                 </td>
               </tr>
             )}
