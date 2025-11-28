@@ -139,6 +139,7 @@ export const translations = {
     misunderstoodMessages: "Misunderstood Messages",
     understood: "Understood Messages",
     misunderstood: "Misunderstood Messages",
+    value: "Value",
     noDataAvailable: "No data available",
     loadingUsers: "Loading users...",
 
@@ -345,6 +346,7 @@ export const translations = {
     misunderstoodMessages: "誤解されたメッセージ",
     understood: "正しく理解されたメッセージ",
     misunderstood: "誤解されたメッセージ",
+    value: "値",
     noDataAvailable: "データがありません",
     loadingUsers: "ユーザーを読み込み中...",
 

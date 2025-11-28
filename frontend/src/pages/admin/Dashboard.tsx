@@ -655,7 +655,10 @@ export default function DashboardPage() {
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} />
               <YAxis tickLine={false} axisLine={false} domain={calculateYAxisDomain(chatsSeries, 'value')} />
-              <Tooltip cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }} />
+              <Tooltip
+                cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }}
+                formatter={(value: any, name: string) => [value, name === 'value' ? t('value') : name]}
+              />
               <Area
                 type="monotone"
                 dataKey="value"
@@ -686,7 +689,10 @@ export default function DashboardPage() {
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} />
               <YAxis tickLine={false} axisLine={false} domain={calculateYAxisDomain(newUsersSeries, 'value')} />
-              <Tooltip cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }} />
+              <Tooltip
+                cursor={{ stroke: "#1B8EA6", strokeWidth: 1, opacity: 0.3 }}
+                formatter={(value: any, name: string) => [value, name === 'value' ? t('value') : name]}
+              />
               <Area
                 type="monotone"
                 dataKey="value"
