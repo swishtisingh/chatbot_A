@@ -392,10 +392,12 @@ def users_list(
     offset: int = 0,
     q: Optional[str] = None,
     export: int = 0,
+    lang: str = "en",
     _: str = Depends(admin_guard),
 ):
     limit = max(1, min(limit, 100))
     offset = max(0, offset)
+    lang = (lang or "en").strip().lower()
 
     wheres: list[str] = []
     params: dict = {}
@@ -499,7 +501,22 @@ def users_list(
     hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
     cell = wb.add_format({"border": 1})
 
-    headers = ["Name", "User ID", "Conversations", "Status"]
+    label_map = {
+        "en": {
+            "headers": ["Name", "User ID", "Conversations", "Status"],
+            "active": "Active",
+            "inactive": "Inactive",
+        },
+        "ja": {
+            "headers": ["プロフィール", "ユーザーID", "会話", "ステータス"],
+            "active": "アクティブ",
+            "inactive": "非アクティブ",
+        },
+    }
+    labels = label_map.get(lang, label_map["en"])
+    headers = labels["headers"]
+    status_active = labels["active"]
+    status_inactive = labels["inactive"]
     for idx, header in enumerate(headers):
         ws.write(0, idx, header, hdr)
 
@@ -508,7 +525,7 @@ def users_list(
         ws.write(r, 0, row["name"], cell)
         ws.write(r, 1, row["email"], cell)
         ws.write_number(r, 2, int(row["conversations"] or 0), cell)
-        status_label = "Active" if int(row["is_active"] or 0) == 1 else "Inactive"
+        status_label = status_active if int(row["is_active"] or 0) == 1 else status_inactive
         ws.write(r, 3, status_label, cell)
         r += 1
 
@@ -591,17 +608,36 @@ async def export_sessions_to_csv(
         to_dt=to_dt,
         lang=lang,
     )
+
+    # Build a safer, more descriptive filename
+    lang_norm = (lang or "en").strip().lower()
+    name_parts = ["sessions"]
+    if lang_norm in {"ja", "jp", "en"}:
+        name_parts.append(lang_norm)
+    if user_id:
+        name_parts.append(_slugify_filename(user_id, "user"))
+    if from_date:
+        name_parts.append(f"from_{from_date.isoformat()}")
+    if to_date:
+        name_parts.append(f"to_{to_date.isoformat()}")
+    safe_name = _slugify_filename("_".join(name_parts), "sessions_export") + ".xlsx"
+
     return Response(
         content=xlsx_data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="sessions_export.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
 
 
 @router.get("/admin/export_messages")
-async def export_messages_to_csv(session_id: str, _: str = Depends(admin_guard)):
-    xlsx_data, title = export_all_messages(session_id)
-    safe_name = _slugify_filename(title, session_id) + ".xlsx"
+async def export_messages_to_csv(session_id: str, lang: str | None = Query(None, description="en | ja"), _: str = Depends(admin_guard)):
+    xlsx_data, title = export_all_messages(session_id, lang=lang)
+    lang_norm = (lang or "en").strip().lower()
+    safe_title = _slugify_filename(title, "conversation")
+    name_parts = [safe_title]
+    if lang_norm in {"ja", "jp", "en"}:
+        name_parts.append(lang_norm)
+    safe_name = "_".join(name_parts) + ".xlsx"
     return Response(
         content=xlsx_data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

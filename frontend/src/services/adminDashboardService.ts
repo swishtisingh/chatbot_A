@@ -15,6 +15,8 @@ export interface GetUsersParams {
   adminEmail: string;
   exportCsv?: boolean;
   q?: string;
+  lang?: string;
+  fileName?: string;
 }
 
 export interface GetUsersResponse {
@@ -35,10 +37,13 @@ export async function getUsers(params: GetUsersParams): Promise<GetUsersResponse
     adminEmail,
     exportCsv = false,
     q,
+    lang,
+    fileName,
   } = params;
   const exportParam = exportCsv ? `&export=1` : '&export=0';
   const searchParam = q ? `&q=${encodeURIComponent(q)}` : '';
-  const url = `${API_BASE_URL}/admin/users?status=${status}&sort=${sort}&limit=${limit}&offset=${offset}${exportParam}${searchParam}`;
+  const langParam = lang ? `&lang=${encodeURIComponent(lang)}` : '';
+  const url = `${API_BASE_URL}/admin/users?status=${status}&sort=${sort}&limit=${limit}&offset=${offset}${exportParam}${searchParam}${langParam}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -52,7 +57,10 @@ export async function getUsers(params: GetUsersParams): Promise<GetUsersResponse
     const urlObject = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = urlObject;
-    a.download = 'users_export.csv';
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+    const defaultName = decodeURIComponent(match?.[1] || match?.[2] || 'users_export.xlsx');
+    a.download = fileName || defaultName;
     a.click();
     URL.revokeObjectURL(urlObject);
     // Return an empty shell for typing convenience when exporting
@@ -143,7 +151,7 @@ export async function getDashboardSummary8010(params: AdminInsightsParams): Prom
 }
 
 // Triggers a download of Top Queries from insights summary (port 8010) using download=top
-export async function exportTopQueries8010(params: AdminInsightsParams): Promise<void> {
+export async function exportTopQueries8010(params: AdminInsightsParams & { fileName?: string; countHeader?: string }): Promise<void> {
   const {
     view,
     year,
@@ -152,6 +160,8 @@ export async function exportTopQueries8010(params: AdminInsightsParams): Promise
     week,
     active_window_seconds = 120,
     adminEmail,
+    fileName,
+    countHeader,
   } = params;
   const weekPart = typeof week === 'number' ? `&week=${week}` : '';
   const monthPart = typeof month === 'number' ? `&month=${month}` : '';
@@ -167,12 +177,28 @@ export async function exportTopQueries8010(params: AdminInsightsParams): Promise
   const disposition = res.headers.get('content-disposition') || '';
   const defaultName = 'top_queries.csv';
   const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
-  const fileName = decodeURIComponent(match?.[1] || match?.[2] || defaultName);
-  const blob = await res.blob();
-  const urlObject = URL.createObjectURL(blob);
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || defaultName);
+  const originalBlob = await res.blob();
+  let downloadBlob = originalBlob;
+
+  // Optionally localize the Count header for CSV
+  if (countHeader) {
+    try {
+      const text = await originalBlob.text();
+      const lines = text.split(/\r?\n/);
+      if (lines.length > 0 && /count/i.test(lines[0])) {
+        lines[0] = lines[0].replace(/count/ig, countHeader);
+        downloadBlob = new Blob([lines.join("\n")], { type: 'text/csv;charset=utf-8' });
+      }
+    } catch (_) {
+      downloadBlob = originalBlob;
+    }
+  }
+
+  const urlObject = URL.createObjectURL(downloadBlob);
   const a = document.createElement('a');
   a.href = urlObject;
-  a.download = fileName;
+  a.download = resolvedName;
   a.click();
   URL.revokeObjectURL(urlObject);
 }
@@ -315,7 +341,7 @@ export async function exportSessions({ adminEmail }: { adminEmail: string }): Pr
 }
 
 // Alternate export (admin service on port 8001)
-export async function exportSessionsAdmin2({ adminEmail, user_id, lang, from_date, to_date }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string }): Promise<void> {
+export async function exportSessionsAdmin2({ adminEmail, user_id, lang, from_date, to_date, fileName }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string; fileName?: string }): Promise<void> {
   const userIdPart = user_id ? `user_id=${encodeURIComponent(user_id)}` : '';
   const langPart = lang && lang !== 'all' ? `lang=${encodeURIComponent(lang)}` : '';
   const fromPart = from_date ? `from_date=${encodeURIComponent(from_date)}` : '';
@@ -336,7 +362,10 @@ export async function exportSessionsAdmin2({ adminEmail, user_id, lang, from_dat
   const urlObject = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = urlObject;
-  a.download = 'sessions_export.csv';
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'sessions_export.csv');
+  a.download = resolvedName;
   a.click();
   URL.revokeObjectURL(urlObject);
 }
@@ -375,8 +404,9 @@ export async function getAllMessages({ chat_id, page = 1, page_size = 10, adminE
   return await res.json();
 }
 
-export async function exportMessages({ session_id, adminEmail }: { session_id: string; adminEmail: string }): Promise<void> {
-  const url = `${ADMIN_API2_BASE_URL}/admin/export_messages?session_id=${encodeURIComponent(session_id)}`;
+export async function exportMessages({ session_id, adminEmail, lang, fileName }: { session_id: string; adminEmail: string; lang?: string; fileName?: string }): Promise<void> {
+  const langPart = lang ? `&lang=${encodeURIComponent(lang)}` : '';
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_messages?session_id=${encodeURIComponent(session_id)}${langPart}`;
   const res = await fetch(url, {
     method: 'GET',
     headers: {
@@ -389,7 +419,10 @@ export async function exportMessages({ session_id, adminEmail }: { session_id: s
   const urlObject = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = urlObject;
-  a.download = 'messages_export.csv';
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'messages_export.xlsx');
+  a.download = resolvedName;
   a.click();
   URL.revokeObjectURL(urlObject);
 }

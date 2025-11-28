@@ -43,6 +43,7 @@ export default function Conversations() {
   const navigate = useSafeNavigate();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
+  const langCode = selectedLanguage === "Japanese" ? "ja" : "en";
 
   const LANGUAGES = [
     { value: "all", label: t('all') },
@@ -528,12 +529,22 @@ export default function Conversations() {
             onClick={async () => {
               setLoading(true);
               try {
+                const nameParts = [
+                  "conversations",
+                  filters.userId ? `uid_${filters.userId}` : undefined,
+                  filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
+                  filters.fromDate ? `from_${filters.fromDate}` : undefined,
+                  filters.toDate ? `to_${filters.toDate}` : undefined,
+                  langCode,
+                ].filter(Boolean);
+                const downloadName = `${nameParts.join("_") || "conversations"}.csv`;
                 await exportSessionsAdmin2({
                   adminEmail: adminEmail,
                   user_id: filters.userId || undefined,
                   lang: filters.lang !== 'all' ? filters.lang : undefined,
                   from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
                   to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                  fileName: downloadName,
                 });
               } finally {
                 setLoading(false);
@@ -552,20 +563,30 @@ export default function Conversations() {
             rows={rows}
             initialSort={{ key: "date", dir: "desc" }}
             defaultPageSize={20}
-            onExport={async () => {
-              setLoading(true);
-              try {
-                await exportSessionsAdmin2({
-                  adminEmail: adminEmail,
-                  user_id: filters.userId || undefined,
-                  lang: filters.lang !== 'all' ? filters.lang : undefined,
-                  from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
-                  to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
-                });
-              } finally {
-                setLoading(false);
-              }
-            }}
+              onExport={async () => {
+                setLoading(true);
+                try {
+                  const nameParts = [
+                    "conversations",
+                    filters.userId ? `uid_${filters.userId}` : undefined,
+                    filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
+                    filters.fromDate ? `from_${filters.fromDate}` : undefined,
+                    filters.toDate ? `to_${filters.toDate}` : undefined,
+                    langCode,
+                  ].filter(Boolean);
+                  const downloadName = `${nameParts.join("_") || "conversations"}.csv`;
+                  await exportSessionsAdmin2({
+                    adminEmail: adminEmail,
+                    user_id: filters.userId || undefined,
+                    lang: filters.lang !== 'all' ? filters.lang : undefined,
+                    from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                    to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                    fileName: downloadName,
+                  });
+                } finally {
+                  setLoading(false);
+                }
+              }}
             pageSizeOptions={[8, 16, 24]}
             page={page}
             setPage={setPage}

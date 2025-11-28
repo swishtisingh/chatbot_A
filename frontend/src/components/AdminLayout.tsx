@@ -131,9 +131,11 @@ const AdminLayoutContent: React.FC = () => {
   // Protect against manual URL changes
   // Note: Only check isAuthenticated here, not isAuthorized
   // Authorization is checked separately in this component after API call completes
+  // Only monitor admin paths (/admin/*) - don't interfere with chat routes
   const { safeNavigate } = useUrlProtection({
     isAuthenticated: isAuthenticated,
     onLogout: handleLogout,
+    enabledPaths: ['/admin'], // Only monitor admin routes
   });
 
   useEffect(() => {

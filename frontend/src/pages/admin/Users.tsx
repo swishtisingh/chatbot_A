@@ -39,6 +39,7 @@ const ICONS = {
   function Users() {
     const { selectedLanguage } = useAdminLanguage();
     const { t } = useTranslation(selectedLanguage);
+    const langCode = selectedLanguage === "Japanese" ? "ja" : "en";
     const [users, setUsers] = useState<UserApi[]>([]);
     const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(false);
@@ -102,7 +103,8 @@ const ICONS = {
             limit: pageSize,
             offset: (page - 1) * pageSize,
             adminEmail: adminEmail,
-            q: searchQuery.trim() || undefined
+            q: searchQuery.trim() || undefined,
+            lang: langCode,
           });
           if (ignore) return;
           setUsers(res.items);
@@ -123,7 +125,7 @@ const ICONS = {
       }
       fetchUsers();
       return () => { ignore = true; };
-    }, [page, status, searchQuery]);
+    }, [page, status, searchQuery, langCode]);
 
     // Update KPI titles when language changes (without API call)
     React.useEffect(() => {
@@ -179,7 +181,23 @@ const ICONS = {
               <button
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95 whitespace-nowrap"
                 onClick={async () => {
-                  await getUsers({ status, sort: 'name_asc', limit: pageSize, offset: (page - 1) * pageSize, adminEmail: adminEmail, exportCsv: true });
+                  const statusLabel = status === 'active'
+                    ? t("active")
+                    : status === 'inactive'
+                      ? t("inactive")
+                      : t("all");
+                  const safeStatus = (statusLabel || '').toString().trim().replace(/\s+/g, "_");
+                  const downloadName = `users_export_${safeStatus || 'all'}.xlsx`;
+                  await getUsers({
+                    status,
+                    sort: 'name_asc',
+                    limit: pageSize,
+                    offset: (page - 1) * pageSize,
+                    adminEmail: adminEmail,
+                    exportCsv: true,
+                    lang: langCode,
+                    fileName: downloadName,
+                  });
                 }}
               >
                 <GoDownload className="text-base" aria-hidden="true" />
