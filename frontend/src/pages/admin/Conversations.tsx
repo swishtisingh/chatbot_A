@@ -563,6 +563,7 @@ export default function Conversations() {
             rows={rows}
             initialSort={{ key: "date", dir: "desc" }}
             defaultPageSize={20}
+            noDataText={t("noDataAvailable")}
               onExport={async () => {
                 setLoading(true);
                 try {

@@ -535,6 +535,7 @@ export default function ConversationDetail() {
             rows={rows}
             defaultPageSize={10}
             onExport={() => {}}
+            noDataText={t("noDataAvailable")}
             page={page}
             setPage={setPage}
             totalPages={totalPages}

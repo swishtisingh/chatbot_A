@@ -327,7 +327,7 @@ const Members: React.FC = () => {
                 <div className="border-t border-gray-100 my-1"></div>
 
                 {/* Role Change Section */}
-                <div className="px-4 py-1 text-xs text-gray-500 font-semibold">Change Role</div>
+                <div className="px-4 py-1 text-xs text-gray-500 font-semibold">{t("changeRole")}</div>
 
                 {row.role !== 'member' && (
                   <button
@@ -436,6 +436,7 @@ const Members: React.FC = () => {
             initialSort={{ key: "name", dir: "asc" }}
             defaultPageSize={pageSize}
             onExport={{}}
+            noDataText={t("noDataAvailable")}
             // Controlled pagination (server-side)
             page={page}
             setPage={setPage}
