@@ -541,7 +541,14 @@ def get_categories(
     categories_list = "\n".join([f"• {b['label']}" for b in buttons])
     bot_message = f"{global_desc}\n\n{categories_list}"
 
-    bot_mid = insert_message(session_id, user_id, role="bot", text_msg=bot_message)
+    bot_mid = insert_message(
+        session_id,
+        user_id,
+        role="bot",
+        text_msg=bot_message,
+        answer_source="system",
+        is_failed=True,
+    )
 
     return CategoriesResponse(
         global_description=data.get("global_description", ""),
