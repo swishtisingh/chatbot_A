@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-import io
-import os
-import re
-from datetime import date, datetime, timedelta
-from typing import Optional
+import io, os, re, xlsxwriter
 
-import xlsxwriter
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
-from fastapi.responses import StreamingResponse
 from sqlalchemy import text
+from typing import Optional
+from datetime import date, datetime, timedelta
+from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 
+from app.core.database import ENGINE
+from app.utils.lang import normalize_lang
 from app.schemas.admin import MemberIn, MemberStatusIn, MemberRoleIn,  Role, UserStatusFilter
 from app.services.insights import (
     Granularity,
@@ -18,8 +17,6 @@ from app.services.insights import (
     top_queries_rows,
     window_for,
 )
-from app.utils.lang import normalize_lang
-from app.core.database import ENGINE
 from app.services.user_manage import (
     export_all_messages,
     export_all_sessions,
@@ -171,11 +168,11 @@ def admin_members_list(
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
 
     sql_items = f"""
-      SELECT id, name, email, role, is_active, added_by, added_utc
-      FROM project_members
-      {where_sql}
-      ORDER BY {order_by} {order_dir}
-      LIMIT :limit OFFSET :offset
+    SELECT id, name, email, role, is_active, added_by, added_utc
+    FROM project_members
+    {where_sql}
+    ORDER BY {order_by} {order_dir}
+    LIMIT :limit OFFSET :offset
     """
     sql_count = f"SELECT COUNT(*) FROM project_members {where_sql}"
 
@@ -214,12 +211,12 @@ def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(defa
             text(
                 """
                 SELECT role
-                  FROM project_members
-                 WHERE (LOWER(email)=LOWER(:em) OR chat_user_id=:uid)
-                   AND (is_active = 1 OR is_active IS NULL)
-                   AND role IS NOT NULL AND role <> ''
-                 ORDER BY added_utc DESC, id DESC
-                 LIMIT 1
+                FROM project_members
+                WHERE (LOWER(email)=LOWER(:em) OR chat_user_id=:uid)
+                AND (is_active = 1 OR is_active IS NULL)
+                AND role IS NOT NULL AND role <> ''
+                ORDER BY added_utc DESC, id DESC
+                LIMIT 1
                 """
             ),
             {"em": x_admin_email, "uid": caller_uid},
@@ -427,28 +424,28 @@ def users_list(
 
     conversations_cte = """
         SELECT
-          s.user_id           AS chat_user_id,
-          COUNT(*)            AS msg_cnt
+        s.user_id           AS chat_user_id,
+        COUNT(*)            AS msg_cnt
         FROM sessions s
         JOIN messages m
-          ON m.session_id = s.session_id
+        ON m.session_id = s.session_id
         GROUP BY s.user_id
     """
 
     sql_items_base = f"""
         WITH conv AS (
-          {conversations_cte}
+            {conversations_cte}
         )
         SELECT
-          pm.id,
-          pm.name,
-          pm.email,
-          pm.role,
-          pm.is_active,
-          COALESCE(conv.msg_cnt, 0) AS conversations
+        pm.id,
+        pm.name,
+        pm.email,
+        pm.role,
+        pm.is_active,
+        COALESCE(conv.msg_cnt, 0) AS conversations
         FROM project_members pm
         LEFT JOIN conv
-          ON conv.chat_user_id = pm.chat_user_id
+        ON conv.chat_user_id = pm.chat_user_id
         {where_sql}
         ORDER BY {order_sql}
     """
@@ -701,6 +698,7 @@ def get_filtered_chats(
 
     return get_filtered_chats_(chat_id, to_dt, from_dt, page=page, page_size=page_size)
 
+
 @router.put("/admin/members/{member_id}/role")
 def admin_members_set_role(
     member_id: int,
@@ -750,6 +748,7 @@ def admin_members_set_role(
         )
 
     return {"ok": True, "changed": True, "role": new_role}
+
 
 @router.get("/admin/get_all_messages")
 def list_all_messages(

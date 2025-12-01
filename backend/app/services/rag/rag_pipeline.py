@@ -1,25 +1,25 @@
-
-import logging
-import os
-import re
-import unicodedata
-from copy import deepcopy
 from pathlib import Path
+from copy import deepcopy
 from typing import Optional
+import logging, os, re, unicodedata, sys, base64
 
 from dotenv import load_dotenv
 from langchain.prompts import PromptTemplate
-from langchain_community.vectorstores import AzureSearch
 from langchain_openai import AzureChatOpenAI
+from langchain_community.vectorstores import AzureSearch
 
-from app.services.rag.rag_pipeline_v2 import get_answer_rag as get_answer_rag_v2
+from app.services.azure_qna import query_kb, QnAError
+from app.services.rag.topic_overrides import topic_for_question_exact
 from app.utils.conversation_services import get_context_for_conversation
+from app.services.rag.rag_pipeline_v2 import get_answer_rag as get_answer_rag_v2
 
 
+sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
 env_path = Path(__file__).resolve().parents[2] / ".env"
 load_dotenv(dotenv_path=env_path)
 AZURE_QNA_PROJECT_EN = os.environ.get("AZURE_QNA_PROJECT_EN")
 AZURE_QNA_PROJECT_JP = os.environ.get("AZURE_QNA_PROJECT_JP")
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -28,12 +28,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger("RAGPipeline")
 
+
 CONFIDENCE_THRESHOLD = float(
     os.getenv(
         "QNA_CONFIDENCE_THRESHOLD",
         os.getenv("CONFIDENCE_THRESHOLD", "0.80"),
     )
 )
+
 
 try:
     llm = AzureChatOpenAI(
@@ -72,9 +74,6 @@ def _normalize_for_lang(text: str, lang: str) -> str:
     return normalized
 
 
-# Removed hardcoded _is_acknowledgement function - now using LLM for all smalltalk detection
-
-
 def _smalltalk_response(question: str, lang: str) -> Optional[str]:
     """
     Use LLM to detect and respond to greetings/smalltalk in any language.
@@ -92,7 +91,8 @@ def _smalltalk_response(question: str, lang: str) -> Optional[str]:
 
     try:
         # Use LLM to classify if this is smalltalk and what type
-        classification_prompt = f"""You are a classifier. Analyze this user message and determine if it's smalltalk/greeting or a real question.
+        classification_prompt = f"""
+You are a classifier. Analyze this user message and determine if it's smalltalk/greeting or a real question.
 
 User message: "{question_stripped}"
 
@@ -118,7 +118,8 @@ Respond with ONLY the category name, nothing else."""
         # Generate appropriate response in user's UI language
         response_lang = "Japanese" if lang == "ja" else "English"
 
-        response_prompt = f"""You are Jinji-san, the Mitsubishi Fuso HR assistant.
+        response_prompt = f"""
+You are Jinji-san, the Mitsubishi Fuso HR assistant.
 
 User said: "{question_stripped}"
 This is a: {classification}
@@ -149,6 +150,7 @@ Respond ONLY with the greeting message, nothing else."""
         else:
             return "Hello! I'm the Mitsubishi Fuso HR assistant. Let me know how I can support you with HR topics like leave, pay, or company guidelines."
 
+
 def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
     """Retrieve relevant documents from Azure Cognitive Search."""
     try:
@@ -159,13 +161,6 @@ def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
         logger.error(f"❌ Vector search failed: {e}")
         return []
 
-import sys
-import base64
-
-sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
-
-from app.services.azure_qna import query_kb, QnAError
-from app.services.rag.topic_overrides import topic_for_question_exact
 
 def clean_qna_answer(raw_answer: str) -> str:
     """
@@ -236,8 +231,8 @@ def get_answer_rag(
         logger.info("QnA raw response for query='%s': %s", query, qna_response)
         if "error" in qna_response or len(qna_response) == 0:
             logger.warning("QnA failed or returned no results for query='%s': %s",
-                           query,
-                           qna_response.get("error", "empty response"),
+                        query,
+                        qna_response.get("error", "empty response"),
             )
             try:
                 result = get_answer_rag_v2(
@@ -384,6 +379,3 @@ def get_answer_rag(
             "confidenceScore": 0.0,
             "source": "fallback",
         }
-
-
-

@@ -1,12 +1,11 @@
-
 import os
 from dotenv import load_dotenv
-from langchain_community.vectorstores import AzureSearch
 from langchain.schema import Document
+from langchain_openai import AzureOpenAIEmbeddings
+from langchain_community.vectorstores import AzureSearch
 
 load_dotenv()
 
-from langchain_openai import AzureOpenAIEmbeddings
 
 embeddings_model = AzureOpenAIEmbeddings(
     azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
@@ -14,6 +13,7 @@ embeddings_model = AzureOpenAIEmbeddings(
     model=os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", "text-embedding-ada-002"),
     api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
 )
+
 
 def get_vectorstore(documents: list[Document], index_name: str) -> AzureSearch:
     """
@@ -41,7 +41,6 @@ def get_vectorstore(documents: list[Document], index_name: str) -> AzureSearch:
         azure_search_key=key,
         index_name=index_name,
     )
-
 
     print(f"✅ Azure Search index '{index_name}' is ready with {len(documents)} documents.")
     return vectorstore
@@ -83,6 +82,3 @@ if __name__ == "__main__":
     print(f"\n🔍 Retrieved {len(results)} documents:")
     for doc in results:
         print(f"- {doc.page_content}")
-
-
-

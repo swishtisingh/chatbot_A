@@ -1,31 +1,34 @@
-
-import os
+import os, time
 from typing import List
-from dotenv import load_dotenv
 from pathlib import Path
-from langchain_openai import AzureOpenAIEmbeddings
+from dotenv import load_dotenv
 from langchain.schema import Document
-import time
+from langchain_openai import AzureOpenAIEmbeddings
 from more_itertools import chunked  # pip install more-itertools
+
 
 env_path = Path(__file__).resolve().parents[2] / ".env"   # go up 2 levels to backend/.env
 print("ENV PATH USED =", env_path)
 print("ENV FILE EXISTS =", env_path.exists())
 load_dotenv(dotenv_path=env_path)
 
+
 print("ALL ENV VARS LOADED:", dict(os.environ))
 print("DEBUG EMBEDDING DEPLOYMENT =", os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"))
 
-#print(f"\n🧠 AZURE_OPENAI_ENDPOINT: {os.getenv('AZURE_OPENAI_ENDPOINT')}")
-#print(f"\n🧠 AZURE_OPENAI_API_KEY: {os.getenv('AZURE_OPENAI_API_KEY')}")
-#print(f"\n🧠 AZURE_OPENAI_EMBEDDING_DEPLOYMENT: {os.getenv('AZURE_OPENAI_EMBEDDING_DEPLOYMENT')}")
-#print(f"\n🧠 AZURE_OPENAI_API_VERSION: {os.getenv('AZURE_OPENAI_API_VERSION')}")
+
+# print(f"\n🧠 AZURE_OPENAI_ENDPOINT: {os.getenv('AZURE_OPENAI_ENDPOINT')}")
+# print(f"\n🧠 AZURE_OPENAI_API_KEY: {os.getenv('AZURE_OPENAI_API_KEY')}")
+# print(f"\n🧠 AZURE_OPENAI_EMBEDDING_DEPLOYMENT: {os.getenv('AZURE_OPENAI_EMBEDDING_DEPLOYMENT')}")
+# print(f"\n🧠 AZURE_OPENAI_API_VERSION: {os.getenv('AZURE_OPENAI_API_VERSION')}")
+
 
 embeddings_model = AzureOpenAIEmbeddings(
     azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
     api_key=os.getenv("AZURE_OPENAI_API_KEY"),
     model=os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"),
 )
+
 
 def embed_with_retry(batch: List[str], retries=3, delay=5) -> List[List[float]]:
     for attempt in range(retries):
@@ -41,6 +44,7 @@ def embed_with_retry(batch: List[str], retries=3, delay=5) -> List[List[float]]:
 
 BATCH_SIZE = 50  # safe starting point, can tune based on document length
 
+
 def generate_embeddings_in_chunks(texts: List[str]) -> List[List[float]]:
     all_embeddings = []
     for i, batch in enumerate(chunked(texts, BATCH_SIZE), 1):
@@ -48,6 +52,7 @@ def generate_embeddings_in_chunks(texts: List[str]) -> List[List[float]]:
         batch_embeddings = embed_with_retry(batch)
         all_embeddings.extend(batch_embeddings)
     return all_embeddings
+
 
 def generate_embeddings(texts: List[str]) -> List[List[float]]:
     """
@@ -65,6 +70,7 @@ def generate_embeddings(texts: List[str]) -> List[List[float]]:
     print(f"✅ Generated {len(embeddings_list)} embeddings successfully.")
     return embeddings_list
 
+
 def generate_embeddings_from_docs(docs: List[Document]) -> List[List[float]]:
     """
     Generate embeddings directly from a list of LangChain Document objects.
@@ -74,6 +80,7 @@ def generate_embeddings_from_docs(docs: List[Document]) -> List[List[float]]:
     
     texts = [d.page_content for d in docs if d.page_content.strip()]
     return generate_embeddings(texts)
+
 
 if __name__ == "__main__":
     sample_texts = [

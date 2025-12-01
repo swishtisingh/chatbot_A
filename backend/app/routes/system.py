@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
-
+from app.utils.security import mask_secret
 from app.core.settings import (
     APP_VERSION,
     AZURE_QNA_DEPLOYMENT,
@@ -15,7 +15,6 @@ from app.core.settings import (
     SUGGEST_TSV_JP,
     TOP_K,
 )
-from app.utils.security import mask_secret
 
 router = APIRouter(tags=["system"])
 

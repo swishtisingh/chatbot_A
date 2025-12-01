@@ -1,18 +1,17 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
-
-from fastapi import APIRouter, Header, Query
 from sqlalchemy import text
+from typing import Optional
+from fastapi import APIRouter, Header, Query
 
+from app.core.database import ENGINE
 from app.schemas.sessions import NewSessionOut
 from app.services.sessions import (
     _end_session,
     _list_sessions,
     _resolve_ids,
 )
-from app.core.database import ENGINE
 
 router = APIRouter(tags=["sessions"])
 
@@ -51,25 +50,25 @@ def sessions_messages(
             text(
                 """
                 SELECT
-                  m.id,
-                  m.role,
-                  m.message_text,
-                  m.answer_source,
-                  m.confidence,
-                  m.is_failed,
-                  m.created_utc,
-                  (
+                m.id,
+                m.role,
+                m.message_text,
+                m.answer_source,
+                m.confidence,
+                m.is_failed,
+                m.created_utc,
+                (
                     SELECT f.rating
                     FROM feedback f
                     WHERE f.message_id = m.id
-                      AND f.user_id    = :uid
+                    AND f.user_id    = :uid
                     ORDER BY f.created_utc DESC, f.id DESC
                     LIMIT 1
-                  ) AS rating
+                ) AS rating
                 FROM messages m
                 WHERE m.session_id = :sid
-                  AND m.user_id    = :uid
-                  AND NOT (m.role = 'user' AND m.message_text LIKE 'Get answer for:%')
+                AND m.user_id    = :uid
+                AND NOT (m.role = 'user' AND m.message_text LIKE 'Get answer for:%')
                 ORDER BY m.id ASC
                 LIMIT :lim
                 """

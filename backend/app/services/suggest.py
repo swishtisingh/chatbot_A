@@ -1,8 +1,6 @@
-import csv
-import os
-from typing import Dict, List
-
+import csv, os
 from rapidfuzz import fuzz
+from typing import Dict, List
 
 MAX_ITEMS = int(os.getenv("SUGGEST_MAX_ITEMS", "20000"))
 TYPO_TOKEN_SCORE = int(os.getenv("SUGGEST_TYPO_SCORE", "85"))
@@ -35,6 +33,7 @@ class SuggestIndex:
     def __init__(self):
         self.q_by_lang: Dict[str, List[str]] = {"en": [], "ja": []}
 
+
     def load_tsv(self, path: str, lang: str):
         arr = []
         if not path or not os.path.exists(path):
@@ -51,6 +50,7 @@ class SuggestIndex:
         arr = sorted(set(arr))
         self.q_by_lang[lang] = arr
 
+
     def _keywords(self, text: str) -> set[str]:
         tokens = set()
         for token in text.lower().split():
@@ -58,6 +58,7 @@ class SuggestIndex:
             if len(token) >= 3 and token not in STOPWORDS:
                 tokens.add(token)
         return tokens
+
 
     def suggest(self, q: str, lang: str = "en", k: int = 5) -> List[str]:
         pool = self.q_by_lang.get(lang, [])

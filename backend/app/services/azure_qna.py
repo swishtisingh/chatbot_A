@@ -1,7 +1,5 @@
-import os
+import os, requests
 from typing import Any, Dict, List, Optional
-
-import requests
 
 
 class QnAError(RuntimeError):
@@ -16,7 +14,9 @@ def query_kb(
     topic: Optional[str] = None,
     metadata: Optional[List[dict]] = None,
 ) -> Dict[str, Any]:
-    """Query Azure Custom QnA; return response JSON or error payload."""
+    """
+    Query Azure Custom QnA; return response JSON or error payload.
+    """
     try:
         endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
         key = os.getenv("AZURE_QNA_KEY", "")

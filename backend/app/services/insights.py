@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Optional, Tuple, Literal
-
 from sqlalchemy import text
-
 from app.core.database import ENGINE
 from app.utils.lang import normalize_lang
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple, Literal
 
 Granularity = Literal["weekly", "monthly", "yearly"]
 
@@ -129,7 +127,7 @@ def compute_summary(
             SELECT 1
             FROM messages um
             WHERE um.session_id = s.session_id
-              AND um.role = 'user'
+            AND um.role = 'user'
             LIMIT 1
         )
     )"""
@@ -157,7 +155,7 @@ def compute_summary(
                 SELECT COUNT(DISTINCT m.user_id)
                 FROM messages m
                 WHERE m.role = 'user'
-                  AND m.created_utc >= (NOW() - INTERVAL :aw SECOND)
+                AND m.created_utc >= (NOW() - INTERVAL :aw SECOND)
                 """
             ),
             {"aw": aw},
@@ -168,8 +166,8 @@ def compute_summary(
                 f"""
                 SELECT COUNT(*) FROM sessions s
                 WHERE s.started_utc >= :s AND s.started_utc < :e
-                  {cond_lang}
-                  AND {session_activity_filter}
+                {cond_lang}
+                AND {session_activity_filter}
                 """
             ),
             {"s": s_str, "e": e_str, **bind_lang},
@@ -182,9 +180,9 @@ def compute_summary(
                 FROM messages m
                 LEFT JOIN sessions s ON s.session_id = m.session_id
                 WHERE m.role = 'bot'
-                  AND {dt_expr} >= :s AND {dt_expr} < :e
-                  {cond_lang}
-                  AND {session_activity_filter}
+                AND {dt_expr} >= :s AND {dt_expr} < :e
+                {cond_lang}
+                AND {session_activity_filter}
                 """
             ),
             {"s": s_str, "e": e_str, **bind_lang},
@@ -197,14 +195,14 @@ def compute_summary(
                 SELECT COUNT(*)
                 FROM feedback f
                 WHERE f.rating > 0
-                  AND f.created_utc >= :s AND f.created_utc < :e
-                  AND EXISTS (
+                AND f.created_utc >= :s AND f.created_utc < :e
+                AND EXISTS (
                         SELECT 1
                         FROM sessions s
                         WHERE s.session_id = f.session_id
-                          {cond_lang}
-                          AND {session_activity_filter}
-                  )
+                        {cond_lang}
+                        AND {session_activity_filter}
+                )
                 """
             ),
             {"s": s_str, "e": e_str, **bind_lang},
@@ -217,8 +215,8 @@ def compute_summary(
                 FROM messages m
                 LEFT JOIN sessions s ON s.session_id = m.session_id
                 WHERE {dt_expr} >= :s AND {dt_expr} < :e
-                  {cond_lang}
-                  AND {session_activity_filter}
+                {cond_lang}
+                AND {session_activity_filter}
                 GROUP BY b
                 """
             ),
@@ -229,15 +227,15 @@ def compute_summary(
             text(
                 f"""
                 SELECT {bucket} AS b,
-                       COUNT(DISTINCT m.user_id) AS c
+                COUNT(DISTINCT m.user_id) AS c
                 FROM messages m
                 JOIN project_members pm ON pm.chat_user_id = m.user_id
                 LEFT JOIN sessions s ON s.session_id = m.session_id
                 WHERE m.role = 'user'
-                  AND m.user_id IS NOT NULL
-                  AND {dt_expr} >= :s AND {dt_expr} < :e
-                  {cond_lang}
-                  AND {session_activity_filter}
+                AND m.user_id IS NOT NULL
+                AND {dt_expr} >= :s AND {dt_expr} < :e
+                {cond_lang}
+                AND {session_activity_filter}
                 GROUP BY b
                 """
             ),
@@ -248,14 +246,14 @@ def compute_summary(
             text(
                 f"""
                 SELECT {bucket} AS b,
-                       SUM(CASE WHEN m.is_failed = 0 THEN 1 ELSE 0 END) AS ok,
-                       SUM(CASE WHEN m.is_failed <> 0 THEN 1 ELSE 0 END) AS mis
+                SUM(CASE WHEN m.is_failed = 0 THEN 1 ELSE 0 END) AS ok,
+                SUM(CASE WHEN m.is_failed <> 0 THEN 1 ELSE 0 END) AS mis
                 FROM messages m
                 LEFT JOIN sessions s ON s.session_id = m.session_id
                 WHERE m.role='bot'
-                  AND {dt_expr} >= :s AND {dt_expr} < :e
-                  {cond_lang}
-                  AND {session_activity_filter}
+                AND {dt_expr} >= :s AND {dt_expr} < :e
+                {cond_lang}
+                AND {session_activity_filter}
                 GROUP BY b
                 """
             ),
@@ -266,13 +264,13 @@ def compute_summary(
             text(
                 f"""
                 SELECT
-                  COALESCE(NULLIF(m.intent,''), LEFT(TRIM(m.message_text), 80)) AS label,
-                  COUNT(*) AS c
+                COALESCE(NULLIF(m.intent,''), LEFT(TRIM(m.message_text), 80)) AS label,
+                COUNT(*) AS c
                 FROM messages m
                 LEFT JOIN sessions s ON s.session_id = m.session_id
                 WHERE m.role='user'
-                  AND {dt_expr} >= :s AND {dt_expr} < :e
-                  {cond_lang}
+                AND {dt_expr} >= :s AND {dt_expr} < :e
+                {cond_lang}
                 GROUP BY label
                 ORDER BY c DESC
                 LIMIT 10
@@ -341,9 +339,9 @@ def top_queries_rows(
         FROM messages m
         LEFT JOIN sessions s ON s.session_id = m.session_id
         WHERE m.role = 'user'
-          AND m.created_utc >= :start
-          AND m.created_utc <  :end
-          {cond_lang}
+        AND m.created_utc >= :start
+        AND m.created_utc <  :end
+        {cond_lang}
         GROUP BY m.message_text
         ORDER BY value DESC
         LIMIT :limit
