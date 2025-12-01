@@ -449,11 +449,11 @@ def export_all_messages(session_id: str, lang: str | None = None):
     lang_norm = (lang or "en").strip().lower()
     header_map = {
         "en": ["Conversation", "Remarks", "Status", "Links"],
-        "ja": ["\\u4f1a\\u8a71", "\\u5099\\u8003", "\\u30b9\\u30c6\\u30fc\\u30bf\\u30b9", "\\u30ea\\u30f3\\u30af"],
+        "ja": ["会話", "備考", "ステータス", "リンク"],
     }
     status_map = {
         "en": {"success": "Success", "failed": "Failed"},
-        "ja": {"success": "\\u6210\\u529f", "failed": "\\u5931\\u6557"},
+        "ja": {"success": "成功", "failed": "失敗"},
     }
     lang_key = "ja" if lang_norm in {"ja", "jp"} else "en"
     headers = header_map.get(lang_key, header_map["en"])

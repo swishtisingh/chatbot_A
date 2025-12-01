@@ -540,8 +540,8 @@ def get_categories(
         user_id,
         role="bot",
         text_msg=bot_message,
-        answer_source="system",
-        is_failed=True,
+        answer_source="system_welcome",
+        is_failed=False,
     )
 
     return CategoriesResponse(

@@ -182,6 +182,7 @@ def compute_summary(
                 WHERE m.role = 'bot'
                 AND {dt_expr} >= :s AND {dt_expr} < :e
                 {cond_lang}
+                AND COALESCE(m.answer_source, '') <> 'system_welcome'
                 AND {session_activity_filter}
                 """
             ),
@@ -253,6 +254,7 @@ def compute_summary(
                 WHERE m.role='bot'
                 AND {dt_expr} >= :s AND {dt_expr} < :e
                 {cond_lang}
+                AND COALESCE(m.answer_source, '') <> 'system_welcome'
                 AND {session_activity_filter}
                 GROUP BY b
                 """
