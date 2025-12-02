@@ -424,11 +424,20 @@ def users_list(
 
     conversations_cte = """
         SELECT
-        s.user_id           AS chat_user_id,
-        COUNT(*)            AS msg_cnt
+          s.user_id                AS chat_user_id,
+          COUNT(DISTINCT s.session_id) AS msg_cnt
         FROM sessions s
-        JOIN messages m
-        ON m.session_id = s.session_id
+        WHERE (
+          NULLIF(TRIM(s.title), '') IS NOT NULL
+          AND s.title <> 'New chat'
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM messages um
+          WHERE um.session_id = s.session_id
+            AND um.role = 'user'
+          LIMIT 1
+        )
         GROUP BY s.user_id
     """
 
