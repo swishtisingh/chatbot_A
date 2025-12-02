@@ -1,4 +1,3 @@
-# validate_flow.py
 """
 Usage (run from repo root):
     # Validate English only
@@ -11,14 +10,14 @@ Usage (run from repo root):
     python backend/scripts/validate_flow.py --lang all
 """
 
-import argparse
 from pathlib import Path
-import importlib.util
-import sys
+import argparse, sys, importlib.util
 
 
 def extract_question_text(q_item):
-    """Extract usable question string from different possible formats."""
+    """
+    Extract usable question string from different possible formats.
+    """
     if q_item is None:
         return ""
     if isinstance(q_item, str):
@@ -37,7 +36,9 @@ def extract_question_text(q_item):
 
 
 def validate_flow(lang: str):
-    """Validate a single language flow handler file."""
+    """
+    Validate a single language flow handler file.
+    """
     HERE = Path(__file__).resolve().parent
     flow_file = HERE.parent / "app" / f"flow_handler_{lang}.py"
 
@@ -108,7 +109,7 @@ def validate_flow(lang: str):
         for m in missing[:50]:
             print(f" - [{m['category']} > {m['subcategory']}] {m['question']}")
         print(f"\nTip: check the exact Q text in HR_FAQ_{lang}.md "
-              f"or increase fuzzy cutoff in handler.get_answer().")
+            f"or increase fuzzy cutoff in handler.get_answer().")
     else:
         print("\n✅ All questions in flow.json have at least one matched answer.")
 

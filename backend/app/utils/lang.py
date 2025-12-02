@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import Optional
-
 from app.core.settings import DEFAULT_LANG, AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 
 

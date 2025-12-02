@@ -1,9 +1,9 @@
-# parse PDF → flow.json
+# parse PDF -> flow.json
 
-import json
-from PyPDF2 import PdfReader
+import json, re
 from pathlib import Path
-import re
+from PyPDF2 import PdfReader
+
 
 PDF_FILE = Path(r"../data/Flow_Jinji-san-jp.pdf")   
 OUTPUT_JSON = Path(r"../data/flow_jp.json")
@@ -17,12 +17,15 @@ QUESTION_DESCRIPTION = "下記のよくある質問の中にお問い合わせ�
 
 
 def extract_pdf_text(pdf_path):
-    """Extract all text from PDF."""
+    """
+    Extract all text from PDF.
+    """
     reader = PdfReader(pdf_path)
     text = ""
     for page in reader.pages:
         if page.extract_text():
             text += page.extract_text() + "\n"
+    
     return text
 
 

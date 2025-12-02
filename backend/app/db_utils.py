@@ -1,10 +1,11 @@
-# app/db_utils.py
 from typing import Optional
+
 
 def _resolve_ids(x_user_id: Optional[str], x_session_id: Optional[str]):
     user_id = x_user_id or "anon_user"
     session_id = x_session_id or "anon_session"
     return user_id, session_id
+
 
 # ---- Forwarder to canonical insert_message in db.py ----
 # Prefer relative import when this file is loaded as `backend.app.db_utils`
@@ -21,8 +22,11 @@ except Exception:
         _insert_message_impl = None  # type: ignore
         _forward_error = _e          # type: ignore
 
+
 def insert_message(session_id: str, user_id: str, role: str, text_msg: str, **kwargs):
-    """Thin wrapper that forwards to backend.db.insert_message (single source of truth)."""
+    """
+    Thin wrapper that forwards to backend.db.insert_message (single source of truth).
+    """
     if _insert_message_impl is None:
         raise ImportError(
             "db_utils.insert_message forwarder: couldn't import backend.db.insert_message. "

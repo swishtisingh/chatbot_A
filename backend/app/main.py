@@ -1,13 +1,14 @@
-import os
-import logging
-import time
-import uuid
 from pathlib import Path
-
-from logging.handlers import RotatingFileHandler
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
+import os, logging, time, uuid
+
+from fastapi import FastAPI, Request
+from logging.handlers import RotatingFileHandler
+from fastapi.middleware.cors import CORSMiddleware
+
+from langchain_openai import AzureOpenAIEmbeddings
+from app.services.suggest import index as suggest_index
+from langchain_community.vectorstores import AzureSearch
 
 
 logging.basicConfig(
@@ -15,6 +16,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger(__name__)
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -57,15 +59,12 @@ def _truncate(obj, maxlen=1200):
     return s if len(s) <= maxlen else s[:maxlen] + f"... <truncated {len(s)-maxlen} chars>"
 
 
-from app.services.suggest import index as suggest_index
-
-from langchain_openai import AzureOpenAIEmbeddings
-from langchain_community.vectorstores import AzureSearch
 try:
     # Load environment variables
     AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
     AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
     AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")
+    
     AZURE_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
     AZURE_EMBEDDING_MODEL = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 
@@ -111,7 +110,6 @@ try:
         logger.warning(
             "Azure Search/OpenAI credentials missing. Skipping vector store initialization."
         )
-
 except Exception:
     logger.warning(
         "Unexpected error during Azure Search setup; continuing without vector store.",
@@ -119,6 +117,7 @@ except Exception:
     )
     embeddings = None
     vector_store = None
+
 
 # Routers
 from app.routes.sessions import router as sessions_router
@@ -143,6 +142,7 @@ from app.core.settings import (
     TOP_K,
 )
 
+
 app = FastAPI(title="HR Chatbot Backend (with Sessions)", version=APP_VERSION)
 app.add_middleware(
     CORSMiddleware,
@@ -151,7 +151,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 _LOG_BODY_LIMIT = 800
 
 
@@ -233,11 +232,13 @@ async def log_requests(request: Request, call_next):
         )
     return response
 
+
 app.include_router(system_router)
 app.include_router(sessions_router)
 app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(admin_router)
+
 
 # Preload suggestions on startup (EN + JA)
 @app.on_event("startup")
@@ -250,7 +251,7 @@ def _load_suggest():
     except Exception as e:
         print("[startup] suggest load error:", e)
 
-import uvicorn
 
+import uvicorn
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
