@@ -355,7 +355,7 @@ export const translations = {
     date: "日付",
     positiveRatings: "ポジティブ評価",
     negativeRating: "ネガティブ評価",
-    userIdFilter: "メールID",
+    userIdFilter: "ユーザーID",
     fromDate: "開始日 (dd-mm-yyyy)",
     toDate: "終了日 (dd-mm-yyyy)",
     filterConversations: "フィルター",
