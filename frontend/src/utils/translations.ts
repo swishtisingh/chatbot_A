@@ -388,7 +388,7 @@ export const translations = {
     HRChatbot : "人事チャットボット",
     LanguageHR : "言語",
     DateRange : "日付範囲",
-    EnteruserID : "メールIDを入力してください",
+    EnteruserID : "ユーザーIDを入力してください",
     FullName : "フルネーム",
     EmailID : "メールID",
     Role : "役割",
