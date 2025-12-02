@@ -196,6 +196,7 @@ const ICONS = {
                     adminEmail: adminEmail,
                     exportCsv: true,
                     lang: langCode,
+                    q: searchQuery.trim() || undefined,
                     fileName: downloadName,
                   });
                 }}
