@@ -5,14 +5,10 @@ and calling the `addSources` API.
 
 from __future__ import annotations
 
-import argparse
-import json
-import os
 from pathlib import Path
 from typing import Iterable
-
-import requests
 from dotenv import load_dotenv
+import argparse, json, os, requests
 
 
 def _load_env() -> dict[str, str]:

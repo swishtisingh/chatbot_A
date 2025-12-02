@@ -1,7 +1,12 @@
-# Quick Python smoke test (no external deps besides 'requests')
+"""
+Quick Python smoke test (no external deps besides 'requests')
+"""
+
 import sys, json, requests
 
+
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8010"
+
 
 def p(title, data):
     print("\n---", title, "---")
@@ -10,15 +15,18 @@ def p(title, data):
     except Exception:
         print(data)
 
+
 def get(path):
     r = requests.get(BASE + path, timeout=15)
     r.raise_for_status()
     return r.json()
 
+
 def post(path, payload):
     r = requests.post(BASE + path, json=payload, timeout=20)
     r.raise_for_status()
     return r.json()
+
 
 p("health", get("/health"))
 p("config", get("/config"))

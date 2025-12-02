@@ -95,7 +95,17 @@ export default function Conversations() {
   useEffect(() => {
     sessionStorage.setItem('conversationsPage', String(page));
   }, [page]);
-  
+
+  // Update error message when language changes
+  useEffect(() => {
+    if (filterError) {
+      const newError = validateDates();
+      if (newError) {
+        setFilterError(newError);
+      }
+    }
+  }, [selectedLanguage]);
+
   // Columns need access to navigate, so define inside component
   const conversationColumns = [
     {
@@ -181,8 +191,8 @@ export default function Conversations() {
 
   // Date validation
   const validateDates = (): string => {
-    if (filters.fromDate && !filters.toDate) return "Please select To date as well.";
-    if (!filters.fromDate && filters.toDate) return "Please select From date as well.";
+    if (filters.fromDate && !filters.toDate) return t("selectDateTO");
+    if (!filters.fromDate && filters.toDate) return t("selectDateFrom");
     if (filters.fromDate && filters.toDate) {
       const from = new Date(toYmd(filters.fromDate));
       const to = new Date(toYmd(filters.toDate));
@@ -304,11 +314,11 @@ export default function Conversations() {
           </div>
 
           {/* Separator */}
-          <div className="flex items-center justify-center text-gray-500 text-xs font-medium">
+          {/* <div className="flex items-center justify-center text-gray-500 text-xs font-medium">
             <div className="h-px flex-1 bg-gray-300" />
             <span className="mx-4 whitespace-nowrap">{t('or')} </span>
             <div className="h-px flex-1 bg-gray-300" />
-          </div>
+          </div> */}
 
           {/* Date Range Filters */}
           <div className="w-full">

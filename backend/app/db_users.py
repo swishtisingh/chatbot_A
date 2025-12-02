@@ -1,7 +1,6 @@
-
+import os
 from typing import Optional
 from mysql.connector import connect
-import os
 
 def _conn():
     return connect(
@@ -11,6 +10,7 @@ def _conn():
         database=os.getenv("DB_NAME"),
         autocommit=True
     )
+
 
 def upsert_user_return_id(email: Optional[str], auth_sub: Optional[str]) -> int:
     """
@@ -23,9 +23,9 @@ def upsert_user_return_id(email: Optional[str], auth_sub: Optional[str]) -> int:
     INSERT INTO users (email, auth_sub, first_seen_utc, last_seen_utc)
     VALUES (%s, %s, NOW(), NOW())
     ON DUPLICATE KEY UPDATE
-      email        = COALESCE(VALUES(email), email),
-      auth_sub     = COALESCE(VALUES(auth_sub), auth_sub),
-      last_seen_utc = NOW()
+    email        = COALESCE(VALUES(email), email),
+    auth_sub     = COALESCE(VALUES(auth_sub), auth_sub),
+    last_seen_utc = NOW()
     """
     sel_by_sub   = "SELECT user_id FROM users WHERE auth_sub=%s"
     sel_by_email = "SELECT user_id FROM users WHERE email=%s"
@@ -40,4 +40,5 @@ def upsert_user_return_id(email: Optional[str], auth_sub: Optional[str]) -> int:
             cur.execute(sel_by_email, (email,))
             row = cur.fetchone()
             if row: return int(row[0])
+    
     raise RuntimeError("Could not resolve user_id after upsert")

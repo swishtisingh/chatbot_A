@@ -1,9 +1,9 @@
-# parse PDF → flow_en.json
+# parse PDF -> flow_en.json
 
-import json
-from PyPDF2 import PdfReader
+import json, re
 from pathlib import Path
-import re
+from PyPDF2 import PdfReader
+
 
 PDF_FILE = Path(r"..\data\Flow_Jinji-san-en.pdf")   
 OUTPUT_JSON = Path(r"..\data\flow_en.json")
@@ -18,17 +18,22 @@ QUESTION_DESCRIPTION = "Please select the question that best answers your concer
 
 
 def extract_pdf_text(pdf_path):
-    """Extract all text from PDF."""
+    """
+    Extract all text from PDF.
+    """
     reader = PdfReader(pdf_path)
     text = ""
     for page in reader.pages:
         if page.extract_text():
             text += page.extract_text() + "\n"
+
     return text
 
 
 def parse_flow_text(text):
-    """Parse PDF text into flat JSON with Category → Subcategory → Questions."""
+    """
+    Parse PDF text into flat JSON with Category -> Subcategory -> Questions.
+    """
     lines = [line.strip() for line in text.split("\n") if line.strip()]
 
     data = []

@@ -1,7 +1,7 @@
 """Utilities for retrieving short conversation snippets from the database."""
 
-from typing import List, Dict
 from sqlalchemy import text
+from typing import List, Dict
 from app.core.database import ENGINE
 from datetime import timedelta, datetime
 
@@ -11,7 +11,7 @@ def _fetch_recent_messages(session_id: str, minutes: int = 10) -> List[Dict]:
         SELECT id, role, message_text, created_utc
         FROM messages
         WHERE session_id = :sid
-          AND created_utc >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL :mins MINUTE)
+        AND created_utc >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL :mins MINUTE)
         ORDER BY id ASC
     """)
     with ENGINE.begin() as conn:

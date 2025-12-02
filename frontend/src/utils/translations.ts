@@ -203,7 +203,9 @@ export const translations = {
     rating : "Rating",
     Remarks : "Remarks",
     // success : "Success"
-
+    selectDateTO : "Please select To date as well.",
+    selectDateFrom : "Please select From date as well.",
+    noQueryFound : "No queries found."
 
   },
 
@@ -409,7 +411,10 @@ export const translations = {
     inactiveUser : "あなたのアカウントは非アクティブです。アクセスするには管理者にお問い合わせください。",
     or : "または",
     rating : "評価",
-    Remarks : "備考"
+    Remarks : "備考",
+    selectDateTO : "終了日も選択してください。",
+    selectDateFrom : "開始日も選択してください。",
+    noQueryFound : "クエリが見つかりません。"
     
  
   }

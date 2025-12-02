@@ -753,7 +753,7 @@ export default function DashboardPage() {
           <div className="max-h-[300px] overflow-y-auto scrollbar-hide" style={{ scrollbarWidth: 'none' }}>
             <ul className="space-y-4">
               {queries.length === 0 ? (
-                <li className="text-gray-400 text-sm">No queries found.</li>
+                <li className="text-gray-400 text-sm">{t("noQueryFound")}</li>
               ) : (
                 queries.map((q: any) => {
                   // Calculate the maximum value for percentage calculation

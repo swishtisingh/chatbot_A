@@ -1,17 +1,15 @@
-# logic for button flows
+"""
+logic for button flows
+"""
 
-import json
-import re
 from pathlib import Path
+import json, re, difflib, hashlib
 from typing import Dict, List, Optional, Tuple
-import difflib
-import hashlib
-from pathlib import Path
 
-# backend/app/flow_handler_en.py → go up to backend/, then into data/
+
+# backend/app/flow_handler_en.py -> go up to backend/, then into data/
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
-
 FLOW_PATH = DATA_DIR / "flow_jp.json"
 FAQ_MD_PATH = DATA_DIR / "HR_FAQ_jp.md"
 
@@ -50,7 +48,7 @@ def parse_md_faq(md_path: Path) -> Dict[str, str]:
     Returns dict mapping question_text -> answer_html (raw).
     """
     text = md_path.read_text(encoding="utf-8")
-    # Split entries by the standard separator line '---' used in your file
+    # Split entries by the standard separator line '---'
     blocks = re.split(r"\n-{3,}\s*\n", text)
 
     qa_map: Dict[str, str] = {}
@@ -78,7 +76,9 @@ def parse_md_faq(md_path: Path) -> Dict[str, str]:
 
 
 def normalize_text(s: str) -> str:
-    """Simple normalization: collapse whitespace, lower, strip punctuation at ends."""
+    """
+    Simple normalization: collapse whitespace, lower, strip punctuation at ends.
+    """
     s2 = re.sub(r"\s+", " ", s).strip()
     s2 = s2.strip('"\' ')
     return s2.lower()
@@ -94,6 +94,7 @@ class ChatFlowHandler:
         self.faq_map = faq_map
         self._categories = self._extract_categories()
 
+
     def _extract_categories(self) -> List[str]:
         """
         Collect unique top-level categories from flow.
@@ -105,13 +106,15 @@ class ChatFlowHandler:
                 cats.append(cat)
         return cats
 
-    # 🔹 Utility: generate a short unique code for a given text
+
+    # Utility: generate a short unique code for a given text
     def _make_code(self, text: str) -> str:
         """
         Generate short 8-character hash code for use as IDs in buttons/URLs.
         This avoids putting full text in the URL.
         """
         return hashlib.md5(text.encode()).hexdigest()[:8]
+
 
     def get_categories(self) -> Dict[str, object]:
         """
@@ -125,6 +128,7 @@ class ChatFlowHandler:
             "buttons": [{"id": self._make_code(cat), "label": cat} for cat in self._categories],
             "selected": None
         }
+
 
     def get_subcategories(self, category: str) -> Dict[str, object]:
         """
@@ -147,6 +151,7 @@ class ChatFlowHandler:
             "selected": None
         }
 
+
     def get_questions(self, category: str, subcategory: str) -> Dict[str, object]:
         """
         Return dict with description and list of questions
@@ -167,6 +172,7 @@ class ChatFlowHandler:
             "selected": None
         }
 
+
     def get_answer(self, question: str, fuzzy_cutoff: float = 0.7) -> Dict[str, object]:
         """
         Return answer for a given question (text-based lookup).
@@ -177,7 +183,7 @@ class ChatFlowHandler:
         """
         import difflib
 
-        # 1️⃣ Exact match
+        # 1️) Exact match
         if question in self.faq_map:
             return {
                 "question": question,
@@ -185,7 +191,7 @@ class ChatFlowHandler:
                 "selected": None
             }
 
-        # 2️⃣ Fuzzy fallback
+        # 2️) Fuzzy fallback
         def normalize_text(text: str) -> str:
             return " ".join(text.lower().split())
 
@@ -203,7 +209,7 @@ class ChatFlowHandler:
                 "selected": None
             }
 
-        # 3️⃣ Not found
+        # 3️) Not found
         return {"question": "", "answer": "Not found", "selected": None}
 
 
