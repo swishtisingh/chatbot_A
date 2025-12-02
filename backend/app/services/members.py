@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from typing import Optional, Tuple
-
 from sqlalchemy import text
-
+from typing import Optional, Tuple
 from app.core.database import ENGINE
 
 

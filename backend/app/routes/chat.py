@@ -1,18 +1,17 @@
 from __future__ import annotations
 
-import base64
-import logging
-import re
-import time
 from html import unescape
-from typing import Optional, Any, Dict
-
-import markdown
-
-from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query
 from sqlalchemy import text
+from typing import Optional, Any, Dict
+import base64, logging, re, time, markdown
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query
 
+from app.utils.lang import normalize_lang
+from app.services.flows import get_handler
 from app.services.azure_qna import QnAError
+from app.services.sessions import _resolve_ids
+from app.services.suggest import index as suggest_index
+from app.services.rag.rag_pipeline import get_answer_rag
 from app.core.settings import DEFAULT_LANG, SUGGEST_TSV_EN, SUGGEST_TSV_JP
 from app.schemas.chat import (
     AnswerResponse,
@@ -24,9 +23,6 @@ from app.schemas.chat import (
     QuestionsResponse,
     SubcategoriesResponse,
 )
-from app.services.flows import get_handler
-from app.services.sessions import _resolve_ids
-from app.utils.lang import normalize_lang
 from app.core.database import (
     ENGINE,
     ensure_user,
@@ -36,8 +32,6 @@ from app.core.database import (
     update_session_activity,
     list_recent_sessions,
 )
-from app.services.rag.rag_pipeline import get_answer_rag
-from app.services.suggest import index as suggest_index
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"])
@@ -546,8 +540,8 @@ def get_categories(
         user_id,
         role="bot",
         text_msg=bot_message,
-        answer_source="system",
-        is_failed=True,
+        answer_source="system_welcome",
+        is_failed=False,
     )
 
     return CategoriesResponse(

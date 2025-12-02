@@ -12,9 +12,7 @@ Usage:
     python reingest_clean_data.py
 """
 
-import os
-import sys
-import time
+import os, sys, time
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -23,10 +21,13 @@ if sys.platform == "win32":
     sys.stdout.reconfigure(encoding='utf-8')
     sys.stderr.reconfigure(encoding='utf-8')
 
-from azure.core.credentials import AzureKeyCredential
-from azure.core.exceptions import HttpResponseError
+from langchain.schema import Document
 from azure.search.documents import SearchClient
+from azure.core.exceptions import HttpResponseError
+from embeddings import generate_embeddings_from_docs
+from azure.core.credentials import AzureKeyCredential
 from azure.search.documents.indexes import SearchIndexClient
+from data_loader_clean import load_all_clean_json_as_documents, get_document_stats
 from azure.search.documents.indexes.models import (
     SearchIndex,
     SearchField,
@@ -42,17 +43,14 @@ from azure.search.documents.indexes.models import (
     SemanticSearch,
 )
 
-from data_loader_clean import load_all_clean_json_as_documents, get_document_stats
-from embeddings import generate_embeddings_from_docs
-from langchain.schema import Document
 
 load_dotenv()
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
 AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
 INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "fuso-hr-documents-dev")
 
-#just to debug
 print("DEBUG model:", os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"))
+
 
 def mask_key(key: str) -> str:
     if not key:
@@ -69,6 +67,7 @@ print("="*70 + "\n")
 
 if not AZURE_SEARCH_ENDPOINT or not AZURE_SEARCH_KEY:
     raise ValueError("❌ Missing Azure Search credentials in .env file")
+
 
 credential = AzureKeyCredential(AZURE_SEARCH_KEY)
 index_client = SearchIndexClient(endpoint=AZURE_SEARCH_ENDPOINT, credential=credential)

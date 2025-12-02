@@ -1,17 +1,15 @@
 from __future__ import annotations
 
+import logging, time
+
 from typing import Optional
-
-import logging
-import time
-
-from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
-from sqlalchemy.exc import DatabaseError
-from app.db_users import upsert_user_return_id
-from app.schemas.auth import AuthResponse, UserInfoIn, UserUpsertOutV2
-from app.services.members import get_member_role
 from app.core.database import ENGINE
+from sqlalchemy.exc import DatabaseError
+from fastapi import APIRouter, HTTPException
+from app.db_users import upsert_user_return_id
+from app.services.members import get_member_role
+from app.schemas.auth import AuthResponse, UserInfoIn, UserUpsertOutV2
 
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -58,12 +56,12 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                         """
                         UPDATE project_members
                         SET role = CASE
-                                        WHEN project_members.role IS NULL OR project_members.role = ''
-                                            THEN :role
-                                        ELSE project_members.role
-                                   END,
-                            chat_user_id = COALESCE(project_members.chat_user_id, :uid),
-                            name = COALESCE(project_members.name, :name)
+                            WHEN project_members.role IS NULL OR project_members.role = ''
+                            THEN :role
+                            ELSE project_members.role
+                            END,
+                        chat_user_id = COALESCE(project_members.chat_user_id, :uid),
+                        name = COALESCE(project_members.name, :name)
                         WHERE LOWER(email)=:email
                         """
                     ),
@@ -138,9 +136,9 @@ def upsert_user_from_userinfo(ui: UserInfoIn) -> UserUpsertOutV2:
                     INSERT INTO users (user_id, email, auth_sub, first_seen_utc, last_seen_utc)
                     VALUES (:uid, :email, :sub, UTC_TIMESTAMP(), UTC_TIMESTAMP())
                     ON DUPLICATE KEY UPDATE
-                      email = VALUES(email),
-                      auth_sub = COALESCE(VALUES(auth_sub), auth_sub),
-                      last_seen_utc = UTC_TIMESTAMP()
+                    email = VALUES(email),
+                    auth_sub = COALESCE(VALUES(auth_sub), auth_sub),
+                    last_seen_utc = UTC_TIMESTAMP()
                     """
                 ),
                 {"uid": user_pk, "email": email_col, "sub": auth_sub},

@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional, Tuple
-
 from sqlalchemy import text
-
+from typing import Optional, Tuple
 from app.core.database import ENGINE, ensure_session, ensure_user
 
 
@@ -47,12 +45,12 @@ def _list_sessions(user_id: str, limit: int = 50, offset: int = 0) -> list[dict]
             text(
                 """
                 SELECT s.session_id,
-                       s.started_utc,
-                       s.ended_utc,
-                       COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+                s.started_utc,
+                s.ended_utc,
+                COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
                 FROM sessions s
                 LEFT JOIN messages m
-                  ON m.session_id = s.session_id AND m.user_id = s.user_id
+                ON m.session_id = s.session_id AND m.user_id = s.user_id
                 WHERE s.user_id = :uid
                 GROUP BY s.session_id, s.started_utc, s.ended_utc
                 ORDER BY last_activity DESC
@@ -79,12 +77,12 @@ def _get_messages(session_id: str, user_id: str, limit: int = 500) -> list[dict]
                     m.is_failed,
                     m.created_utc,
                     (
-                      SELECT f.rating
-                      FROM feedback f
-                      WHERE f.message_id = m.id
+                        SELECT f.rating
+                        FROM feedback f
+                        WHERE f.message_id = m.id
                         AND f.user_id    = :uid
-                      ORDER BY f.created_utc DESC, f.id DESC
-                      LIMIT 1
+                        ORDER BY f.created_utc DESC, f.id DESC
+                        LIMIT 1
                     ) AS rating
                 FROM messages m
                 WHERE m.session_id = :sid AND m.user_id = :uid

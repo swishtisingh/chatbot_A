@@ -28,25 +28,25 @@ def get_paginated_all_chats(
 
     base_cte = """
         WITH last_act AS (
-          SELECT
+            SELECT
             s.session_id,
             s.title,
             s.user_id AS owner_user_id,
             s.lang,
             COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
-          FROM sessions s
-          LEFT JOIN messages m
+            FROM sessions s
+            LEFT JOIN messages m
             ON m.session_id = s.session_id
-          {where_sid}
-          GROUP BY s.session_id, s.title, s.user_id, s.lang
+            {where_sid}
+            GROUP BY s.session_id, s.title, s.user_id, s.lang
         ),
         fb AS (
-          SELECT
+            SELECT
             f.session_id,
             SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
             SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
-          FROM feedback f
-          GROUP BY f.session_id
+            FROM feedback f
+            GROUP BY f.session_id
         )
     """
 
@@ -75,7 +75,6 @@ def get_paginated_all_chats(
         where_outer.append("la.last_activity < :to_dt")
         params["to_dt"] = to_dt
 
-
     where_sid = ""
     if where_sub:
         where_sid = "WHERE " + " AND ".join(where_sub)
@@ -87,12 +86,12 @@ def get_paginated_all_chats(
     data_sql = text(f"""
         {base_cte.format(where_sid=where_sid)}
         SELECT
-          la.session_id,
-          la.title,
-          la.lang,
-          DATE(la.last_activity) AS session_date,
-          COALESCE(fb.positive_feedback, 0) AS positive_feedback,
-          COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        la.session_id,
+        la.title,
+        la.lang,
+        DATE(la.last_activity) AS session_date,
+        COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+        COALESCE(fb.negative_feedback, 0) AS negative_feedback
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
         {outer_where}
@@ -120,6 +119,7 @@ def get_paginated_all_chats(
         "data": rows,
     }
 
+
 def export_all_sessions(
     *,
     user_id: str | None = None,
@@ -133,23 +133,23 @@ def export_all_sessions(
     """
     base_cte = """
         WITH last_act AS (
-          SELECT
+            SELECT
             s.session_id,
             s.title,
             s.user_id AS owner_user_id,
             COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
-          FROM sessions s
-          LEFT JOIN messages m ON m.session_id = s.session_id
-          {where_sessions}
-          GROUP BY s.session_id, s.title, s.user_id
+            FROM sessions s
+            LEFT JOIN messages m ON m.session_id = s.session_id
+            {where_sessions}
+            GROUP BY s.session_id, s.title, s.user_id
         ),
         fb AS (
-          SELECT
+            SELECT
             f.session_id,
             SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
             SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
-          FROM feedback f
-          GROUP BY f.session_id
+            FROM feedback f
+            GROUP BY f.session_id
         )
     """
 
@@ -188,11 +188,11 @@ def export_all_sessions(
     sql = text(f"""
         {base_cte.format(where_sessions=where_sessions_sql)}
         SELECT
-          la.session_id,
-          la.title,
-          DATE(la.last_activity) AS session_date,
-          COALESCE(fb.positive_feedback, 0) AS positive_feedback,
-          COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        la.session_id,
+        la.title,
+        DATE(la.last_activity) AS session_date,
+        COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+        COALESCE(fb.negative_feedback, 0) AS negative_feedback
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
         {final_where_sql}
@@ -263,6 +263,7 @@ class _LinkToMarkdownParser(HTMLParser):
         self._parts: list[str] = []
         self._anchor_stack: list[str | None] = []
 
+
     def handle_starttag(self, tag, attrs):
         if tag.lower() == "a":
             href = None
@@ -272,9 +273,11 @@ class _LinkToMarkdownParser(HTMLParser):
                     break
             self._anchor_stack.append(href)
 
+
     def handle_endtag(self, tag):
         if tag.lower() == "a" and self._anchor_stack:
             self._anchor_stack.pop()
+
 
     def handle_data(self, data):
         if not data:
@@ -284,6 +287,7 @@ class _LinkToMarkdownParser(HTMLParser):
             self._parts.append(f"[{data}]({href})")
         else:
             self._parts.append(data)
+
 
     def get_text(self) -> str:
         return "".join(self._parts)
@@ -394,11 +398,11 @@ def export_all_messages(session_id: str, lang: str | None = None):
     query = text(
         """
         SELECT
-            m.role,
-            m.MESSAGE_TEXT,
-            m.message_html,
-            f.comments,
-            m.is_failed
+        m.role,
+        m.MESSAGE_TEXT,
+        m.message_html,
+        f.comments,
+        m.is_failed
         FROM messages m
         LEFT JOIN feedback f ON m.id = f.message_id
         WHERE m.session_id = :session_id
@@ -445,11 +449,11 @@ def export_all_messages(session_id: str, lang: str | None = None):
     lang_norm = (lang or "en").strip().lower()
     header_map = {
         "en": ["Conversation", "Remarks", "Status", "Links"],
-        "ja": ["\\u4f1a\\u8a71", "\\u5099\\u8003", "\\u30b9\\u30c6\\u30fc\\u30bf\\u30b9", "\\u30ea\\u30f3\\u30af"],
+        "ja": ["会話", "備考", "ステータス", "リンク"],
     }
     status_map = {
         "en": {"success": "Success", "failed": "Failed"},
-        "ja": {"success": "\\u6210\\u529f", "failed": "\\u5931\\u6557"},
+        "ja": {"success": "成功", "failed": "失敗"},
     }
     lang_key = "ja" if lang_norm in {"ja", "jp"} else "en"
     headers = header_map.get(lang_key, header_map["en"])
@@ -522,12 +526,12 @@ def get_filtered_chats_(chat_id: str | None,
 
     sub_sql = """
         SELECT
-          s.session_id,
-          s.title,
-          COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+        s.session_id,
+        s.title,
+        COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
         FROM sessions s
         LEFT JOIN messages m
-          ON m.session_id = s.session_id
+        ON m.session_id = s.session_id
         {where_sid}
         GROUP BY s.session_id, s.title
     """
@@ -537,26 +541,26 @@ def get_filtered_chats_(chat_id: str | None,
 
     fb_sql = """
         SELECT
-          f.session_id,
-          SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
-          SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
+        f.session_id,
+        SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
+        SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
         FROM feedback f
         GROUP BY f.session_id
     """
 
     data_sql = f"""
         WITH last_act AS (
-          {sub_sql}
+            {sub_sql}
         ),
         fb AS (
-          {fb_sql}
+            {fb_sql}
         )
         SELECT
-          la.session_id,
-          la.title,
-          DATE(la.last_activity) AS session_date,
-          COALESCE(fb.positive_feedback, 0) AS positive_feedback,
-          COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        la.session_id,
+        la.title,
+        DATE(la.last_activity) AS session_date,
+        COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+        COALESCE(fb.negative_feedback, 0) AS negative_feedback
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
         WHERE la.last_activity >= :from_dt AND la.last_activity < :to_dt
@@ -567,7 +571,7 @@ def get_filtered_chats_(chat_id: str | None,
     count_sql = f"""
         SELECT COUNT(*) AS total
         FROM (
-          {sub_sql}
+            {sub_sql}
         ) t
         WHERE t.last_activity >= :from_dt AND t.last_activity < :to_dt
     """
@@ -595,12 +599,14 @@ def get_filtered_chats_(chat_id: str | None,
         "data": rows,
     }
 
+
 def strip_html_tags(text: str) -> str:
     """Remove HTML tags from a string."""
     if not text:
         return text
     clean = re.compile('<.*?>')
     return re.sub(clean, '', text)
+
 
 def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, status: str = "all"):
     """
@@ -621,29 +627,29 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
 
     sql = text(f"""
         WITH fb AS (
-          SELECT f.*
-          FROM feedback f
-          JOIN (
+            SELECT f.*
+            FROM feedback f
+            JOIN (
             SELECT message_id, MAX(created_utc) AS max_utc
             FROM feedback
             GROUP BY message_id
-          ) x ON x.message_id = f.message_id AND x.max_utc = f.created_utc
+            ) x ON x.message_id = f.message_id AND x.max_utc = f.created_utc
         )
         SELECT
-          m.id,
-          m.session_id,
-          m.role,
-          m.message_text,
-          m.message_html,
-          COALESCE(m.is_failed,0) AS is_failed,
-          m.intent,
-          m.created_utc,
-          fb.comments AS feedback_comments,
-          fb.rating   AS feedback_rating
+        m.id,
+        m.session_id,
+        m.role,
+        m.message_text,
+        m.message_html,
+        COALESCE(m.is_failed,0) AS is_failed,
+        m.intent,
+        m.created_utc,
+        fb.comments AS feedback_comments,
+        fb.rating   AS feedback_rating
         FROM messages m
         LEFT JOIN fb ON fb.message_id = m.id
         WHERE m.session_id = :sid
-          {status_sql}
+        {status_sql}
         ORDER BY m.created_utc ASC, m.id ASC
         LIMIT :limit OFFSET :offset
     """)
@@ -652,12 +658,12 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         SELECT COUNT(*)
         FROM messages m
         WHERE m.session_id = :sid
-          {status_sql}
+        {status_sql}
     """)
     owner_sql = text(
         """
         SELECT
-          COALESCE(pm.name, s.user_id) AS display_name
+        COALESCE(pm.name, s.user_id) AS display_name
         FROM sessions s
         LEFT JOIN project_members pm ON pm.chat_user_id = s.user_id
         WHERE s.session_id = :sid
@@ -733,6 +739,4 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         "user_name": session_user_name,
         "data": groups,
     }
-    
-
     

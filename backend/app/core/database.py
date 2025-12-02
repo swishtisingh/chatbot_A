@@ -1,9 +1,8 @@
-import os
+import os, re
 from pathlib import Path
-import re
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
 from dotenv import load_dotenv
+from sqlalchemy.engine import URL
+from sqlalchemy import create_engine, text
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 ENV_PATH = BASE_DIR / ".env"
@@ -69,8 +68,8 @@ def _not_in_clause_for_text(col_sql: str, values: tuple[str, ...], param_prefix:
     """
     Build a safe NOT IN clause with individual placeholders.
     Example:
-      col_sql = "LOWER(TRIM(m2.message_text))"
-      values  = ("show category","show categories",...)
+        col_sql = "LOWER(TRIM(m2.message_text))"
+        values  = ("show category","show categories",...)
     Returns: ("LOWER(TRIM(m2.message_text)) NOT IN (:ig0,:ig1,...)", {"ig0": "...", ...})
     """
     names = []
@@ -91,6 +90,7 @@ def ensure_user(user_id: str):
             ON DUPLICATE KEY UPDATE last_seen_utc = UTC_TIMESTAMP()
         """), {"u": user_id})
 
+
 def ensure_session(session_id: str, user_id: str):
     with ENGINE.begin() as cx:
         cx.execute(text("""
@@ -103,8 +103,8 @@ def insert_message(
     session_id,
     user_id,
     role,
-    text_msg=None,              # backward-compat: old callers
-    message_text=None,          # preferred explicit arg
+    text_msg=None,
+    message_text=None,
     *,
     answer_source=None,
     confidence=None,
@@ -114,10 +114,10 @@ def insert_message(
 ):
     """
     Insert into messages:
-      - message_text (required)  -> plain snapshot
-      - message_html (optional)  -> exact HTML
-      - message_format (optional, default 'html')
-      - answer_source, confidence, is_failed (optional)
+        - message_text (required)  -> plain snapshot
+        - message_html (optional)  -> exact HTML
+        - message_format (optional, default 'html')
+        - answer_source, confidence, is_failed (optional)
     """
 
     # resolve message_text
@@ -244,6 +244,7 @@ def update_session_activity(session_id: str):
             {"sid": session_id}
         )
 
+
 def set_session_title(session_id: str, title: str | None):
     if not title:
         return
@@ -252,6 +253,7 @@ def set_session_title(session_id: str, title: str | None):
             text("UPDATE sessions SET title = :t, updated_at = UTC_TIMESTAMP() WHERE session_id = :sid"),
             {"t": title[:160], "sid": session_id}
         )
+
 
 def ensure_title_from_first_user_msg(session_id: str):
     """
@@ -287,9 +289,9 @@ def ensure_title_from_first_user_msg(session_id: str):
             SELECT m.message_text
             FROM messages m
             WHERE m.session_id = :sid
-              AND m.role       = 'user'
-              AND TRIM(m.message_text) <> ''
-              AND {notin_clause}
+            AND m.role       = 'user'
+            AND TRIM(m.message_text) <> ''
+            AND {notin_clause}
             ORDER BY m.id ASC
             LIMIT 1
         """
@@ -311,6 +313,7 @@ def ensure_title_from_first_user_msg(session_id: str):
             {"t": title, "sid": session_id},
         )
 
+
 def update_session_lang(session_id: str, lang: str | None):
     if not lang:
         return
@@ -320,17 +323,18 @@ def update_session_lang(session_id: str, lang: str | None):
             {"l": lang, "sid": session_id}
         )
 
+
 def list_recent_sessions(user_id: str, limit: int = 100, offset: int = 0) -> list[dict]:
     """
     Return recent sessions for a user.
 
     Title precedence (read-time override):
-      1) If explicit sessions.title exists AND is NOT in ignore list => use it
-      2) Else use first *meaningful* user message (skip boilerplate)
-      3) Else "New chat"
+        1) If explicit sessions.title exists AND is NOT in ignore list => use it
+        2) Else use first *meaningful* user message (skip boilerplate)
+        3) Else "New chat"
 
     NOTE: DB has created_at / updated_at / last_activity_at (no updated_utc).
-          We expose a compatible alias: updated_utc := COALESCE(last_activity_at, updated_at, created_at)
+        We expose a compatible alias: updated_utc := COALESCE(last_activity_at, updated_at, created_at)
     """
     IGNORE_PHRASES = (
         "show category",
@@ -349,20 +353,20 @@ def list_recent_sessions(user_id: str, limit: int = 100, offset: int = 0) -> lis
     with ENGINE.begin() as cx:
         sql = f"""
             SELECT
-              s.session_id,
-              s.title,
-              {updated_expr} AS updated_utc,
-              (
+            s.session_id,
+            s.title,
+            {updated_expr} AS updated_utc,
+            (
                 SELECT m2.message_text
                 FROM messages m2
                 WHERE m2.session_id = s.session_id
-                  AND m2.user_id    = :uid
-                  AND m2.role       = 'user'
-                  AND TRIM(m2.message_text) <> ''
-                  AND {notin_clause}
+                AND m2.user_id    = :uid
+                AND m2.role       = 'user'
+                AND TRIM(m2.message_text) <> ''
+                AND {notin_clause}
                 ORDER BY m2.id ASC
                 LIMIT 1
-              ) AS first_user_message
+            ) AS first_user_message
             FROM sessions s
             WHERE s.user_id = :uid
             ORDER BY updated_utc DESC

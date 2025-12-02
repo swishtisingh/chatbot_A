@@ -12,25 +12,25 @@ Features:
 - Comprehensive logging and metrics
 """
 
-import os
-import time
-import logging
+import os, time, logging
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Tuple
-from dataclasses import dataclass
+from datetime import date
 from dotenv import load_dotenv
+from dataclasses import dataclass
+from typing import Optional, List, Dict, Any, Tuple
 
-from azure.core.credentials import AzureKeyCredential
-from azure.core.exceptions import HttpResponseError
 from azure.search.documents import SearchClient
+from azure.core.exceptions import HttpResponseError
+from azure.core.credentials import AzureKeyCredential
 from azure.search.documents.models import VectorizedQuery
 from langchain_openai import AzureChatOpenAI, AzureOpenAIEmbeddings
 
-from datetime import date
+
 today_str = date.today().isoformat()
 
 env_path = Path(__file__).resolve().parents[2] / ".env"
 load_dotenv(dotenv_path=env_path)
+
 
 AZURE_SEARCH_ENDPOINT = os.getenv("AZURE_AI_SEARCH_ENDPOINT")
 AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
@@ -41,6 +41,7 @@ AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
 AZURE_OPENAI_CHAT_DEPLOYMENT = os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")
 AZURE_OPENAI_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
+
 RAG_LOW_CONFIDENCE_THRESHOLD = float(os.getenv("RAG_LOW_CONFIDENCE_THRESHOLD", "0.03"))
 
 # Azure Translator (for query translation)
@@ -48,12 +49,12 @@ AZURE_TRANSLATOR_KEY = os.getenv("AZURE_TRANSLATOR_KEY")
 AZURE_TRANSLATOR_ENDPOINT = os.getenv("AZURE_TRANSLATOR_ENDPOINT", "https://api.cognitive.microsofttranslator.com")
 AZURE_TRANSLATOR_REGION = os.getenv("AZURE_TRANSLATOR_REGION", "japaneast")
 
+
 logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s",
 )
 logger = logging.getLogger("RAGPipelineV2")
-
 
 
 @dataclass
@@ -79,7 +80,6 @@ class RAGResponse:
     generation_time_ms: int = 0
     retrieval_time_ms: int = 0
     is_low_confidence: bool = False
-
 
 
 class RAGPipeline:
@@ -373,9 +373,9 @@ class RAGPipeline:
         context = "\n".join(context_sections)
 
         if language.lower() in {"ja", "jp"}:
-            system_prompt = f"""あなたは三菱ふそうのHRアシスタントです。提供されたドキュメントの内容だけを使用し、丁寧で実務的な回答を作成してください。
-
-            本日の日付は {today_str} です。
+            system_prompt = f"""
+あなたは三菱ふそうのHRアシスタントです。提供されたドキュメントの内容だけを使用し、丁寧で実務的な回答を作成してください。
+本日の日付は {today_str} です。
 
 - 質問に直接関係する情報を最優先で伝える
 - ドキュメント内のリンク(URL)はそのまま保持する
@@ -389,16 +389,18 @@ class RAGPipeline:
 - タイトルに年が含まれるドキュメントを参照する場合（例：「2022冬季賞与」など）、回答内では年を繰り返さず、「添付ドキュメント内の冬季賞与情報」や「過去年度の冬季賞与」など一般的な表現に置き換えること。ただし、それが過去の情報であることを明示する場合はこの限りではない。
 - 読みやすい日本語で簡潔にまとめ、必要に応じて箇条書きを使う"""
 
-            user_prompt = f"""質問: {query}
+            user_prompt = f"""
+質問: {query}
 
 参照ドキュメント:
 {context}
 
 社員が理解しやすい日本語で、上記の情報に基づいて回答してください。"""
         else:
-            system_prompt = f"""You are the Mitsubishi Fuso HR assistant. Use only the provided documents to craft a professional, helpful answer.
+            system_prompt = f"""
+You are the Mitsubishi Fuso HR assistant. Use only the provided documents to craft a professional, helpful answer.
+Today's date is {today_str}.
 
-            Today's date is {today_str}.
 - Prioritise information that directly answers the question
 - Preserve any links/URLs exactly as they appear
 - Highlight next steps or contacts when they are mentioned
@@ -410,7 +412,8 @@ class RAGPipeline:
 - If the user is only making a greeting or small-talk, respond with a one-sentence friendly acknowledgement (varying phrasing so it feels natural) and remind them to ask an HR-related question; do not invent unrelated chit-chat.
 - Keep the response concise, using paragraphs or bullet lists for readability"""
 
-            user_prompt = f"""Question: {query}
+            user_prompt = f"""
+Question: {query}
 
 Reference documents:
 {context}
@@ -490,7 +493,6 @@ Using only the information above, provide a clear and helpful answer for the emp
             RAGResponse with answer in user's native language
         """
         start_time = time.time()
-        original_query = query
 
         logger.info(f"🔍 RAG Query: '{query}' (user_lang: {language})")
 
@@ -532,9 +534,7 @@ Using only the information above, provide a clear and helpful answer for the emp
         )
 
         logger.info(f"✅ RAG complete in {total_time_ms}ms (confidence: {confidence:.2f})")
-
         return response
-
 
 
 _pipeline: Optional[RAGPipeline] = None
@@ -638,7 +638,3 @@ def get_answer_rag(
                 }
             },
         }
-
-
-
-

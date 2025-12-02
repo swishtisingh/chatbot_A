@@ -8,8 +8,7 @@ This script:
 4. Creates cleaner semantic structure
 """
 
-import json
-import re
+import json, re
 from pathlib import Path
 from typing import Dict, List
 from html.parser import HTMLParser
@@ -23,15 +22,18 @@ class HTMLTextExtractor(HTMLParser):
         self.text_parts = []
         self.current_link = None
 
+
     def handle_starttag(self, tag, attrs):
         if tag == 'a':
             for attr, value in attrs:
                 if attr == 'href':
                     self.current_link = value
 
+
     def handle_endtag(self, tag):
         if tag == 'a':
             self.current_link = None
+
 
     def handle_data(self, data):
         cleaned = data.strip()
@@ -40,6 +42,7 @@ class HTMLTextExtractor(HTMLParser):
                 self.text_parts.append(f"[{cleaned}]({self.current_link})")
             else:
                 self.text_parts.append(cleaned)
+
 
     def get_text(self) -> str:
         return ' '.join(self.text_parts)
@@ -164,7 +167,9 @@ def clean_json_file(input_path: Path, output_path: Path) -> Dict[str, int]:
 
 
 def main():
-    """Clean all JSON data files."""
+    """
+    Clean all JSON data files.
+    """
     script_dir = Path(__file__).parent
     repo_root = Path(__file__).resolve().parents[3]
     data_dir = repo_root / "data"

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from fastapi import HTTPException
-
 from app.flow_handler_en import ChatFlowHandler as ENFlowHandler
 from app.flow_handler_jp import ChatFlowHandler as JPFlowHandler
+
 
 _handlers = {
     "en": ENFlowHandler(),
