@@ -525,7 +525,8 @@ export default function Conversations() {
           <h3 className="text-2xl font-semibold text-gray-900">{t('Chats')} </h3>
           <div className="flex items-center gap-3">
           <button
-            className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
+            className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={rows.length === 0}
             onClick={async () => {
               setLoading(true);
               try {

@@ -210,7 +210,7 @@ const Members: React.FC = () => {
     },
     {
       key: "email",
-      header: t("emailId"),
+      header: t("userId"),
       width: "min-w-[280px]",
       render: (row: Member) => (
         <a className="text-gray-800 hover:underline">
