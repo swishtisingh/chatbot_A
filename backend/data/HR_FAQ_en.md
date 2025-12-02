@@ -6258,7 +6258,7 @@ Please apply for commuting allowance from <a href="https://commute.jpadc.corpint
 
 ## MFTBC_HR_EN243
 
-**Q:** Tell me about  Work at Home (Work from Home / Home Office)
+**Q:** Tell me about  Work at Home (Work from Home/ Home Office)
 
 **A:** <b>Q) {{input.text}}</b><p></p><p>MFTBC, with employee satisfaction in mind, established the "Work at Home" policy in January 2014. It is an initiative to primarily promote ‘Work-Life balance’ and provide flexibility and support to our employees during various life events (e.g. childcare and nursing care).
 <a href="https://social.intra.corpintra.net/docs/DOC-98396" target="_blank"> Work at Home Guideline </a>
