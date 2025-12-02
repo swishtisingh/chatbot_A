@@ -460,12 +460,53 @@ export default function DashboardPage() {
 
   // Reset filter
   const handleReset = () => {
+    const defaultMonth = new Date().getMonth() + 1;
     setFilterView("monthly");
-    setFilterMonth(new Date().getMonth() + 1);
+    setFilterMonth(defaultMonth);
     setFilterYear(CURRENT_YEAR);
     setFilterLang("en");
     setFilterWeekRange(undefined);
     setWeekCalendarOpen(false);
+
+    // Reset the main state and reload data
+    setView("monthly");
+    setMonth(defaultMonth);
+    setYear(CURRENT_YEAR);
+    setLang("en");
+    setLoading(true);
+    setError("");
+
+    getDashboardSummary({
+      view: "monthly",
+      year: CURRENT_YEAR,
+      month: defaultMonth,
+      lang: "en",
+      active_window_seconds: 120,
+      adminEmail: adminEmail,
+    })
+      .then((data) => {
+        setKpiItems([
+          { title: t("totalUsers"), value: String(data.tiles?.total_users ?? "-"), icon: <FaUsers color="#1B8EA6" /> },
+          { title: t("activeUsers"), value: String(data.tiles?.active_users ?? "-"), icon: <FaUserCheck color="#1B8EA6" /> },
+          { title: t("chats"), value: String(data.tiles?.chats ?? "-"), icon: <FaComments color="#1B8EA6" /> },
+          { title: t("understoodMessage"), value: `${data.tiles?.understood_pct ?? 0}%`, icon: <FaLightbulb color="#1B8EA6" /> },
+          { title: t("possitiveRating"), value: String(data.tiles?.positive_ratings ?? "-"), icon: <FaThumbsUp color="#1B8EA6" /> },
+        ]);
+        setChatsSeries(data.series?.chats ?? []);
+        setNewUsersSeries(data.series?.new_users ?? []);
+        setUnderstoodVsMisSeries(
+          (data.series?.understood_vs_mis ?? []).map((d: any) => ({
+            week: d.label,
+            understood: d.understood,
+            misunderstood: d.misunderstood,
+          }))
+        );
+        setQueries(data.series?.top_queries ?? []);
+      })
+      .catch(() => {
+        setError("Failed to load dashboard data");
+      })
+      .finally(() => setLoading(false));
   };
 
   return (

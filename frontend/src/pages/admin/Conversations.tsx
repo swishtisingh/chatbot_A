@@ -264,13 +264,49 @@ export default function Conversations() {
     };
   }, []);
 
-  const resetFilters = () => {
-    setFilters({ userId: "", fromDate: "", toDate: "", lang: "all" });
+  const resetFilters = async () => {
+    // Reset filter state
+    const defaultFilters = { userId: "", fromDate: "", toDate: "", lang: "all" };
+    setFilters(defaultFilters);
     setFilterError("");
     setPage(1);
+
     // Clear saved filters from sessionStorage
     sessionStorage.removeItem('conversationsFilters');
     sessionStorage.removeItem('conversationsPage');
+
+    // Reload data with reset filters directly
+    setLoading(true);
+    try {
+      const res = await getAllChats({
+        page: 1,
+        page_size: 20,
+        adminEmail: adminEmail,
+        lang: "all",
+      });
+      const filtered = (res.data || []).filter((d: any) => {
+        const normalized = typeof d?.title === "string" ? d.title.trim() : "";
+        if (!normalized) return false;
+        if (normalized.toLowerCase() === "new chat") return false;
+        if (/^chat\s*#\s*undefined$/i.test(normalized)) return false;
+        return true;
+      });
+      const mapped: ChatRow[] = filtered.map((d: any) => {
+        const normalizedTitle = (typeof d?.title === "string" ? d.title.trim() : "");
+        return {
+          id: d.session_id,
+          title: normalizedTitle,
+          positiveRating: Number(d.positive_feedback ?? 0),
+          negativeRating: Number(d.negative_feedback ?? 0),
+          date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
+          dateSort: d.session_date ? new Date(d.session_date).getTime() : 0,
+        };
+      });
+      setRows(mapped);
+      setTotalPages(res.total_pages || 1);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
