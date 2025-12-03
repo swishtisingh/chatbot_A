@@ -44,7 +44,53 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     safeNavigate('/admin/dashboard');
   };
 
-  const handleChatbotClick = () => {
+  const handleChatbotClick = async () => {
+    // Call create_user API before navigating to chatbot
+    try {
+      const storedUserData = sessionStorage.getItem('userData');
+      if (storedUserData) {
+        const userData = JSON.parse(storedUserData);
+        const createUserResponse = await apiService.createUser(
+          userData.user || userData.sub || '',
+          userData.email || '',
+          userData.preferredUsername || ''
+        );
+
+        // Check if user is inactive
+        if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+          setShowInactiveAlert(true);
+          if (onLogout) {
+            onLogout();
+          }
+          return;
+        }
+
+        // Update role and active status
+        if (createUserResponse.success && createUserResponse.data) {
+          const role = createUserResponse.data.role ?? null;
+          const isActive = createUserResponse.data.active ?? 1;
+
+          if (role !== null && role !== '') {
+            sessionStorage.setItem('userRole', role);
+            setUserRole(role);
+          }
+
+          sessionStorage.setItem('isUserActive', String(isActive));
+
+          // Check if user is inactive
+          if (isActive === 0) {
+            setShowInactiveAlert(true);
+            if (onLogout) {
+              onLogout();
+            }
+            return;
+          }
+        }
+      }
+    } catch (error) {
+      console.error('HRBotHeader: Failed to call create_user on chatbot button click:', error);
+    }
+
     // Use safeNavigate to mark navigation as authorized and avoid logout
     // console.log('🎯 Chatbot button clicked - navigating to /ja');
     safeNavigate('/ja');
