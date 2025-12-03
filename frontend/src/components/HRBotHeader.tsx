@@ -135,9 +135,9 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
         const isLocalDev = window.location.hostname === 'localhost' ||
                           window.location.hostname === '127.0.0.1';
 
-        // If localhost, skip userinfo API but still call create_user with local data
+        // If localhost, use cached data from sessionStorage (set by App.tsx)
         if (isLocalDev) {
-          // console.log("HRBotHeader: Localhost detected - bypassing userinfo API, using local data");
+          // console.log("HRBotHeader: Localhost detected - using cached data");
 
           // Use cached data if available, otherwise set fallback
           let userData = null;
@@ -171,62 +171,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             setUserEmail('admin@localhost');
           }
 
-          // Call create_user API with local data
-          try {
-            const createUserResponse = await apiService.createUser(
-              userData.user || userData.sub || '',
-              userData.email || '',
-              userData.preferredUsername || ''
-            );
-
-            // Check if user is inactive (from API error response)
-            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-              // Clear auth state and logout
-              sessionStorage.clear();
-              localStorage.clear();
-              setShowInactiveAlert(true);
-              if (onLogout) {
-                onLogout();
-              }
-              return;
-            }
-
-            // Store role and active status from API response
-            if (createUserResponse.success && createUserResponse.data) {
-              const role = createUserResponse.data.role ?? null;
-              const isActive = createUserResponse.data.active ?? 1;
-
-              // Only update userRole if we got a valid role from API
-              // Don't overwrite existing role with null/empty
-              if (role !== null && role !== '') {
-                sessionStorage.setItem('userRole', role);
-                setUserRole(role);
-                // console.log('HRBotHeader: Local dev - User role set to:', role);
-              } else {
-                // Keep existing role if API returns null/empty
-                // console.log('HRBotHeader: Local dev - Keeping existing role, API returned:', role);
-              }
-
-              sessionStorage.setItem('isUserActive', String(isActive));
-              // console.log('HRBotHeader: Local dev - User active status set to:', isActive);
-
-              // Check if user is inactive (from active field)
-              if (isActive === 0) {
-                // Clear auth state and logout
-                sessionStorage.clear();
-                localStorage.clear();
-                setShowInactiveAlert(true);
-                if (onLogout) {
-                  onLogout();
-                }
-                return;
-              }
-            }
-          } catch (createUserError) {
-            console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Continue even if create_user fails - don't modify userRole
-          }
-
+          // Don't call create_user here - it's already called by App.tsx during authentication
+          // Just read the stored role from sessionStorage
           return;
         }
 
@@ -259,61 +205,8 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               }
             }
 
-            // Call create_user API after successfully fetching userinfo
-            try {
-              const createUserResponse = await apiService.createUser(
-                response.data.user || response.data.sub || '',
-                response.data.email || '',
-                response.data.preferredUsername || ''
-              );
-
-              // Check if user is inactive (from API error response)
-              if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-                // Clear auth state and logout
-                sessionStorage.clear();
-                localStorage.clear();
-                setShowInactiveAlert(true);
-                if (onLogout) {
-                  onLogout();
-                }
-                return;
-              }
-
-              // Store role and active status in session storage
-              if (createUserResponse.success && createUserResponse.data) {
-                const role = createUserResponse.data.role ?? null;
-                const isActive = createUserResponse.data.active ?? 1;
-
-                // Only update userRole if we got a valid role from API
-                // Don't overwrite existing role with null/empty
-                if (role !== null && role !== '') {
-                  sessionStorage.setItem('userRole', role);
-                  setUserRole(role);
-                  // console.log('HRBotHeader: User role stored in session storage:', role);
-                } else {
-                  // Keep existing role if API returns null/empty
-                  // console.log('HRBotHeader: Keeping existing role, API returned:', role);
-                }
-
-                sessionStorage.setItem('isUserActive', String(isActive));
-                // console.log('HRBotHeader: User active status stored in session storage:', isActive);
-
-                // Check if user is inactive (from active field)
-                if (isActive === 0) {
-                  // Clear auth state and logout
-                  sessionStorage.clear();
-                  localStorage.clear();
-                  setShowInactiveAlert(true);
-                  if (onLogout) {
-                    onLogout();
-                  }
-                  return;
-                }
-              }
-            } catch (createUserError) {
-              console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-              // Continue even if create_user fails
-            }
+            // Don't call create_user here - it's already called by App.tsx during authentication
+            // Just read the stored role and user data from sessionStorage
           }
         } catch (error) {
           console.error("Failed to fetch user info:", error);
