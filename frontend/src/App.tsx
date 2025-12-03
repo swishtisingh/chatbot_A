@@ -89,18 +89,16 @@ const App = () => {
           }
 
           // Check if user role and active status are already set (from login flow)
-          // If not set, it means this is a page refresh and we should check user status
           const existingRole = sessionStorage.getItem('userRole');
           const existingActive = sessionStorage.getItem('isUserActive');
 
-          // Check if this is a fresh login (authCompleted was just set by LoginPage)
-          // vs a page refresh (user already has auth data from a previous session)
-          const isFreshLogin = sessionAuth === 'true' && localAuth === 'true' &&
-                               (existingRole !== null && existingActive !== null);
+          // Check for a flag that indicates LoginPage just completed authentication
+          // This flag is set by LoginPage and should be cleared after first App.tsx check
+          const justLoggedIn = sessionStorage.getItem('justLoggedIn') === 'true';
 
-          // Only call create_user if this is a page refresh and user data is missing
-          // Skip if this is a fresh login (LoginPage already called create_user)
-          if (!isFreshLogin && (existingRole === null || existingActive === null)) {
+          // Always call create_user on page refresh/reload to get fresh user data
+          // Skip ONLY if LoginPage just completed login (to avoid duplicate call)
+          if (!justLoggedIn) {
             try {
               const userData = response.data;
               const createUserResponse = await apiService.createUser(
@@ -145,6 +143,9 @@ const App = () => {
               sessionStorage.setItem('isUserActive', '1');
               // Continue with login even if create_user fails
             }
+          } else {
+            // Clear the justLoggedIn flag after checking it
+            sessionStorage.removeItem('justLoggedIn');
           }
 
           setIsAuthenticated(true);
