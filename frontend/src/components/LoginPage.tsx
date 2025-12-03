@@ -77,10 +77,54 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         // Store full user data
         sessionStorage.setItem('userData', JSON.stringify(response.data));
 
-        // Don't call create_user here - App.tsx will handle it during checkAuthentication
-        // Just store the user data and mark as authenticated
-        // Clear the createUserCalled flag so App.tsx can call it once
-        sessionStorage.removeItem('createUserCalled');
+        // Call create_user API using data from sessionStorage (independent of userinfo response)
+        try {
+          const storedUserData = sessionStorage.getItem('userData');
+          if (storedUserData) {
+            const userData = JSON.parse(storedUserData);
+            const createUserResponse = await apiService.createUser(
+              userData.user || userData.sub || '',
+              userData.email || '',
+              userData.preferredUsername || ''
+            );
+
+            // Check if user is inactive (from API error response)
+            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              // Clear auth state but mark user as inactive to prevent auto-login loop
+              sessionStorage.clear();
+              sessionStorage.setItem('userMarkedInactive', 'true');
+              localStorage.removeItem('isAuthenticated');
+              // Show alert and prevent login
+              setShowInactiveAlert(true);
+              return;
+            }
+
+            // Store role and active status from API response
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? null;
+              const isActive = createUserResponse.data.active ?? 1;
+              sessionStorage.setItem('userRole', role === null ? '' : role);
+              sessionStorage.setItem('isUserActive', String(isActive));
+
+              // Check if user is inactive (from active field)
+              if (isActive === 0) {
+                // Clear auth state but mark user as inactive to prevent auto-login loop
+                sessionStorage.clear();
+                sessionStorage.setItem('userMarkedInactive', 'true');
+                localStorage.removeItem('isAuthenticated');
+                // Show alert and prevent login
+                setShowInactiveAlert(true);
+                return;
+              }
+            }
+          }
+        } catch (createUserError) {
+          console.error("Failed to create user, but continuing with login:", createUserError);
+          // Set default values on error
+          sessionStorage.setItem('userRole', '');
+          sessionStorage.setItem('isUserActive', '1');
+          // Continue with login even if create_user fails
+        }
 
         // Clear inactive marker on successful login
         sessionStorage.removeItem('userMarkedInactive');
@@ -149,10 +193,53 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
       }));
     }
 
-    // Don't call create_user here - App.tsx will handle it during checkAuthentication
-    // Just mark as authenticated and let App.tsx handle the rest
-    // Clear the createUserCalled flag so App.tsx can call it once
-    sessionStorage.removeItem('createUserCalled');
+    // Call create_user API using data from sessionStorage (independent approach)
+    try {
+      const storedUserData = sessionStorage.getItem('userData');
+      if (storedUserData) {
+        const userData = JSON.parse(storedUserData);
+        const createUserResponse = await apiService.createUser(
+          userData.user || userData.sub || '',
+          userData.email || '',
+          userData.preferredUsername || ''
+        );
+
+        // Check if user is inactive (from API error response)
+        if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+          // Clear auth state but mark user as inactive to prevent auto-login loop
+          sessionStorage.clear();
+          sessionStorage.setItem('userMarkedInactive', 'true');
+          localStorage.removeItem('isAuthenticated');
+          // Show alert and prevent login
+          setShowInactiveAlert(true);
+          return;
+        }
+
+        // Store role and active status from API response
+        if (createUserResponse.success && createUserResponse.data) {
+          const role = createUserResponse.data.role ?? null;
+          const isActive = createUserResponse.data.active ?? 1;
+          sessionStorage.setItem('userRole', role === null ? '' : role);
+          sessionStorage.setItem('isUserActive', String(isActive));
+
+          // Check if user is inactive (from active field)
+          if (isActive === 0) {
+            // Clear auth state but mark user as inactive to prevent auto-login loop
+            sessionStorage.clear();
+            sessionStorage.setItem('userMarkedInactive', 'true');
+            localStorage.removeItem('isAuthenticated');
+            // Show alert and prevent login
+            setShowInactiveAlert(true);
+            return;
+          }
+        }
+      }
+    } catch (createUserError) {
+      console.error("Failed to create user, but continuing with login:", createUserError);
+      // Set default values on error
+      sessionStorage.setItem('userRole', '');
+      sessionStorage.setItem('isUserActive', '1');
+    }
 
     // Clear inactive marker on successful login
     sessionStorage.removeItem('userMarkedInactive');
