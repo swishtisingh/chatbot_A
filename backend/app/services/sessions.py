@@ -4,6 +4,7 @@ import uuid
 from sqlalchemy import text
 from typing import Optional, Tuple
 from app.core.database import ENGINE, ensure_session, ensure_user
+from app.utils.lang import normalize_lang
 
 
 def _new_session_id() -> str:
@@ -95,10 +96,67 @@ def _get_messages(session_id: str, user_id: str, limit: int = 500) -> list[dict]
     return [dict(r) for r in rows]
 
 
+def _set_session_lang(session_id: str, user_id: Optional[str], lang: Optional[str]) -> None:
+    ln = normalize_lang(lang) if isinstance(lang, str) else None
+    if not ln:
+        return
+    uid_value = user_id or "anon_user"
+    with ENGINE.begin() as cx:
+        cx.execute(
+            text(
+                """
+                INSERT INTO sessions (session_id, user_id, title, started_utc, created_at, updated_at, last_activity_at)
+                VALUES (:sid, :uid, NULL, NOW(), NOW(), NOW(), NOW())
+                ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)
+                """
+            ),
+            {"sid": session_id, "uid": uid_value},
+        )
+        cx.execute(
+            text("UPDATE sessions SET lang = :ln WHERE session_id = :sid"),
+            {"ln": ln, "sid": session_id},
+        )
+
+
+def create_session(x_user_id: Optional[str]) -> str:
+    user_id, session_id = _resolve_ids(x_user_id, None)
+    return session_id
+
+
+def list_sessions(user_id: str, limit: int, offset: int) -> list[dict]:
+    return _list_sessions(user_id, limit, offset)
+
+
+def session_messages(session_id: str, user_id: str, limit: int) -> list[dict]:
+    return _get_messages(session_id, user_id, limit)
+
+
+def end_session(session_id: str, user_id: str) -> None:
+    _end_session(session_id, user_id)
+
+
+def delete_session(session_id: str, user_id: str) -> None:
+    with ENGINE.begin() as cx:
+        cx.execute(
+            text("DELETE FROM messages WHERE session_id=:sid AND user_id=:uid"),
+            {"sid": session_id, "uid": user_id},
+        )
+        cx.execute(
+            text("DELETE FROM sessions WHERE session_id=:sid AND user_id=:uid"),
+            {"sid": session_id, "uid": user_id},
+        )
+
+
 __all__ = [
     "_new_session_id",
     "_resolve_ids",
     "_end_session",
     "_list_sessions",
     "_get_messages",
+    "_set_session_lang",
+    "create_session",
+    "list_sessions",
+    "session_messages",
+    "end_session",
+    "delete_session",
 ]
