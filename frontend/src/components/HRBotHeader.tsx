@@ -44,7 +44,53 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
     safeNavigate('/admin/dashboard');
   };
 
-  const handleChatbotClick = () => {
+  const handleChatbotClick = async () => {
+    // Call create_user API before navigating to chatbot
+    try {
+      const storedUserData = sessionStorage.getItem('userData');
+      if (storedUserData) {
+        const userData = JSON.parse(storedUserData);
+        const createUserResponse = await apiService.createUser(
+          userData.user || userData.sub || '',
+          userData.email || '',
+          userData.preferredUsername || ''
+        );
+
+        // Check if user is inactive
+        if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+          setShowInactiveAlert(true);
+          if (onLogout) {
+            onLogout();
+          }
+          return;
+        }
+
+        // Update role and active status
+        if (createUserResponse.success && createUserResponse.data) {
+          const role = createUserResponse.data.role ?? null;
+          const isActive = createUserResponse.data.active ?? 1;
+
+          if (role !== null && role !== '') {
+            sessionStorage.setItem('userRole', role);
+            setUserRole(role);
+          }
+
+          sessionStorage.setItem('isUserActive', String(isActive));
+
+          // Check if user is inactive
+          if (isActive === 0) {
+            setShowInactiveAlert(true);
+            if (onLogout) {
+              onLogout();
+            }
+            return;
+          }
+        }
+      }
+    } catch (error) {
+      console.error('HRBotHeader: Failed to call create_user on chatbot button click:', error);
+    }
+
     // Use safeNavigate to mark navigation as authorized and avoid logout
     // console.log('🎯 Chatbot button clicked - navigating to /ja');
     safeNavigate('/ja');
@@ -171,60 +217,23 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
             setUserEmail('admin@localhost');
           }
 
-          // Call create_user API with local data
-          try {
-            const createUserResponse = await apiService.createUser(
-              userData.user || userData.sub || '',
-              userData.email || '',
-              userData.preferredUsername || ''
-            );
+          // Skip create_user API call - it's already called during login
+          // Just load the role from sessionStorage if it exists
+          const existingRole = sessionStorage.getItem('userRole');
+          const existingActive = sessionStorage.getItem('isUserActive');
 
-            // Check if user is inactive (from API error response)
-            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-              // Clear auth state and logout
-              sessionStorage.clear();
-              localStorage.clear();
-              setShowInactiveAlert(true);
-              if (onLogout) {
-                onLogout();
-              }
-              return;
+          if (existingRole) {
+            setUserRole(existingRole);
+            // console.log('HRBotHeader: Local dev - Loaded existing role from session:', existingRole);
+          }
+
+          // Check if user is inactive from sessionStorage
+          if (existingActive === '0') {
+            setShowInactiveAlert(true);
+            if (onLogout) {
+              onLogout();
             }
-
-            // Store role and active status from API response
-            if (createUserResponse.success && createUserResponse.data) {
-              const role = createUserResponse.data.role ?? null;
-              const isActive = createUserResponse.data.active ?? 1;
-
-              // Only update userRole if we got a valid role from API
-              // Don't overwrite existing role with null/empty
-              if (role !== null && role !== '') {
-                sessionStorage.setItem('userRole', role);
-                setUserRole(role);
-                // console.log('HRBotHeader: Local dev - User role set to:', role);
-              } else {
-                // Keep existing role if API returns null/empty
-                // console.log('HRBotHeader: Local dev - Keeping existing role, API returned:', role);
-              }
-
-              sessionStorage.setItem('isUserActive', String(isActive));
-              // console.log('HRBotHeader: Local dev - User active status set to:', isActive);
-
-              // Check if user is inactive (from active field)
-              if (isActive === 0) {
-                // Clear auth state and logout
-                sessionStorage.clear();
-                localStorage.clear();
-                setShowInactiveAlert(true);
-                if (onLogout) {
-                  onLogout();
-                }
-                return;
-              }
-            }
-          } catch (createUserError) {
-            console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-            // Continue even if create_user fails - don't modify userRole
+            return;
           }
 
           return;
@@ -259,60 +268,23 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
               }
             }
 
-            // Call create_user API after successfully fetching userinfo
-            try {
-              const createUserResponse = await apiService.createUser(
-                response.data.user || response.data.sub || '',
-                response.data.email || '',
-                response.data.preferredUsername || ''
-              );
+            // Skip create_user API call - it's already called during login or in App.tsx
+            // Just load the role from sessionStorage if it exists
+            const existingRole = sessionStorage.getItem('userRole');
+            const existingActive = sessionStorage.getItem('isUserActive');
 
-              // Check if user is inactive (from API error response)
-              if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
-                // Clear auth state and logout
-                sessionStorage.clear();
-                localStorage.clear();
-                setShowInactiveAlert(true);
-                if (onLogout) {
-                  onLogout();
-                }
-                return;
+            if (existingRole) {
+              setUserRole(existingRole);
+              // console.log('HRBotHeader: Loaded existing role from session:', existingRole);
+            }
+
+            // Check if user is inactive from sessionStorage
+            if (existingActive === '0') {
+              setShowInactiveAlert(true);
+              if (onLogout) {
+                onLogout();
               }
-
-              // Store role and active status in session storage
-              if (createUserResponse.success && createUserResponse.data) {
-                const role = createUserResponse.data.role ?? null;
-                const isActive = createUserResponse.data.active ?? 1;
-
-                // Only update userRole if we got a valid role from API
-                // Don't overwrite existing role with null/empty
-                if (role !== null && role !== '') {
-                  sessionStorage.setItem('userRole', role);
-                  setUserRole(role);
-                  // console.log('HRBotHeader: User role stored in session storage:', role);
-                } else {
-                  // Keep existing role if API returns null/empty
-                  // console.log('HRBotHeader: Keeping existing role, API returned:', role);
-                }
-
-                sessionStorage.setItem('isUserActive', String(isActive));
-                // console.log('HRBotHeader: User active status stored in session storage:', isActive);
-
-                // Check if user is inactive (from active field)
-                if (isActive === 0) {
-                  // Clear auth state and logout
-                  sessionStorage.clear();
-                  localStorage.clear();
-                  setShowInactiveAlert(true);
-                  if (onLogout) {
-                    onLogout();
-                  }
-                  return;
-                }
-              }
-            } catch (createUserError) {
-              console.error("HRBotHeader: Failed to create user, but continuing:", createUserError);
-              // Continue even if create_user fails
+              return;
             }
           }
         } catch (error) {

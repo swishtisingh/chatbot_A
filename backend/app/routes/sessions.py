@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import re
-from sqlalchemy import text
 from typing import Optional
+
 from fastapi import APIRouter, Header, Query
 
-from app.core.database import ENGINE
 from app.schemas.sessions import NewSessionOut
 from app.services.sessions import (
-    _end_session,
-    _list_sessions,
     _resolve_ids,
+    create_session,
+    delete_session,
+    end_session,
+    session_messages,
+    list_sessions,
 )
 
 router = APIRouter(tags=["sessions"])
@@ -18,7 +20,7 @@ router = APIRouter(tags=["sessions"])
 
 @router.post("/sessions/new", response_model=NewSessionOut)
 def sessions_new(x_user_id: Optional[str] = Header(default=None)) -> NewSessionOut:
-    user_id, session_id = _resolve_ids(x_user_id, None)
+    session_id = create_session(x_user_id)
     return NewSessionOut(session_id=session_id)
 
 
@@ -29,7 +31,7 @@ def sessions_list(
     offset: int = 0,
 ) -> dict:
     user_id, _ = _resolve_ids(x_user_id, None)
-    return {"items": _list_sessions(user_id, limit, offset)}
+    return {"items": list_sessions(user_id, limit, offset)}
 
 
 @router.get("/sessions/{session_id}/messages")
@@ -38,43 +40,11 @@ def sessions_messages(
     x_user_id: Optional[str] = Header(default=None),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict:
-    """
-    Return messages for a session, hydrating bot placeholders with the last user text.
-    """
     user_id, _sid = _resolve_ids(x_user_id, session_id)
     max_limit = 500
     lim = max(1, min(limit, max_limit))
 
-    with ENGINE.begin() as cx:
-        rows = cx.execute(
-            text(
-                """
-                SELECT
-                m.id,
-                m.role,
-                m.message_text,
-                m.answer_source,
-                m.confidence,
-                m.is_failed,
-                m.created_utc,
-                (
-                    SELECT f.rating
-                    FROM feedback f
-                    WHERE f.message_id = m.id
-                    AND f.user_id    = :uid
-                    ORDER BY f.created_utc DESC, f.id DESC
-                    LIMIT 1
-                ) AS rating
-                FROM messages m
-                WHERE m.session_id = :sid
-                AND m.user_id    = :uid
-                AND NOT (m.role = 'user' AND m.message_text LIKE 'Get answer for:%')
-                ORDER BY m.id ASC
-                LIMIT :lim
-                """
-            ),
-            {"sid": session_id, "uid": user_id, "lim": lim},
-        ).mappings().all()
+    rows = session_messages(session_id, user_id, lim)
 
     placeholder_re = re.compile(r"\{\{\s*input\.text\s*\}\}", re.IGNORECASE)
     hydrated = []
@@ -96,22 +66,14 @@ def sessions_messages(
 @router.post("/sessions/{session_id}/end")
 def sessions_end(session_id: str, x_user_id: Optional[str] = Header(default=None)) -> dict:
     user_id, _ = _resolve_ids(x_user_id, session_id)
-    _end_session(session_id, user_id)
+    end_session(session_id, user_id)
     return {"ok": True}
 
 
 @router.delete("/sessions/{session_id}")
 def sessions_delete(session_id: str, x_user_id: Optional[str] = Header(default=None)) -> dict:
     user_id, _ = _resolve_ids(x_user_id, session_id)
-    with ENGINE.begin() as cx:
-        cx.execute(
-            text("DELETE FROM messages WHERE session_id=:sid AND user_id=:uid"),
-            {"sid": session_id, "uid": user_id},
-        )
-        cx.execute(
-            text("DELETE FROM sessions WHERE session_id=:sid AND user_id=:uid"),
-            {"sid": session_id, "uid": user_id},
-        )
+    delete_session(session_id, user_id)
     return {"ok": True}
 
 

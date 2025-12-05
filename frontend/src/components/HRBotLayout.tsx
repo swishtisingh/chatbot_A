@@ -71,59 +71,22 @@ const HRBotLayout = ({
     }
   }, [propSelectedLanguage]);
 
-  // Ensure user is (re)created once authentication completes
+  // Load user role from sessionStorage (create_user is already called during login)
   useEffect(() => {
-    const createUserFromSession = async () => {
-      const storedUserData = sessionStorage.getItem('userData');
+    const loadUserRoleFromSession = () => {
+      const storedRole = sessionStorage.getItem('userRole');
+      const storedActive = sessionStorage.getItem('isUserActive');
 
-      if (!storedUserData) {
-        console.warn('HRBotLayout: No userData in sessionStorage. Skipping createUser call.');
-        return;
-      }
-
-      try {
-        const userData = JSON.parse(storedUserData);
-        const user = userData.user || userData.sub || '';
-        const email = userData.email || '';
-        const preferredUsername = userData.preferredUsername || '';
-
-        if (!user && !email && !preferredUsername) {
-          console.warn('HRBotLayout: Insufficient user data to call createUser.');
-          return;
-        }
-
-        const createUserResponse = await apiService.createUser(
-          user,
-          email,
-          preferredUsername
-        );
-
-        if (createUserResponse.success && createUserResponse.data) {
-          const role = createUserResponse.data.role ?? null;
-          const isActive = createUserResponse.data.active ?? 1;
-
-          // Only update userRole if we got a valid role from API
-          // Don't overwrite existing role with null/empty
-          if (role !== null && role !== '') {
-            sessionStorage.setItem('userRole', role);
-            // console.log('HRBotLayout: User role updated:', role);
-          } else {
-            // Keep existing role if API returns null/empty
-            // console.log('HRBotLayout: Keeping existing role, API returned:', role);
-          }
-
-          sessionStorage.setItem('isUserActive', String(isActive));
-          // console.log('HRBotLayout: User active status:', isActive);
-
-          // Dispatch custom event to notify other components
-          window.dispatchEvent(new CustomEvent('userDataUpdated'));
-        }
-      } catch (error) {
-        console.error('HRBotLayout: Failed to call createUser from useEffect:', error);
+      if (storedRole !== null || storedActive !== null) {
+        // User data already loaded, just dispatch event to notify other components
+        // console.log('HRBotLayout: User role and active status already loaded from session');
+        window.dispatchEvent(new CustomEvent('userDataUpdated'));
+      } else {
+        console.warn('HRBotLayout: User role or active status not found in sessionStorage');
       }
     };
 
-    createUserFromSession();
+    loadUserRoleFromSession();
   }, []);
 
   // Listen for language changes from admin dashboard

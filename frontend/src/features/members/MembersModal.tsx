@@ -121,7 +121,7 @@ export default function MembersModal({ trigger, onAdd, selectedLanguage }: Props
           </label>
 
           <label className="flex flex-col">
-            <span className="text-sm text-gray-700 mb-2">{t('EmailID')} </span>
+            <span className="text-sm text-gray-700 mb-2">{t('EmailID')}</span>
             <input
               value={email}
               onChange={(e) => {
