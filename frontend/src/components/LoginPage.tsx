@@ -132,8 +132,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         // Mark as authenticated
         localStorage.setItem('isAuthenticated', 'true');
         sessionStorage.setItem('authCompleted', 'true');
-        // Set flag to indicate login just completed (prevents duplicate create_user in App.tsx)
-        sessionStorage.setItem('justLoggedIn', 'true');
 
         // Call onLogin to update parent state
         if (onLogin) {
@@ -248,8 +246,6 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
 
     localStorage.setItem('isAuthenticated', 'true');
     sessionStorage.setItem('authCompleted', 'true');
-    // Set flag to indicate login just completed (prevents duplicate create_user in App.tsx)
-    sessionStorage.setItem('justLoggedIn', 'true');
 
     if (onLogin) {
       onLogin();

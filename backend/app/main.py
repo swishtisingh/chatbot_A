@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 import os, logging, time, uuid
 
 from fastapi import FastAPI, Request
+from logging.handlers import RotatingFileHandler
 from fastapi.middleware.cors import CORSMiddleware
 
 from langchain_openai import AzureOpenAIEmbeddings
@@ -18,6 +19,19 @@ logger = logging.getLogger(__name__)
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+_LOG_DIR = BASE_DIR / "logs"
+_LOG_DIR.mkdir(parents=True, exist_ok=True)
+_LOG_FILE = _LOG_DIR / "app.log"
+
+file_handler = RotatingFileHandler(
+    _LOG_FILE,
+    maxBytes=5_000_000,
+    backupCount=3,
+    encoding="utf-8",
+)
+file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
+logging.getLogger().addHandler(file_handler)
 
 logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 logging.getLogger("httpx").setLevel(logging.WARNING)

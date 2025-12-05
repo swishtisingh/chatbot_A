@@ -88,27 +88,35 @@ const App = () => {
             sessionStorage.setItem('userData', JSON.stringify(response.data));
           }
 
-          // Check if user role and active status are already set (from login flow)
-          const existingRole = sessionStorage.getItem('userRole');
-          const existingActive = sessionStorage.getItem('isUserActive');
+          // Call create_user API to check if user is active
+          try {
+            const userData = response.data;
+            const createUserResponse = await apiService.createUser(
+              userData.user || userData.sub || '',
+              userData.email || '',
+              userData.preferredUsername || ''
+            );
 
-          // Check for a flag that indicates LoginPage just completed authentication
-          // This flag is set by LoginPage and should be cleared after first App.tsx check
-          const justLoggedIn = sessionStorage.getItem('justLoggedIn') === 'true';
+            // Check if user is inactive (from API error response)
+            if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              // Clear auth state and mark user as inactive
+              sessionStorage.clear();
+              sessionStorage.setItem('userMarkedInactive', 'true');
+              localStorage.removeItem('isAuthenticated');
+              setIsAuthenticated(false);
+              setIsLoading(false);
+              return;
+            }
 
-          // Always call create_user on page refresh/reload to get fresh user data
-          // Skip ONLY if LoginPage just completed login (to avoid duplicate call)
-          if (!justLoggedIn) {
-            try {
-              const userData = response.data;
-              const createUserResponse = await apiService.createUser(
-                userData.user || userData.sub || '',
-                userData.email || '',
-                userData.preferredUsername || ''
-              );
+            // Store role and active status from API response
+            if (createUserResponse.success && createUserResponse.data) {
+              const role = createUserResponse.data.role ?? null;
+              const isActive = createUserResponse.data.active ?? 1;
+              sessionStorage.setItem('userRole', role === null ? '' : role);
+              sessionStorage.setItem('isUserActive', String(isActive));
 
-              // Check if user is inactive (from API error response)
-              if (!createUserResponse.success && createUserResponse.message === 'member_inactive') {
+              // Check if user is inactive (from active field)
+              if (isActive === 0) {
                 // Clear auth state and mark user as inactive
                 sessionStorage.clear();
                 sessionStorage.setItem('userMarkedInactive', 'true');
@@ -117,35 +125,13 @@ const App = () => {
                 setIsLoading(false);
                 return;
               }
-
-              // Store role and active status from API response
-              if (createUserResponse.success && createUserResponse.data) {
-                const role = createUserResponse.data.role ?? null;
-                const isActive = createUserResponse.data.active ?? 1;
-                sessionStorage.setItem('userRole', role === null ? '' : role);
-                sessionStorage.setItem('isUserActive', String(isActive));
-
-                // Check if user is inactive (from active field)
-                if (isActive === 0) {
-                  // Clear auth state and mark user as inactive
-                  sessionStorage.clear();
-                  sessionStorage.setItem('userMarkedInactive', 'true');
-                  localStorage.removeItem('isAuthenticated');
-                  setIsAuthenticated(false);
-                  setIsLoading(false);
-                  return;
-                }
-              }
-            } catch (createUserError) {
-              console.error("Failed to create user during auth check:", createUserError);
-              // Set default values on error
-              sessionStorage.setItem('userRole', '');
-              sessionStorage.setItem('isUserActive', '1');
-              // Continue with login even if create_user fails
             }
-          } else {
-            // Clear the justLoggedIn flag after checking it
-            sessionStorage.removeItem('justLoggedIn');
+          } catch (createUserError) {
+            console.error("Failed to create user during auth check:", createUserError);
+            // Set default values on error
+            sessionStorage.setItem('userRole', '');
+            sessionStorage.setItem('isUserActive', '1');
+            // Continue with login even if create_user fails
           }
 
           setIsAuthenticated(true);
