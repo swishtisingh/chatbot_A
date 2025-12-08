@@ -4,12 +4,12 @@ logic for button flows
 
 from pathlib import Path
 import json, re, difflib, hashlib
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 
-import os, urllib.parse, re, hashlib
+import os, urllib.parse
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
-from typing import Dict, List  # trim to what you use
+from sqlalchemy.exc import ProgrammingError
 
 load_dotenv()
 host = os.getenv("MYSQL_HOST")
@@ -24,7 +24,10 @@ engine = create_engine(
     future=True,
 )
 
-LANG = "en"  # set to "jp" in flow_handler_jp.py
+BASE_DIR = Path(__file__).resolve().parent.parent
+LANG = "en"
+FLOW_JSON = BASE_DIR / "data" / "flow_en.json"
+FAQ_MD = BASE_DIR / "data" / "HR_FAQ_en.md"
 
 
 def normalize_text(s: str) -> str:
@@ -32,7 +35,6 @@ def normalize_text(s: str) -> str:
 
 
 def build_flow_from_db():
-    rows = []
     with engine.begin() as conn:
         rows = conn.execute(
             text(
@@ -77,7 +79,13 @@ def build_flow_from_db():
     return flow
 
 
-def build_faq_map():
+def build_flow_from_file():
+    if not FLOW_JSON.exists():
+        raise FileNotFoundError(f"{FLOW_JSON} not found")
+    return json.loads(FLOW_JSON.read_text(encoding="utf-8"))
+
+
+def build_faq_map_from_db():
     qa: Dict[str, str] = {}
     with engine.begin() as conn:
         rows = conn.execute(
@@ -97,8 +105,31 @@ def build_faq_map():
     return qa
 
 
-FLOW_DATA = build_flow_from_db()
-FAQ_MAP = build_faq_map()
+def build_faq_map_from_file():
+    if not FAQ_MD.exists():
+        raise FileNotFoundError(f"{FAQ_MD} not found")
+    qa: Dict[str, str] = {}
+    text = FAQ_MD.read_text(encoding="utf-8")
+    blocks = re.split(r"\n-{3,}\s*\n", text)
+    q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)\s*(?:\n|$)", re.DOTALL)
+    a_pattern = re.compile(r"\*\*A:\*\*\s*(.+)", re.DOTALL)
+    for blk in blocks:
+        q_match = q_pattern.search(blk)
+        a_match = a_pattern.search(blk)
+        if q_match and a_match:
+            q_text = q_match.group(1).strip()
+            a_text = a_match.group(1).strip().rstrip("\n")
+            qa[q_text] = a_text
+            qa[normalize_text(q_text)] = a_text
+    return qa
+
+
+try:
+    FLOW_DATA = build_flow_from_db()
+    FAQ_MAP = build_faq_map_from_db()
+except ProgrammingError:
+    FLOW_DATA = build_flow_from_file()
+    FAQ_MAP = build_faq_map_from_file()
 
 
 # --- Flow handler class ---
