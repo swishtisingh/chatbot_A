@@ -352,7 +352,7 @@ def get_categories(lang: str, active_id: Optional[str], x_user_id: Optional[str]
 
     buttons = _format_buttons(data["buttons"], active_id)
     global_desc = data.get("global_description", "")
-    categories_list = "\n".join([f"ƒ?› {b['label']}" for b in buttons])
+    categories_list = "\n".join([f"- {b['label']}" for b in buttons])
     bot_message = f"{global_desc}\n\n{categories_list}"
 
     bot_mid = insert_message(session_id, user_id, role="bot", text_msg=bot_message, answer_source="system_welcome", is_failed=False)
@@ -404,7 +404,7 @@ def get_subcategories(category: str, lang: str, active_id: Optional[str], x_user
     _log_user_selection(session_id, user_id, category)
 
     sub_desc = data.get("sub_category_description", "")
-    subcategories_list = "\n".join([f"ƒ?› {b['label']}" for b in buttons])
+    subcategories_list = "\n".join([f"- {b['label']}" for b in buttons])
     bot_message = f"{sub_desc}\n\n{subcategories_list}"
 
     bot_mid = insert_message(session_id, user_id, role="bot", text_msg=bot_message)
@@ -429,7 +429,7 @@ def get_questions(category: str, subcategory: str, lang: str, active_id: Optiona
     _log_user_selection(session_id, user_id, subcategory)
 
     questions_desc = data.get("description", "")
-    questions_list = "\n".join([f"ƒ?› {b['label']}" for b in buttons])
+    questions_list = "\n".join([f"- {b['label']}" for b in buttons])
     bot_message = f"{questions_desc}\n\n{questions_list}"
 
     bot_mid = insert_message(session_id, user_id, role="bot", text_msg=bot_message)

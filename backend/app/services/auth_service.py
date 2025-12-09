@@ -14,6 +14,24 @@ from app.schemas.auth import AuthResponse, UserInfoIn, UserUpsertOutV2
 logger = logging.getLogger(__name__)
 
 
+def _lookup_user_by_auth_sub(auth_sub: Optional[str]) -> Optional[dict]:
+    if not auth_sub:
+        return None
+    with ENGINE.begin() as cx:
+        row = cx.execute(
+            text(
+                """
+                SELECT user_id, email
+                FROM users
+                WHERE auth_sub = :sub
+                LIMIT 1
+                """
+            ),
+            {"sub": auth_sub},
+        ).mappings().first()
+    return dict(row) if row else None
+
+
 def _ensure_project_member(email: str | None, chat_user_id: int | str | None) -> None:
     if not email:
         return
@@ -28,6 +46,39 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
     attempts = 3
     for attempt in range(attempts):
         try:
+            # If this user_id already has a member row, keep that role and just refresh email/name.
+            if chat_user_id_str:
+                with ENGINE.begin() as cx:
+                    existing_by_uid = cx.execute(
+                        text(
+                            """
+                            SELECT id, email
+                            FROM project_members
+                            WHERE chat_user_id = :uid
+                            LIMIT 1
+                            """
+                        ),
+                        {"uid": chat_user_id_str},
+                    ).mappings().first()
+                    if existing_by_uid:
+                        if existing_by_uid.get("email", "").strip().lower() != email_norm:
+                            try:
+                                cx.execute(
+                                    text(
+                                        """
+                                        UPDATE project_members
+                                        SET email = :email, name = COALESCE(name, :name)
+                                        WHERE id = :pid
+                                        """
+                                    ),
+                                    {"email": email_norm, "name": display_name, "pid": existing_by_uid["id"]},
+                                )
+                            except DatabaseError as exc:
+                                # If email conflicts with another row, keep existing email/role.
+                                msg = str(exc).lower()
+                                if "duplicate" not in msg and "unique" not in msg:
+                                    raise
+                        return
             with ENGINE.begin() as cx:
                 cx.execute(
                     text(
@@ -103,7 +154,27 @@ def handle_auth_callback(ui: UserInfoIn) -> AuthResponse:
     if not (email or auth_sub):
         raise HTTPException(400, "Missing both email and auth_sub from userinfo")
 
-    user_id = upsert_user_return_id(email=email, auth_sub=auth_sub)
+    email_norm = email.strip().lower() if email else None
+    existing = _lookup_user_by_auth_sub(auth_sub)
+    user_id = None
+
+    if existing:
+        user_id = existing.get("user_id")
+        if email_norm and email_norm != (existing.get("email") or "").strip().lower():
+            with ENGINE.begin() as cx:
+                cx.execute(
+                    text(
+                        """
+                        UPDATE users
+                        SET email = :email, last_seen_utc = UTC_TIMESTAMP()
+                        WHERE auth_sub = :sub
+                        """
+                    ),
+                    {"email": email_norm, "sub": auth_sub},
+                )
+    else:
+        user_id = upsert_user_return_id(email=email_norm, auth_sub=auth_sub)
+
     _ensure_project_member(email, user_id)
     _ensure_member_is_active(email)
     return AuthResponse(access_token="", user_id=user_id, email=email)
@@ -122,6 +193,22 @@ def handle_user_upsert(ui: UserInfoIn) -> UserUpsertOutV2:
     active_val: Optional[int] = None
 
     try:
+        existing = _lookup_user_by_auth_sub(auth_sub)
+        if existing:
+            user_pk = existing.get("user_id") or user_pk
+            if email_col and email_col != (existing.get("email") or "").strip().lower():
+                with ENGINE.begin() as cx:
+                    cx.execute(
+                        text(
+                            """
+                            UPDATE users
+                            SET email = :email, last_seen_utc = UTC_TIMESTAMP()
+                            WHERE auth_sub = :sub
+                            """
+                        ),
+                        {"email": email_col, "sub": auth_sub},
+                    )
+
         with ENGINE.begin() as cx:
             res = cx.execute(
                 text(

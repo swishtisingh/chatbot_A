@@ -174,12 +174,12 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         sessionStorage.setItem('userData', JSON.stringify(response.data));
       } else {
         // Fallback for local dev without OAuth
-        sessionStorage.setItem('userEmail', 'u-admin-000000000000000000000001');
-        sessionStorage.setItem('userinfo', 'sub-admin-1');
+        sessionStorage.setItem('userEmail', 'sandy16');
+        sessionStorage.setItem('userinfo', 'sandy6');
         sessionStorage.setItem('userData', JSON.stringify({
-          user: 'sub-admin-1',
-          email: 'u-admin-000000000000000000000001',
-          preferredUsername: 'admin1@example.com'
+          user: 'sandy6',
+          email: 'sandy16',
+          preferredUsername: 'sandy6@gmail.com'
         }));
       }
     } catch (error) {
