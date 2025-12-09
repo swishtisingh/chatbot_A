@@ -23,8 +23,8 @@ from app.schemas.chat import (
     QuestionsResponse,
     SubcategoriesResponse,
 )
-from app.core.database import (
-    ENGINE,
+from app.core.database import ENGINE
+from app.services.session_store import (
     ensure_user,
     insert_feedback,
     insert_message,

@@ -4,7 +4,8 @@ import uuid
 from typing import Optional
 from sqlalchemy import text
 
-from app.core.database import ENGINE, ensure_session, ensure_user
+from app.core.database import ENGINE
+from app.services.session_store import ensure_session, ensure_user
 from app.utils.message_utils import hydrate_bot_messages
 
 
