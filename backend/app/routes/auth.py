@@ -7,7 +7,7 @@ from sqlalchemy import text
 from app.core.database import ENGINE
 from sqlalchemy.exc import DatabaseError
 from fastapi import APIRouter, HTTPException
-from app.db_users import upsert_user_return_id
+from app.services.db_users import upsert_user_return_id
 from app.services.members import get_member_role
 from app.schemas.auth import AuthResponse, UserInfoIn, UserUpsertOutV2
 

@@ -24,7 +24,7 @@ engine = create_engine(
     future=True,
 )
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parents[3]
 LANG = "en"
 FLOW_JSON = BASE_DIR / "data" / "flow_en.json"
 FAQ_MD = BASE_DIR / "data" / "HR_FAQ_en.md"
@@ -109,8 +109,8 @@ def build_faq_map_from_file():
     if not FAQ_MD.exists():
         raise FileNotFoundError(f"{FAQ_MD} not found")
     qa: Dict[str, str] = {}
-    text = FAQ_MD.read_text(encoding="utf-8")
-    blocks = re.split(r"\n-{3,}\s*\n", text)
+    text_content = FAQ_MD.read_text(encoding="utf-8")
+    blocks = re.split(r"\n-{3,}\s*\n", text_content)
     q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)\s*(?:\n|$)", re.DOTALL)
     a_pattern = re.compile(r"\*\*A:\*\*\s*(.+)", re.DOTALL)
     for blk in blocks:
@@ -139,7 +139,6 @@ class ChatFlowHandler:
         self.faq_map = faq_map
         self._categories = self._extract_categories()
 
-
     def _extract_categories(self) -> List[str]:
         """
         Collect unique top-level categories from flow.
@@ -151,7 +150,6 @@ class ChatFlowHandler:
                 cats.append(cat)
         return cats
 
-
     # Utility: generate a short unique code for a given text
     def _make_code(self, text: str) -> str:
         """
@@ -159,7 +157,6 @@ class ChatFlowHandler:
         This avoids putting full text in the URL.
         """
         return hashlib.md5(text.encode()).hexdigest()[:8]
-
 
     def get_categories(self) -> Dict[str, object]:
         """
@@ -171,9 +168,8 @@ class ChatFlowHandler:
             "global_description": global_desc,
             # Convert categories into {id, label} pairs
             "buttons": [{"id": self._make_code(cat), "label": cat} for cat in self._categories],
-            "selected": None
+            "selected": None,
         }
-
 
     def get_subcategories(self, category: str) -> Dict[str, object]:
         """
@@ -193,9 +189,8 @@ class ChatFlowHandler:
         return {
             "sub_category_description": sub_desc,
             "buttons": [{"id": self._make_code(sub), "label": sub} for sub in subs],
-            "selected": None
+            "selected": None,
         }
-
 
     def get_questions(self, category: str, subcategory: str) -> Dict[str, object]:
         """
@@ -208,15 +203,10 @@ class ChatFlowHandler:
                 return {
                     "description": item.get("description", ""),
                     "buttons": [{"id": self._make_code(q), "label": q} for q in qs],
-                    "selected": None
+                    "selected": None,
                 }
 
-        return {
-            "description": "",
-            "buttons": [],
-            "selected": None
-        }
-
+        return {"description": "", "buttons": [], "selected": None}
 
     def get_answer(self, question: str, fuzzy_cutoff: float = 0.7) -> Dict[str, object]:
         """
@@ -230,13 +220,9 @@ class ChatFlowHandler:
 
         # 1) Exact match
         if question in self.faq_map:
-            return {
-                "question": question,
-                "answer": self.faq_map[question],
-                "selected": None
-            }
+            return {"question": question, "answer": self.faq_map[question], "selected": None}
 
-        # 2️) Fuzzy fallback
+        # 2) Fuzzy fallback
         def normalize_text(text: str) -> str:
             return " ".join(text.lower().split())
 
@@ -245,16 +231,14 @@ class ChatFlowHandler:
         matches = difflib.get_close_matches(norm_question, candidates, n=1, cutoff=fuzzy_cutoff)
 
         if matches:
-            matched_key = next(
-                k for k in self.faq_map.keys() if normalize_text(k) == matches[0]
-            )
+            matched_key = next(k for k in self.faq_map.keys() if normalize_text(k) == matches[0])
             return {
                 "question": matched_key,
                 "answer": self.faq_map.get(matched_key, "Answer not available"),
-                "selected": None
+                "selected": None,
             }
 
-        # 3️) Not found
+        # 3) Not found
         return {"question": "", "answer": "Not found", "selected": None}
 
 
