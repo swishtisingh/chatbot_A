@@ -2,6 +2,7 @@ import os
 from typing import Optional
 from mysql.connector import connect
 
+
 def _conn():
     return connect(
         host=os.getenv("DB_HOST"),

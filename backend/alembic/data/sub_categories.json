@@ -1,0 +1,402 @@
+[
+  {
+    "id": "0178186f-2653-55bc-a376-da0e17ea61d4",
+    "categoryId": "c4f5017a-822f-5c25-ab7b-00c85688f768",
+    "name": "Mobile Work 2.0",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "029c38ec-1519-5a4e-8448-654b8d46f5d3",
+    "categoryId": "d2ceb6c9-a0f0-54c7-a21f-547ac7468464",
+    "name": "\u51fa\u5f35\u4e88\u7d04",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "0660045f-f2bc-53a9-8948-bea84b641cba",
+    "categoryId": "d2ceb6c9-a0f0-54c7-a21f-547ac7468464",
+    "name": "\u30c8\u30e9\u30d9\u30eb\u30dd\u30ea\u30b7\u30fc",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "0bfdc66e-8c9b-5793-91a3-48fd0dcc2e70",
+    "categoryId": "69453d88-6258-5481-b901-971ac8ed622a",
+    "name": "Travel Policy",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "0d03bee7-3a23-57ae-9dde-73a26a32c2c0",
+    "categoryId": "c6688460-51ae-5d10-bb7c-58655177f931",
+    "name": "\u7d66\u4e0e",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "0f65d22a-15e0-5a02-8676-56f0fcda794f",
+    "categoryId": "d2ceb6c9-a0f0-54c7-a21f-547ac7468464",
+    "name": "\u65c5\u8cbb\u7cbe\u7b97",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "15728f13-a787-5b50-ac4c-b5459dcd8674",
+    "categoryId": "69453d88-6258-5481-b901-971ac8ed622a",
+    "name": "Expense Claim",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "2a15b117-0bc1-5aca-a7a6-01c6cd00361d",
+    "categoryId": "6bd77098-9ffb-56c7-a10c-bd3610b000ba",
+    "name": "\u63a1\u7528\u30fb\u5165\u793e",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "37a16cd0-12ba-54b8-b422-2072a1281938",
+    "categoryId": "75c61ac0-23e1-5afa-8a8c-0401eed98c7e",
+    "name": "\u5e74\u9593\u4f11\u65e5\u30fb\u6709\u7d66\u4f11\u6687",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 4,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "3a092327-9440-5d33-a862-7cad95c7ae46",
+    "categoryId": "75c61ac0-23e1-5afa-8a8c-0401eed98c7e",
+    "name": "\u30e2\u30d0\u30a4\u30eb\u30ef\u30fc\u30af  2.0",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 0,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "3c8197b1-e4d2-58a1-9a52-db56819ffbea",
+    "categoryId": "6bd77098-9ffb-56c7-a10c-bd3610b000ba",
+    "name": "\u4eba\u6750\u80b2\u6210",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "491d6835-cab8-5683-85b3-c60e1eb2a216",
+    "categoryId": "6bd77098-9ffb-56c7-a10c-bd3610b000ba",
+    "name": "\u5831\u916c\u30fb\u8a55\u4fa1\u5236\u5ea6",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "4f62e33e-79f6-55b6-bb30-99aa3b8f772e",
+    "categoryId": "c4f5017a-822f-5c25-ab7b-00c85688f768",
+    "name": "Smart Life",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "5258e2c8-cc42-5bc2-97e5-73bf80af8839",
+    "categoryId": "b9acc6ee-7af6-53db-b039-f48afdb48d51",
+    "name": "Goal & Evaluation",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "5637e077-8bd8-5b5c-8713-83bdfb73b7b7",
+    "categoryId": "ebefca5a-e7e1-5455-b057-30b5a20ee07e",
+    "name": "Marriage",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "666191b8-dbaa-5bc7-ba18-706754618185",
+    "categoryId": "e6b7297e-305a-5779-abdc-d77a1527c955",
+    "name": "Health & Safety",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 5,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "6691e73f-f3d6-5c35-b073-cbfac8161921",
+    "categoryId": "c6688460-51ae-5d10-bb7c-58655177f931",
+    "name": "\u5b89\u5168\u885b\u751f",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 5,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "68f555e7-25d0-5776-9b38-50e84e06bfc7",
+    "categoryId": "c05af103-596c-5673-beac-a666a25b8206",
+    "name": "\u51fa\u7523\u30fb\u80b2\u5150",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "6f76d8b6-1f42-5a00-80d0-ed1bbeaa3219",
+    "categoryId": "75c61ac0-23e1-5afa-8a8c-0401eed98c7e",
+    "name": "\u52e4\u6020\u7ba1\u7406",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "788609e5-e802-5915-abee-0c915ae509af",
+    "categoryId": "c4f5017a-822f-5c25-ab7b-00c85688f768",
+    "name": "Leave Application",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "7b13c56e-8e39-5029-92b2-d52d5ded2204",
+    "categoryId": "75c61ac0-23e1-5afa-8a8c-0401eed98c7e",
+    "name": "\u4f11\u696d\u5236\u5ea6  (\u80b2\u5150\u30fb\u4ecb\u8b77\u30fb\u4ed6 )",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 0,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "7d630a46-20cb-53fc-bdc1-5a6bcf45d775",
+    "categoryId": "e6b7297e-305a-5779-abdc-d77a1527c955",
+    "name": "Compensation",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "7f9aa4e9-af10-537c-a2b7-5671822d992a",
+    "categoryId": "e6b7297e-305a-5779-abdc-d77a1527c955",
+    "name": "Commuting Allowance",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "816bd104-ecc2-57d0-975f-45a5e92bdd3e",
+    "categoryId": "75c61ac0-23e1-5afa-8a8c-0401eed98c7e",
+    "name": "\u5c31\u696d\u898f\u5247",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 5,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "89859221-600b-5400-84fc-64693afe13c2",
+    "categoryId": "c6688460-51ae-5d10-bb7c-58655177f931",
+    "name": "\u901a\u52e4\u30fb\u4ea4\u901a\u8cbb",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "906ef524-f9ce-5af6-833a-c1e634e7bc35",
+    "categoryId": "e6b7297e-305a-5779-abdc-d77a1527c955",
+    "name": "Allowances",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "91d10932-2e85-5561-a24c-f4be39163c4a",
+    "categoryId": "b9acc6ee-7af6-53db-b039-f48afdb48d51",
+    "name": "Development Opportunities",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "941d28db-a0c6-5597-bb7d-5bd4aefb6495",
+    "categoryId": "e6b7297e-305a-5779-abdc-d77a1527c955",
+    "name": "Social Insurance",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 4,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "9c758627-cfec-576c-bb52-b509e31b2e51",
+    "categoryId": "c6688460-51ae-5d10-bb7c-58655177f931",
+    "name": "\u793e\u4f1a\u4fdd\u967a\u30fb\u305d\u306e\u4ed6\u306e\u798f\u5229\u539a\u751f",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 4,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "9d306ab7-ce75-5466-b6dc-e66f6e0ca6d2",
+    "categoryId": "b9acc6ee-7af6-53db-b039-f48afdb48d51",
+    "name": "Hiring",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "aa4c9183-5e60-5d0f-a25c-3314ec675c1a",
+    "categoryId": "c4f5017a-822f-5c25-ab7b-00c85688f768",
+    "name": "Holiday Information",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 4,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "b70bd6e7-ae99-59a2-af7b-988253e5287a",
+    "categoryId": "ebefca5a-e7e1-5455-b057-30b5a20ee07e",
+    "name": "Moving",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "b78e6ee4-916c-512c-afe3-d37e3b2b671f",
+    "categoryId": "c6688460-51ae-5d10-bb7c-58655177f931",
+    "name": "\u4f4f\u5b85\u88dc\u52a9\u30fb\u5b50\u4f9b\u624b\u5f53",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "bcc2e395-9ce5-5351-b405-cceded6191d8",
+    "categoryId": "c05af103-596c-5673-beac-a666a25b8206",
+    "name": "\u9000\u8077\u30fb\u518d\u96c7\u7528",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 4,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "c5095a0b-923a-55f7-b88d-f05d006f6cc8",
+    "categoryId": "c05af103-596c-5673-beac-a666a25b8206",
+    "name": "\u7d50\u5a5a",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 1,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  },
+  {
+    "id": "cc5d1f7a-0ed3-5e80-b048-758dce13d19f",
+    "categoryId": "c4f5017a-822f-5c25-ab7b-00c85688f768",
+    "name": "Labor Regulations",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 5,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "da34eced-dc65-5775-80d7-57bc11ce9810",
+    "categoryId": "ebefca5a-e7e1-5455-b057-30b5a20ee07e",
+    "name": "Retirement",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 4,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "dd9dd08c-ed3a-5e06-b7b9-71b59c3dbf97",
+    "categoryId": "ebefca5a-e7e1-5455-b057-30b5a20ee07e",
+    "name": "Newborn Baby",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "e6f5d131-e2d3-508b-8332-6bbfe0b4f011",
+    "categoryId": "69453d88-6258-5481-b901-971ac8ed622a",
+    "name": "Booking",
+    "description": "Please select a button that applies to your concern:",
+    "language": "en",
+    "sort_order": 2,
+    "createdAt": "2025-11-30 15:26:56",
+    "updatedAt": "2025-11-30 15:26:56"
+  },
+  {
+    "id": "f014d986-f5d4-584e-ba18-d29bdc9b9687",
+    "categoryId": "c05af103-596c-5673-beac-a666a25b8206",
+    "name": "\u5f15\u8d8a\u30fb\u8ee2\u52e4",
+    "description": "\u304a\u554f\u3044\u5408\u308f\u305b\u306b\u8a72\u5f53\u3059\u308b\u30dc\u30bf\u30f3\u3092\u30af\u30ea\u30c3\u30af\u9802\u304f\u304b\u3001\u76f4\u63a5\u304a\u554f\u3044\u5408\u308f\u305b\u306e\u5185\u5bb9\u3092\u6587\u7ae0\u3067\u5165\u529b\u3057\u3066\u4e0b\u3055\u3044\u3002",
+    "language": "jp",
+    "sort_order": 3,
+    "createdAt": "2025-11-30 15:31:10",
+    "updatedAt": "2025-11-30 15:31:10"
+  }
+]

@@ -1,31 +1,36 @@
-# Ignore Python cache
+# Python
 __pycache__/
 *.pyc
- 
-# Ignore virtual environment
+
+# Envs
+.env
+*.env
 venv/
 .venv/
- 
-# Ignore environment variables
-.env
- 
-# Ignore VS Code settings
+backend/venv/
+
+# Editors/OS
 .vscode/
- 
-# Ignore system files
+.idea/
 .DS_Store
 Thumbs.db
-/frontend/node_modules
-*.idea
+
+# Frontend
+frontend/node_modules/
+
+# Backend data files to ignore
+backend/data/flow_en.json
+backend/data/flow_jp.json
+backend/data/HR_FAQ_en.md
+backend/data/HR_FAQ_jp.md
+backend/data/Flow_Jinji-san-en.pdf
+backend/data/Flow_Jinji-san-jp.pdf
+backend/data/Jinji-san-en.json
+backend/data/Jinji-san-jp.json
+
+# Logs/results
 backend/scripts/run_confidence_sweep.py
 backend/data/confidence_results.csv
 backend/data/confidence_test_queries.csv
 backend/logs/app.log
-backend/data/Flow_Jinji-san-en.pdf
-backend/data/Flow_Jinji-san-jp.pdf
-backend/data/Jinji-san-en.json
-backend/data/Jinji-san-jp.
-backend/venv
-*.env
-
 backend/server.log

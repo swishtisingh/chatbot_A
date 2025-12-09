@@ -4,87 +4,136 @@ logic for button flows
 
 from pathlib import Path
 import json, re, difflib, hashlib
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
+
+import os, urllib.parse
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import ProgrammingError
+
+load_dotenv()
+host = os.getenv("MYSQL_HOST")
+user = os.getenv("MYSQL_USER")
+password = os.getenv("MYSQL_PASS")
+database = os.getenv("MYSQL_DB")
+port = os.getenv("MYSQL_PORT", "3306")
+
+encoded_pw = urllib.parse.quote_plus(password or "")
+engine = create_engine(
+    f"mysql+mysqlconnector://{user}:{encoded_pw}@{host}:{port}/{database}",
+    future=True,
+)
+
+BASE_DIR = Path(__file__).resolve().parents[3]
+LANG = "jp"
+FLOW_JSON = BASE_DIR / "data" / "flow_jp.json"
+FAQ_MD = BASE_DIR / "data" / "HR_FAQ_jp.md"
 
 
-# backend/app/flow_handler_en.py -> go up to backend/, then into data/
-BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-FLOW_PATH = DATA_DIR / "flow_jp.json"
-FAQ_MD_PATH = DATA_DIR / "HR_FAQ_jp.md"
-
-if not FLOW_PATH.exists():
-    raise FileNotFoundError(f"flow.json not found at {FLOW_PATH}")
-if not FAQ_MD_PATH.exists():
-    raise FileNotFoundError(f"FAQ file not found at {FAQ_MD_PATH}")
-
-#FLOW_PATH = Path(r"..\data\flow_jp.json")
-#FAQ_MD_PATH = Path(r"..\data\HR_FAQ_jp.md")
-
-print("Checking paths:")
-print(" FLOW_PATH ->", FLOW_PATH)
-print("  exists?  ->", FLOW_PATH.exists())
-print(" FAQ_MD_PATH ->", FAQ_MD_PATH)
-print("  exists?  ->", FAQ_MD_PATH.exists())
-
-if not FLOW_PATH.exists():
-    raise FileNotFoundError(f"flow.json not found at {FLOW_PATH}")
-if not FAQ_MD_PATH.exists():
-    raise FileNotFoundError(f"HR_FAQ_en.md not found at {FAQ_MD_PATH}")
+def normalize_text(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip().strip('"\' ').lower()
 
 
-# --- Load flow.json ---
-with open(FLOW_PATH, "r", encoding="utf-8") as f:
-    FLOW_DATA = json.load(f)
+def build_flow_from_db():
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT
+                    c.name AS category,
+                    c.global_description,
+                    s.name AS sub_category,
+                    s.description AS sub_category_description,
+                    q.question_text,
+                    q.description AS question_description,
+                    c.sort_order AS cat_sort,
+                    s.sort_order AS sub_sort,
+                    q.sort_order AS q_sort
+                FROM categories c
+                JOIN sub_categories s ON s.categoryId = c.id
+                JOIN questions q ON q.subCategoryId = s.id
+                WHERE c.language = :lang
+                  AND s.language = :lang
+                  AND q.language = :lang
+                ORDER BY cat_sort, sub_sort, q_sort
+                """
+            ),
+            {"lang": LANG},
+        ).mappings().all()
+
+    flow = []
+    buckets = {}
+    for r in rows:
+        key = (r["category"], r["sub_category"])
+        if key not in buckets:
+            buckets[key] = {
+                "category": r["category"],
+                "global_description": r["global_description"] or "",
+                "sub_category": r["sub_category"],
+                "sub_category_description": r["sub_category_description"] or "",
+                "description": r["question_description"] or "",
+                "questions": [],
+            }
+            flow.append(buckets[key])
+        buckets[key]["questions"].append(r["question_text"])
+    return flow
 
 
-# --- Parse markdown FAQ into a mapping question -> answer_html ---
-def parse_md_faq(md_path: Path) -> Dict[str, str]:
-    """
-    Parse a markdown file where each QA block looks like:
-    **Q:** question (one or more Q lines)
-    **A:** answer (may contain newlines / links / html)
-    ---
-    Returns dict mapping question_text -> answer_html (raw).
-    """
-    text = md_path.read_text(encoding="utf-8")
-    # Split entries by the standard separator line '---'
-    blocks = re.split(r"\n-{3,}\s*\n", text)
+def build_flow_from_file():
+    if not FLOW_JSON.exists():
+        raise FileNotFoundError(f"{FLOW_JSON} not found")
+    return json.loads(FLOW_JSON.read_text(encoding="utf-8"))
 
+
+def build_faq_map_from_db():
+    qa: Dict[str, str] = {}
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT q.question_text, a.answer_html
+                FROM questions q
+                JOIN answers a ON a.questionId = q.id
+                WHERE q.language = :lang
+                """
+            ),
+            {"lang": LANG},
+        ).all()
+    for q_text, answer in rows:
+        qa[q_text] = answer
+        qa[normalize_text(q_text)] = answer
+    return qa
+
+
+def build_faq_map_from_file():
+    if not FAQ_MD.exists():
+        raise FileNotFoundError(f"{FAQ_MD} not found")
+    text_content = FAQ_MD.read_text(encoding="utf-8")
+    blocks = re.split(r"\n-{3,}\s*\n", text_content)
     qa_map: Dict[str, str] = {}
-
-    # Find each Q: up to the next Q: or A: or end-of-block
-    q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)(?=\n\*\*Q:|\n\*\*A:|$)", re.DOTALL)
-    # Capture A: content up to the next block separator or end-of-block
-    a_pattern = re.compile(r"\*\*A:\*\*\s*(.+?)(?=\n-{3,}\s*\n|$)", re.DOTALL)
+    q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)(?=\\n\\*\\*Q:|\\n\\*\\*A:|$)", re.DOTALL)
+    a_pattern = re.compile(r"\\*\\*A:\\*\\*\\s*(.+?)(?=\\n-{3,}\\s*\\n|$)", re.DOTALL)
 
     for blk in blocks:
-        q_matches = q_pattern.findall(blk)   # <-- ensures q_matches is defined (list, maybe empty)
+        q_matches = q_pattern.findall(blk)
         a_match = a_pattern.search(blk)
         if not q_matches or not a_match:
-            # skip blocks that don't have both Q and A
             continue
-
-        a_text = a_match.group(1).strip().rstrip("\n")
+        a_text = a_match.group(1).strip().rstrip("\\n")
         for q in q_matches:
             q_text = q.strip()
-            # store both normalized and original forms so lookups work either way
             qa_map[normalize_text(q_text)] = a_text
             qa_map[q_text] = a_text
 
     return qa_map
 
 
-def normalize_text(s: str) -> str:
-    """
-    Simple normalization: collapse whitespace, lower, strip punctuation at ends.
-    """
-    s2 = re.sub(r"\s+", " ", s).strip()
-    s2 = s2.strip('"\' ')
-    return s2.lower()
-
-
-FAQ_MAP = parse_md_faq(FAQ_MD_PATH)
+try:
+    FLOW_DATA = build_flow_from_db()
+    FAQ_MAP = build_faq_map_from_db()
+except ProgrammingError:
+    FLOW_DATA = build_flow_from_file()
+    FAQ_MAP = build_faq_map_from_file()
 
 
 # --- Flow handler class ---
@@ -93,7 +142,6 @@ class ChatFlowHandler:
         self.flow = flow_data
         self.faq_map = faq_map
         self._categories = self._extract_categories()
-
 
     def _extract_categories(self) -> List[str]:
         """
@@ -106,7 +154,6 @@ class ChatFlowHandler:
                 cats.append(cat)
         return cats
 
-
     # Utility: generate a short unique code for a given text
     def _make_code(self, text: str) -> str:
         """
@@ -114,7 +161,6 @@ class ChatFlowHandler:
         This avoids putting full text in the URL.
         """
         return hashlib.md5(text.encode()).hexdigest()[:8]
-
 
     def get_categories(self) -> Dict[str, object]:
         """
@@ -126,9 +172,8 @@ class ChatFlowHandler:
             "global_description": global_desc,
             # Convert categories into {id, label} pairs
             "buttons": [{"id": self._make_code(cat), "label": cat} for cat in self._categories],
-            "selected": None
+            "selected": None,
         }
-
 
     def get_subcategories(self, category: str) -> Dict[str, object]:
         """
@@ -148,9 +193,8 @@ class ChatFlowHandler:
         return {
             "sub_category_description": sub_desc,
             "buttons": [{"id": self._make_code(sub), "label": sub} for sub in subs],
-            "selected": None
+            "selected": None,
         }
-
 
     def get_questions(self, category: str, subcategory: str) -> Dict[str, object]:
         """
@@ -163,15 +207,10 @@ class ChatFlowHandler:
                 return {
                     "description": item.get("description", ""),
                     "buttons": [{"id": self._make_code(q), "label": q} for q in qs],
-                    "selected": None
+                    "selected": None,
                 }
 
-        return {
-            "description": "",
-            "buttons": [],
-            "selected": None
-        }
-
+        return {"description": "", "buttons": [], "selected": None}
 
     def get_answer(self, question: str, fuzzy_cutoff: float = 0.7) -> Dict[str, object]:
         """
@@ -183,15 +222,11 @@ class ChatFlowHandler:
         """
         import difflib
 
-        # 1️) Exact match
+        # 1) Exact match
         if question in self.faq_map:
-            return {
-                "question": question,
-                "answer": self.faq_map[question],
-                "selected": None
-            }
+            return {"question": question, "answer": self.faq_map[question], "selected": None}
 
-        # 2️) Fuzzy fallback
+        # 2) Fuzzy fallback
         def normalize_text(text: str) -> str:
             return " ".join(text.lower().split())
 
@@ -200,16 +235,14 @@ class ChatFlowHandler:
         matches = difflib.get_close_matches(norm_question, candidates, n=1, cutoff=fuzzy_cutoff)
 
         if matches:
-            matched_key = next(
-                k for k in self.faq_map.keys() if normalize_text(k) == matches[0]
-            )
+            matched_key = next(k for k in self.faq_map.keys() if normalize_text(k) == matches[0])
             return {
                 "question": matched_key,
                 "answer": self.faq_map.get(matched_key, "Answer not available"),
-                "selected": None
+                "selected": None,
             }
 
-        # 3️) Not found
+        # 3) Not found
         return {"question": "", "answer": "Not found", "selected": None}
 
 
@@ -255,9 +288,8 @@ if __name__ == "__main__":
                 # Old call (wrong for fuzzy-only)
                 # ans_data = handler.get_answer(cat_label, sub_label, q_id)
 
-                # ✅ New fuzzy-only call
+                # ƒo. New fuzzy-only call
                 ans_data = handler.get_answer(q_label)
 
                 print("\nAnswer for:", ans_data["question"])
                 print("Answer (HTML snippet):\n", ans_data["answer"][:400])
-

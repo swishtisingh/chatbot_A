@@ -40,7 +40,7 @@ def validate_flow(lang: str):
     Validate a single language flow handler file.
     """
     HERE = Path(__file__).resolve().parent
-    flow_file = HERE.parent / "app" / f"flow_handler_{lang}.py"
+    flow_file = HERE.parent / "app" / "services" / "flows" / f"{lang}.py"
 
     print(f"\n[validate_flow] Checking flow_handler_{lang}.py at:", flow_file)
     if not flow_file.exists():
@@ -122,9 +122,9 @@ if __name__ == "__main__":
 
     if args.lang == "all":
         HERE = Path(__file__).resolve().parent
-        app_dir = HERE.parent / "app"
-        for flow_file in sorted(app_dir.glob("flow_handler_*.py")):
-            lang_code = flow_file.stem.replace("flow_handler_", "")
+        flows_dir = HERE.parent / "app" / "services" / "flows"
+        for flow_file in sorted(flows_dir.glob("*.py")):
+            lang_code = flow_file.stem
             validate_flow(lang_code)
     else:
         validate_flow(args.lang)

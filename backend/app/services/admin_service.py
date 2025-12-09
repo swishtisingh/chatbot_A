@@ -1,31 +1,15 @@
 from __future__ import annotations
 
-import io, os, re, xlsxwriter
-
-from sqlalchemy import text
+import os, io, xlsxwriter
 from typing import Optional
 from datetime import date, datetime, timedelta
+from fastapi import Header, HTTPException
 from fastapi.responses import StreamingResponse
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from sqlalchemy import text
 
 from app.core.database import ENGINE
+from app.schemas.admin import MemberIn, MemberStatusIn, MemberRoleIn, Role, UserStatusFilter
 from app.utils.lang import normalize_lang
-from app.schemas.admin import MemberIn, MemberStatusIn, MemberRoleIn,  Role, UserStatusFilter
-from app.services.insights import (
-    Granularity,
-    compute_summary,
-    top_queries_rows,
-    window_for,
-)
-from app.services.user_manage import (
-    export_all_messages,
-    export_all_sessions,
-    get_filtered_chats_,
-    get_paginated_all_chats,
-    list_all_messages_,
-)
-
-router = APIRouter(tags=["admin"])
 
 _BYPASS_EMAILS = {
     email.strip().lower()
@@ -115,28 +99,18 @@ def super_guard(x_admin_email: str | None = Header(default=None)) -> str:
     raise HTTPException(status_code=403, detail="super_only")
 
 
-def _slugify_filename(value: str, fallback: str) -> str:
-    base = (value or "").strip()
-    if not base:
-        base = fallback
-    slug = re.sub(r"[^0-9A-Za-z_-]+", "_", base)
-    slug = slug.strip("_") or fallback
-    if len(slug) > 80:
-        slug = slug[:80]
-    return slug
+__all__ = ["admin_guard", "super_guard"]
 
 
-@router.get("/admin/members")
-def admin_members_list(
-    _: str = Depends(admin_guard),
-    only_active: int = Query(0, ge=0, le=1),
-    role: Optional[str] = Query(default=None),
-    q: Optional[str] = Query(default=None, max_length=80),
-    status: Optional[int] = Query(default=None, ge=0, le=1),
-    limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-    sort: str = Query("added_utc"),
-    order: str = Query("desc"),
+def list_members(
+    only_active: int,
+    role: Optional[str],
+    q: Optional[str],
+    status: Optional[int],
+    limit: int,
+    offset: int,
+    sort: str,
+    order: str,
 ):
     role = (role or "").strip().lower() or None
     if role and role not in ("super_admin", "admin", "member"):
@@ -188,8 +162,7 @@ def admin_members_list(
     }
 
 
-@router.post("/admin/members", status_code=201)
-def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(default=None)):
+def add_member(body: MemberIn, x_admin_email: Optional[str]) -> dict:
     if not x_admin_email:
         raise HTTPException(400, "missing x-admin-email")
 
@@ -258,14 +231,7 @@ def admin_members_add(body: MemberIn, x_admin_email: Optional[str] = Header(defa
     return {"ok": True, "assigned_role": role_str, "email": str(body.email).lower()}
 
 
-@router.put("/admin/members/{member_id}/status")
-def admin_members_set_status(
-    member_id: int,
-    body: MemberStatusIn,
-    caller_email: str = Depends(super_guard),
-):
-    target = int(body.is_active)
-
+def set_member_status(member_id: int, target: int, caller_email: str) -> dict:
     caller_email_norm = (caller_email or "").strip().lower()
 
     with ENGINE.begin() as cx:
@@ -315,82 +281,14 @@ def admin_members_set_status(
     return {"ok": True, "is_active": target, "changed": changed}
 
 
-@router.get("/insights/summary")
-def insights_summary(
-    view: Granularity = "weekly",
-    year: Optional[int] = None,
-    month: Optional[int] = None,
-    week: Optional[int] = None,
-    lang: Optional[str] = Query(None, description="language filter: en | ja"),
-    active_window_seconds: int = 120,
-    download: Optional[str] = Query(None, description="top = export Top Queries as Excel"),
-    _: str = Depends(admin_guard),
-):
-    summary = compute_summary(view, year, month, week, lang, active_window_seconds)
-
-    if download and download.lower() in {"top", "top_queries"}:
-        buf = io.BytesIO()
-        wb = xlsxwriter.Workbook(buf, {"in_memory": True})
-        ws = wb.add_worksheet("Top Queries")
-        hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
-        cell = wb.add_format({"border": 1, "text_wrap": True})
-        ws.write(0, 0, "FAQ", hdr)
-        ws.write(0, 1, "Count", hdr)
-        r = 1
-        for row in summary["top_queries_rows"]:
-            ws.write(r, 0, (row["label"] or "").strip(), cell)
-            ws.write_number(r, 1, int(row["value"] or 0), cell)
-            r += 1
-        ws.set_column(0, 0, 80)
-        ws.set_column(1, 1, 12)
-        wb.close()
-        buf.seek(0)
-        window_info = summary["window"]
-        parts = [
-            "top_queries",
-            (window_info["lang"] or "all"),
-            view,
-        ]
-        if window_info.get("year"):
-            parts.append(str(window_info["year"]))
-        if window_info.get("month"):
-            parts.append(f"m{int(window_info['month']):02d}")
-        if window_info.get("week"):
-            parts.append(f"w{int(window_info['week'])}")
-        fname = "_".join(parts) + ".xlsx"
-        return StreamingResponse(
-            buf,
-            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
-        )
-
-    window = summary["window"]
-    return {
-        "window": {
-            "view": view,
-            "year": year,
-            "month": month,
-            "week": week,
-            "start_utc": window["start_utc"].isoformat() + "Z",
-            "end_utc": window["end_utc"].isoformat() + "Z",
-            "lang": window["lang"],
-            "active_window_seconds": window["active_window_seconds"],
-        },
-        "tiles": summary["tiles"],
-        "series": summary["series"],
-    }
-
-
-@router.get("/admin/users")
-def users_list(
-    status: UserStatusFilter = "all",
-    sort: str = "name_asc",
-    limit: int = 20,
-    offset: int = 0,
-    q: Optional[str] = None,
-    export: int = 0,
-    lang: str = "en",
-    _: str = Depends(admin_guard),
+def list_users(
+    status: UserStatusFilter,
+    sort: str,
+    limit: int,
+    offset: int,
+    q: Optional[str],
+    export: int,
+    lang: str,
 ):
     limit = max(1, min(limit, 100))
     offset = max(0, offset)
@@ -514,7 +412,7 @@ def users_list(
             "inactive": "Inactive",
         },
         "ja": {
-            "headers": ["プロフィール", "ユーザーID", "会話", "ステータス"],
+            "headers": ["名称", "ユーザーID", "会話数", "ステータス"],
             "active": "アクティブ",
             "inactive": "非アクティブ",
         },
@@ -545,176 +443,20 @@ def users_list(
     )
 
 
-@router.get("/admin/allchats")
-def get_all_chats(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
-    user_id: str | None = Query(None, description="User email ID"),
-    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
-    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
-    lang: str | None = Query(None, description="en | ja | all"),
-    _: str = Depends(admin_guard),
-):
-    from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
-    to_dt = datetime.combine((to_date + timedelta(days=1)), datetime.min.time()) if to_date else None
-
-    canon_uid: str | None = None
-    if user_id:
-        email = user_id.strip()
-
-        with ENGINE.begin() as cx:
-            canon_uid = cx.execute(
-                text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
-                {"email": email},
-            ).scalar()
-
-            if not canon_uid:
-                return {
-                    "page": page,
-                    "page_size": page_size,
-                    "total_pages": 0,
-                    "total_sessions": 0,
-                    "data": [],
-                }
-
-    return get_paginated_all_chats(
-        page=page,
-        page_size=page_size,
-        from_dt=from_dt,
-        to_dt=to_dt,
-        user_id=canon_uid,
-        lang=lang,
-    )
-
-@router.get("/admin/export_sessions")
-async def export_sessions_to_csv(
-    user_id: str | None = Query(None, description="User email ID"),
-    lang: str | None = Query(None, description="en | ja | all"),
-    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
-    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
-    _: str = Depends(admin_guard),
-):
-    canon_uid: str | None = None
-    if user_id:
-        email = user_id.strip()
-        with ENGINE.begin() as cx:
-            canon_uid = cx.execute(
-                text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
-                {"email": email},
-            ).scalar()
-            if not canon_uid:
-                raise HTTPException(status_code=404, detail="user_not_found")
-
-    from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
-    to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
-
-    xlsx_data = export_all_sessions(
-        user_id=canon_uid,
-        from_dt=from_dt,
-        to_dt=to_dt,
-        lang=lang,
-    )
-
-    # Build a safer, more descriptive filename
-    lang_norm = (lang or "en").strip().lower()
-    name_parts = ["sessions"]
-    if lang_norm in {"ja", "jp", "en"}:
-        name_parts.append(lang_norm)
-    if user_id:
-        name_parts.append(_slugify_filename(user_id, "user"))
-    if from_date:
-        name_parts.append(f"from_{from_date.isoformat()}")
-    if to_date:
-        name_parts.append(f"to_{to_date.isoformat()}")
-    safe_name = _slugify_filename("_".join(name_parts), "sessions_export") + ".xlsx"
-
-    return Response(
-        content=xlsx_data,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
-    )
+def resolve_user_id(email: str | None) -> str | None:
+    if not email:
+        return None
+    email_clean = email.strip()
+    if not email_clean:
+        return None
+    with ENGINE.begin() as cx:
+        return cx.execute(
+            text("SELECT user_id FROM users WHERE email = :email LIMIT 1"),
+            {"email": email_clean},
+        ).scalar()
 
 
-@router.get("/admin/export_messages")
-async def export_messages_to_csv(session_id: str, lang: str | None = Query(None, description="en | ja"), _: str = Depends(admin_guard)):
-    xlsx_data, title = export_all_messages(session_id, lang=lang)
-    lang_norm = (lang or "en").strip().lower()
-    safe_title = _slugify_filename(title, "conversation")
-    name_parts = [safe_title]
-    if lang_norm in {"ja", "jp", "en"}:
-        name_parts.append(lang_norm)
-    safe_name = "_".join(name_parts) + ".xlsx"
-    return Response(
-        content=xlsx_data,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
-    )
-
-
-@router.get("/admin/export_top_queries")
-def export_top_queries_excel(
-    view: Granularity = "weekly",
-    year: int | None = None,
-    month: int | None = None,
-    week: int | None = None,
-    lang: str | None = Query(None, description="en | ja"),
-    limit: int = Query(50, ge=1, le=500),
-    active_window_seconds: int = Query(120, ge=5, le=3600),
-    _: str = Depends(admin_guard),
-):
-    rows = top_queries_rows(view, year, month, week, lang, limit)
-
-    buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
-    ws = wb.add_worksheet("Most Asked")
-
-    hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
-    cell = wb.add_format({"border": 1, "text_wrap": True})
-
-    ws.write(0, 0, "FAQ", hdr)
-    ws.write(0, 1, "Count", hdr)
-
-    r = 1
-    for row in rows:
-        ws.write(r, 0, row["label"], cell)
-        ws.write_number(r, 1, row["value"], cell)
-        r += 1
-
-    ws.set_column(0, 0, 80)
-    ws.set_column(1, 1, 12)
-
-    wb.close()
-    buf.seek(0)
-    filename = f"top_queries_{(normalize_lang(lang) or 'all')}_{view}.xlsx"
-    return StreamingResponse(
-        buf,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
-@router.get("/admin/chats/filter")
-def get_filtered_chats(
-    chat_id: str | None = Query(None, description="Optional session_id to filter a single chat"),
-    from_date: date = Query(..., description="YYYY-MM-DD (inclusive)"),
-    to_date: date = Query(..., description="YYYY-MM-DD (inclusive)"),
-    page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
-    _: str = Depends(admin_guard),
-):
-    from_dt = datetime.combine(from_date, datetime.min.time())
-    to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time())
-
-    return get_filtered_chats_(chat_id, to_dt, from_dt, page=page, page_size=page_size)
-
-
-@router.put("/admin/members/{member_id}/role")
-def admin_members_set_role(
-    member_id: int,
-    body: MemberRoleIn,
-    caller_email: str = Depends(super_guard),
-):
-    new_role = body.role.value
+def set_member_role(member_id: int, new_role: str, caller_email: str) -> dict:
     caller_email_norm = (caller_email or "").strip().lower()
 
     with ENGINE.begin() as cx:
@@ -757,20 +499,3 @@ def admin_members_set_role(
         )
 
     return {"ok": True, "changed": True, "role": new_role}
-
-
-@router.get("/admin/get_all_messages")
-def list_all_messages(
-    chat_id: str,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=200),
-    status: str = Query("all", description="all | success | failed"),
-    _: str = Depends(admin_guard),
-):
-    st = (status or "all").strip().lower()
-    if st not in ("all", "success", "failed"):
-        st = "all"
-    return list_all_messages_(str(chat_id), page=page, page_size=page_size, status=st)
-
-
-__all__ = ["router", "admin_guard", "super_guard"]
