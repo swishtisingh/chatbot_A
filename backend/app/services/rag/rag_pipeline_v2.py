@@ -295,6 +295,7 @@ class RAGPipeline:
                 context_preview = "\n".join([f"- {topic}" for topic in related_topics])
 
         # Generate personalized "not found" message using LLM
+        # The language parameter here represents the response language the user wants
         if language.lower() in {"ja", "jp"}:
             prompt = f"""あなたは三菱ふそうのHRアシスタントです。
 
@@ -305,7 +306,7 @@ class RAGPipeline:
 
 上記の情報では質問に十分答えることができません。
 
-以下のガイドラインに従って、丁寧な「情報が見つかりませんでした」メッセージを作成してください:
+以下のガイドラインに従って、丁寧な「情報が見つかりませんでした」メッセージを日本語で作成してください:
 
 1. 三菱ふそう（MFTBC）のHRドキュメントに情報がないことを伝える
 2. 関連ドキュメントがある場合、それらのトピックに言及する（具体的な答えは書かない）
@@ -313,6 +314,8 @@ class RAGPipeline:
 4. 質問の言い換えを提案する
 5. 回答を創作したり、推測したりしない
 6. 簡潔に2-3文で書く
+
+必ず日本語で回答してください。
 
 メッセージ:"""
         else:
@@ -325,7 +328,7 @@ Retrieved related documents (for reference):
 
 The above information is not sufficient to answer the question.
 
-Following these guidelines, create a polite "information not found" message:
+Following these guidelines, create a polite "information not found" message IN ENGLISH:
 
 1. Inform that the information is not available in MFTBC HR documents
 2. If related documents exist, mention those topics (but don't provide specific answers)
@@ -333,6 +336,8 @@ Following these guidelines, create a polite "information not found" message:
 4. Suggest rephrasing the question
 5. DO NOT make up answers or speculate
 6. Keep it brief (2-3 sentences)
+
+IMPORTANT: You MUST respond in English, regardless of the language used in the user's question.
 
 Message:"""
 
@@ -591,7 +596,7 @@ Today's date is {today_str}.
 - If information is incomplete, point the user back to the relevant source instead of guessing
 - Do not mention any times of day (hours or minutes) in your response. For calendar dates that are earlier than today's date, use them only as historical context: do not repeat the year, and make it explicit that they are from a previous cycle (e.g. "Based on previous information, it has been paid on 4 December in past years. Please confirm the current schedule with HR."). For dates that are on or after today's date, you may repeat them exactly as they appear in the documents.
 - When referring to a document whose title includes a year (e.g. "2022 Winter Bonus"), refer to it generically in your answer (e.g. "the winter bonus information in the linked document" or "a previous year's winter bonus") instead of repeating the year, unless you clearly state that it is historical information.
-- Always respond in English, even if the user's question is written in another language; do not switch languages.
+- Always respond in English; do not switch languages.
 - If the user is only making a greeting or small-talk, respond with a one-sentence friendly acknowledgement (varying phrasing so it feels natural) and remind them to ask an HR-related question; do not invent unrelated chit-chat.
 - Keep the response concise, using paragraphs or bullet lists for readability"""
 
@@ -606,12 +611,18 @@ Using only the information above, provide a clear and helpful answer for the emp
         if conversation_context:
             user_prompt = f"Previous conversation:\n{conversation_context[:500]}\n\n{user_prompt}"
 
+        # Build language-specific instruction
+        if language.lower() in {"ja", "jp"}:
+            lang_instruction = "必ず日本語で回答してください。質問の言語に関わらず、常に日本語で回答すること。"
+        else:
+            lang_instruction = "You MUST respond in English. Always respond in English, regardless of the language used in the question."
+
         instructions = (
-            "System Instruction: You are Jinji-san, a professional HR assistant for Mitsubishi Fuso employees. "
-            "Your tone is concise, polite, and human-like — never verbose or repetitive. Use previous conversation "
-            "only when the user explicitly refers back to it. If the message is an acknowledgement without a new "
-            "question, reply with a short friendly closure. Keep every response brief (1-3 sentences) unless the "
-            "user clearly asks for detailed information."
+            f"System Instruction: You are Jinji-san, a professional HR assistant for Mitsubishi Fuso employees. "
+            f"Your tone is concise, polite, and human-like — never verbose or repetitive. Use previous conversation "
+            f"only when the user explicitly refers back to it. If the message is an acknowledgement without a new "
+            f"question, reply with a short friendly closure. Keep every response brief (1-3 sentences) unless the "
+            f"user clearly asks for detailed information. {lang_instruction}"
         )
 
         messages = [
@@ -646,6 +657,7 @@ Using only the information above, provide a clear and helpful answer for the emp
         query: str,
         conversation_context: Optional[str] = None,
         language: str = "en",
+        response_language: Optional[str] = None,
         top_k: int = 8,
         use_reranking: bool = False,
         use_query_rewriting: bool = False
@@ -669,7 +681,8 @@ Using only the information above, provide a clear and helpful answer for the emp
         Args:
             query: User question (any language)
             conversation_context: Previous conversation history
-            language: User's language ("en" or "ja")
+            language: Language of the question for searching ("en" or "ja")
+            response_language: Language for the response (defaults to language if not specified)
             top_k: Number of documents to retrieve
             use_reranking: Enable LLM-based reranking
             use_query_rewriting: Enable query rewriting
@@ -681,7 +694,11 @@ Using only the information above, provide a clear and helpful answer for the emp
         original_query = query
         original_language = language
 
-        logger.info(f"🔍 RAG Query: '{query}' (user_lang: {language})")
+        # If response_language is not specified, use the same as question language
+        if response_language is None:
+            response_language = language
+
+        logger.info(f"🔍 RAG Query: '{query}' (question_lang: {language}, response_lang: {response_language})")
 
         # STEP 1: Try searching in user's native language first
         retrieval_start = time.time()
@@ -819,7 +836,7 @@ Using only the information above, provide a clear and helpful answer for the emp
         # If we used translation fallback, generate in English then translate back
         # Otherwise, generate directly in user's language
         if needs_translation_fallback:
-            logger.info(f"🤖 Generating answer in English, will translate to {original_language}")
+            logger.info(f"🤖 Generating answer in English, will translate to {response_language}")
             answer, confidence = self.generate_answer(
                 query=query,  # English query
                 search_results=search_results,
@@ -857,23 +874,23 @@ Using only the information above, provide a clear and helpful answer for the emp
 
             # If guardrail failed, return "not found" message with search results
             if not guardrail_passed:
-                return self._get_not_found_response(original_language, original_query, search_results)
+                return self._get_not_found_response(response_language, original_query, search_results)
 
-            # Translate answer back to user's language
-            if original_language != "en":
+            # Translate answer back to user's response language
+            if response_language != "en":
                 try:
-                    logger.info(f"🌐 Translating answer back to {original_language}...")
-                    answer = self.translate_from_english(answer, original_language)
+                    logger.info(f"🌐 Translating answer back to {response_language}...")
+                    answer = self.translate_from_english(answer, response_language)
                 except Exception as e:
-                    logger.error(f"❌ Failed to translate answer back to {original_language}: {e}")
+                    logger.error(f"❌ Failed to translate answer back to {response_language}: {e}")
                     # Keep English answer if translation fails
         else:
-            # Generate directly in user's language
+            # Generate directly in user's response language
             answer, confidence = self.generate_answer(
                 query=query,
                 search_results=search_results,
                 conversation_context=conversation_context,
-                language=original_language
+                language=response_language
             )
 
             # STEP 4: Guardrail Validation (in user's language)
@@ -890,7 +907,7 @@ Using only the information above, provide a clear and helpful answer for the emp
                         question=query,
                         answer=answer,
                         context=context_for_validation,
-                        language=original_language
+                        language=response_language
                     )
 
                     logger.info(f"[GUARDRAIL] Result: {'PASS' if is_valid else 'FAIL'} | Reason: {reason}")
@@ -905,7 +922,7 @@ Using only the information above, provide a clear and helpful answer for the emp
 
             # If guardrail failed, return "not found" message with search results
             if not guardrail_passed:
-                return self._get_not_found_response(original_language, original_query, search_results)
+                return self._get_not_found_response(response_language, original_query, search_results)
 
         is_low_confidence = confidence < RAG_LOW_CONFIDENCE_THRESHOLD
         total_time_ms = int((time.time() - start_time) * 1000)
@@ -945,6 +962,7 @@ def get_answer_rag(
     query: str,
     conversation_context: Optional[str] = None,
     language: str = "en",
+    response_language: Optional[str] = None,
     session_id: Optional[str] = None,
     top_k: int = 10,  # Get more results
     use_reranking: bool = False,  # Fast mode by default
@@ -966,6 +984,7 @@ def get_answer_rag(
             query=query,
             conversation_context=conversation_context,
             language=language,
+            response_language=response_language,
             top_k=top_k,
             use_reranking=use_reranking,
             use_query_rewriting=use_query_rewriting,
@@ -1017,7 +1036,9 @@ def get_answer_rag(
 
     except Exception as e:
         logger.error(f"❌ RAG pipeline failed for query='{query}': {e}")
-        error_msg = "申し訳ございません。エラーが発生しました。" if language.lower() in ["ja", "jp"] else "An error occurred while processing your request."
+        # Use response_language if available, otherwise fall back to language
+        error_lang = response_language if response_language else language
+        error_msg = "申し訳ございません。エラーが発生しました。" if error_lang.lower() in ["ja", "jp"] else "An error occurred while processing your request."
         return {
             "answer": error_msg,
             "confidenceScore": 0.0,

@@ -199,7 +199,7 @@ def get_answer_rag(
     Hybrid QnA + RAG answer retrieval.
     - query: user question
     - vector_store: AzureSearch vector store (optional)
-    - language: manually set ('en' or 'ja')
+    - language: user's UI language preference ('en' or 'ja')
     """
 
     if not language or not isinstance(language, str):
@@ -210,11 +210,15 @@ def get_answer_rag(
     elif not language.startswith("en") and language != "ja":
         language = "en"
 
-    # Disable canned smalltalk responses so every query goes through CQA/RAG.
+    # Detect the actual language of the question text for searching
+    from app.utils.lang import detect_question_language
+    question_language = detect_question_language(query)
 
-    project_name = AZURE_QNA_PROJECT_JP if language == "ja" else AZURE_QNA_PROJECT_EN
+    # Use question language for searching (to find relevant documents)
+    # Use UI language for response formatting
+    project_name = AZURE_QNA_PROJECT_JP if question_language == "ja" else AZURE_QNA_PROJECT_EN
 
-    print(f"🌐 Language: {language}")
+    print(f"🌐 UI Language: {language} | Question Language: {question_language}")
     print(f"🤖 Using QnA project: {project_name}")
 
     try:
@@ -237,7 +241,8 @@ def get_answer_rag(
             try:
                 result = get_answer_rag_v2(
                     query=query,
-                    language=language,
+                    language=question_language,
+                    response_language=language,
                 )
             except Exception:
                 logger.exception("Fallback RAG call failed for query='%s'", query)
@@ -314,10 +319,10 @@ def get_answer_rag(
                 }
 
             else:
-                from app.services.rag.rag_pipeline_v2 import get_answer_rag
-                rag_result = get_answer_rag(
+                rag_result = get_answer_rag_v2(
                     query=query,
-                    language=language,
+                    language=question_language,
+                    response_language=language,
                     session_id=session_id
                 )
                 if not isinstance(rag_result, dict):
@@ -366,11 +371,11 @@ def get_answer_rag(
             print(conversation_context)
             print("[DEBUG] === END OF CONTEXT PREVIEW ===\n")
 
-            from app.services.rag.rag_pipeline_v2 import get_answer_rag
-            return get_answer_rag(
+            return get_answer_rag_v2(
                 query=query,
                 conversation_context=conversation_context or None,
-                language=language,
+                language=question_language,
+                response_language=language,
                 use_query_rewriting=True,
                 use_reranking=True
             )
