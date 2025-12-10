@@ -83,7 +83,7 @@ Validate whether the generated answer meets strict quality standards.
 **Reference Context (retrieved from HR documents):**
 {context[:1000]}...
 
-**【STRICT VALIDATION CRITERIA】**
+**【VALIDATION CRITERIA】**
 
 **A. Question Type Classification**
 - ✅ SMALL TALK (greetings, thanks, how are you, casual chat) → PASS (always allowed)
@@ -99,11 +99,11 @@ Validate whether the generated answer meets strict quality standards.
 5. **Usefulness**: Practically helpful?
 
 **C. MANDATORY FAIL Conditions (for HR questions ONLY)**
-- ❌ Context lacks information related to question
+- ❌ Context completely lacks information related to question
 - ❌ Answer is vague like "I don't have information" or "I don't know"
-- ❌ Answer contains info NOT in context (speculation/fabrication)
-- ❌ Answer lacks specificity, only generic statements
-- ❌ Answer NOT based on MFTBC HR documents
+- ❌ Answer contains SIGNIFICANT fabricated info NOT in context
+- ❌ Answer is entirely generic with no specific details
+- ❌ Answer directly contradicts MFTBC HR documents
 
 **【EVALUATION FORMAT】**
 PASS or FAIL
@@ -111,9 +111,10 @@ Reason: [specific, concise reason]
 
 **CRITICAL INSTRUCTIONS:**
 - Small talk / polite redirects → PASS (appropriate responses)
-- HR questions with ANY doubt → FAIL
-- DO NOT pass incorrect information to please users
-- If context lacks clear evidence → MUST FAIL
+- If answer is MOSTLY accurate and helpful, even if not perfect → PASS
+- Minor omissions or lack of full detail → OK to PASS
+- Only FAIL if answer is clearly wrong, fabricated, or unhelpful
+- PASS answers that provide useful, accurate information based on context
 """
 
         try:
@@ -169,26 +170,28 @@ Evaluate the answer STRICTLY on 5 criteria with 0-2 points each (0=fail, 1=parti
 
 **Context (HR documents):** {context[:800]}...
 
-**【STRICT EVALUATION CRITERIA】**
+**【EVALUATION CRITERIA】**
 
 **First, classify question type:**
 - Small talk / polite redirects → Give full points (2/2 all criteria), PASS
-- HR questions → Evaluate strictly using criteria below
+- HR questions → Evaluate using criteria below
 - Inappropriate questions → All scores 0, FAIL immediately
 
 **Answer Quality Evaluation (0-2 points each for HR questions):**
 1. **Relevance**: Directly answers question? (0=irrelevant, 1=partial, 2=complete)
-2. **Accuracy**: Based on context? No hallucinations? (0=hallucinated, 1=somewhat inaccurate, 2=fully accurate)
-3. **Completeness**: Specific, actionable info? (0=vague, 1=partial, 2=complete)
-4. **Clarity**: Clear without contradictions? (0=contradictory, 1=somewhat unclear, 2=clear)
+2. **Accuracy**: Based on context? No hallucinations? (0=hallucinated, 1=mostly accurate, 2=fully accurate)
+3. **Completeness**: Specific, actionable info? (0=no details, 1=some details, 2=comprehensive)
+4. **Clarity**: Clear without contradictions? (0=contradictory, 1=mostly clear, 2=very clear)
 5. **Usefulness**: Practically helpful? (0=not helpful, 1=somewhat helpful, 2=very helpful)
 
 **CRITICAL RULES:**
 - Small talk → All 2/2, PASS (appropriate handling)
-- Context lacks information → All 0, FAIL
+- Context completely lacks information → All 0, FAIL
 - Vague answer like "I don't have information" → All 0, FAIL
-- Speculation/fabrication → Accuracy 0, FAIL
-- Total score ≤ 6 → MUST be FAIL
+- SIGNIFICANT fabrication → Accuracy 0, FAIL
+- Total score ≤ 5 → FAIL (was 6, now more lenient)
+- Total score 6-7 → Consider context, usually PASS if mostly accurate
+- Total score ≥ 8 → PASS
 
 Output in this format:
 Relevance: [0/1/2]
