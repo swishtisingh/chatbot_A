@@ -192,6 +192,7 @@ def get_answer_rag(
     query,
     vector_store=None,
     language="en",
+    response_language=None,
     session_id=None,
 ):
 
@@ -199,9 +200,12 @@ def get_answer_rag(
     Hybrid QnA + RAG answer retrieval.
     - query: user question
     - vector_store: AzureSearch vector store (optional)
-    - language: user's UI language preference ('en' or 'ja')
+    - language: detected question language ('en' or 'ja')
+    - response_language: desired response language ('en' or 'ja')
+    - session_id: conversation session ID
     """
 
+    # Normalize language parameters
     if not language or not isinstance(language, str):
         language = "en"
     language = language.lower().strip()
@@ -210,15 +214,22 @@ def get_answer_rag(
     elif not language.startswith("en") and language != "ja":
         language = "en"
 
-    # Detect the actual language of the question text for searching
-    from app.utils.lang import detect_question_language
-    question_language = detect_question_language(query)
+    # If response_language is not provided, default to language parameter
+    if not response_language:
+        response_language = language
+    else:
+        response_language = response_language.lower().strip()
+        if response_language in {"jp", "jpn", "ja-jp"}:
+            response_language = "ja"
+        elif not response_language.startswith("en") and response_language != "ja":
+            response_language = "en"
 
-    # Use question language for searching (to find relevant documents)
-    # Use UI language for response formatting
+    # language parameter is the detected question language for searching
+    # response_language is the desired output language
+    question_language = language
     project_name = AZURE_QNA_PROJECT_JP if question_language == "ja" else AZURE_QNA_PROJECT_EN
 
-    print(f"🌐 UI Language: {language} | Question Language: {question_language}")
+    print(f"🌐 Response Language: {response_language} | Question Language: {question_language}")
     print(f"🤖 Using QnA project: {project_name}")
 
     try:
@@ -242,7 +253,7 @@ def get_answer_rag(
                 result = get_answer_rag_v2(
                     query=query,
                     language=question_language,
-                    response_language=language,
+                    response_language=response_language,
                 )
             except Exception:
                 logger.exception("Fallback RAG call failed for query='%s'", query)
@@ -322,7 +333,7 @@ def get_answer_rag(
                 rag_result = get_answer_rag_v2(
                     query=query,
                     language=question_language,
-                    response_language=language,
+                    response_language=response_language,
                     session_id=session_id
                 )
                 if not isinstance(rag_result, dict):
@@ -375,7 +386,7 @@ def get_answer_rag(
                 query=query,
                 conversation_context=conversation_context or None,
                 language=question_language,
-                response_language=language,
+                response_language=response_language,
                 use_query_rewriting=True,
                 use_reranking=True
             )
