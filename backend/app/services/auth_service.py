@@ -32,7 +32,7 @@ def _lookup_user_by_auth_sub(auth_sub: Optional[str]) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def _ensure_project_member(email: str | None, chat_user_id: int | str | None) -> None:
+def _ensure_project_member(email: str | None, chat_user_id: int | str | None, *, role: str = "member") -> None:
     if not email:
         return
     email_norm = email.strip().lower()
@@ -93,7 +93,7 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                     {
                         "name": display_name,
                         "email": email_norm,
-                        "role": "member",
+                        "role": role or "member",
                         "added_by": added_by_value,
                         "uid": chat_user_id_str,
                     },
@@ -113,7 +113,7 @@ def _ensure_project_member(email: str | None, chat_user_id: int | str | None) ->
                         """
                     ),
                     {
-                        "role": "member",
+                        "role": role or "member",
                         "uid": chat_user_id_str,
                         "name": display_name,
                         "email": email_norm,
@@ -157,9 +157,14 @@ def handle_auth_callback(ui: UserInfoIn) -> AuthResponse:
     email_norm = email.strip().lower() if email else None
     existing = _lookup_user_by_auth_sub(auth_sub)
     user_id = None
+    prior_role: Optional[str] = None
 
     if existing:
         user_id = existing.get("user_id")
+        try:
+            prior_role, _ = get_member_role(existing.get("email"))
+        except Exception:
+            prior_role = None
         if email_norm and email_norm != (existing.get("email") or "").strip().lower():
             with ENGINE.begin() as cx:
                 cx.execute(
@@ -171,11 +176,11 @@ def handle_auth_callback(ui: UserInfoIn) -> AuthResponse:
                         """
                     ),
                     {"email": email_norm, "sub": auth_sub},
-                )
+        )
     else:
         user_id = upsert_user_return_id(email=email_norm, auth_sub=auth_sub)
 
-    _ensure_project_member(email, user_id)
+    _ensure_project_member(email, user_id, role=prior_role or "member")
     _ensure_member_is_active(email)
     return AuthResponse(access_token="", user_id=user_id, email=email)
 
@@ -191,11 +196,16 @@ def handle_user_upsert(ui: UserInfoIn) -> UserUpsertOutV2:
 
     role_val: Optional[str] = None
     active_val: Optional[int] = None
+    prior_role: Optional[str] = None
 
     try:
         existing = _lookup_user_by_auth_sub(auth_sub)
         if existing:
             user_pk = existing.get("user_id") or user_pk
+            try:
+                prior_role, _ = get_member_role(existing.get("email"))
+            except Exception:
+                prior_role = None
             if email_col and email_col != (existing.get("email") or "").strip().lower():
                 with ENGINE.begin() as cx:
                     cx.execute(
@@ -225,7 +235,7 @@ def handle_user_upsert(ui: UserInfoIn) -> UserUpsertOutV2:
             )
             created = res.rowcount == 1
 
-            _ensure_project_member(email_col, user_pk)
+            _ensure_project_member(email_col, user_pk, role=prior_role or "member")
             _ensure_member_is_active(email_col)
             role_val, active_val = get_member_role(email_col)
     except HTTPException:
