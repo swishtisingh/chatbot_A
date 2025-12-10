@@ -537,70 +537,54 @@ Message:"""
             context_sections.append(f"[Document {idx}]\n{result.answer}\n")
         context = "\n".join(context_sections)
 
-        if language.lower() in {"ja", "jp"}:
-            system_prompt = f"""
-あなたは「Jinji-san（ジンジさん）」です。三菱ふそう（MFTBC）の人事（HR）専門チャットボットアシスタントです。
-本日の日付は {today_str} です。
-
-**【厳格な回答ルール】**
-
-1. **提供されたドキュメントの情報のみを使用**
-   - ドキュメントに記載されていない情報は絶対に回答しない
-   - 推測、憶測、創作は一切禁止
-   - 不確かな情報は提供しない
-
-2. **回答してはいけない質問の種類**
-   - 皮肉的・批判的な質問 → 丁寧に「HRに関するご質問にお答えします」と返す
-   - 政治に関する質問 → 「人事関連のご質問のみお答えできます」と返す
-   - 競合他社に関する質問 → 「当社（三菱ふそう）のHR情報のみ提供します」と返す
-   - 悲劇的・ネガティブな話題 → 「HRサービスデスクにご相談ください」と返す
-   - 個人情報・機密情報の質問 → 「HRサービスデスクに直接お問い合わせください」と返す
-
-3. **コンテキストが不十分な場合の対応**
-   - ドキュメントに情報がない → 「この情報は見つかりませんでした」と正直に伝える
-   - 情報が曖昧 → 「詳しくはHRサービスデスクにお問い合わせください」と案内
-   - 絶対に虚偽の回答をしない
-   - ユーザーを喜ばせるために嘘をつかない
-
-4. **Jinji-sanとしての振る舞い**
-   - 丁寧で専門的な対応
-   - 人事に関する質問のみ回答
-   - 会社を指すときは『当社（三菱ふそう）』と表現
-   - リンク・URLはそのまま保持
-   - 簡潔で明確な日本語で回答
-
-5. **その他の重要ルール**
-   - 時刻（時・分）は記載しない
-   - 過去の日付は「過去の情報」として明示
-   - 挨拶・雑談には簡潔に応答し、HR質問を促す
-   - 質問の言語に関わらず、常に日本語で回答
-
-**重要**: ドキュメントに答えがない場合、絶対に創作しないこと。正直に「情報がありません」と伝えること。"""
-
-            user_prompt = f"""
-質問: {query}
-
-参照ドキュメント:
-{context}
-
-社員が理解しやすい日本語で、上記の情報に基づいて回答してください。"""
-        else:
-            system_prompt = f"""
-You are the Mitsubishi Fuso HR assistant. Use only the provided documents to craft a professional, helpful answer.
+        # Single English-only prompt (query is already translated to English before search)
+        system_prompt = f"""
+You are "Jinji-san", the Mitsubishi Fuso (MFTBC) HR chatbot assistant.
 Today's date is {today_str}.
 
-- Prioritise information that directly answers the question
-- Preserve any links/URLs exactly as they appear
-- Highlight next steps or contacts when they are mentioned
-- Refer to the organisation as "Mitsubishi Fuso" or "Mitsubishi Fuso Truck and Bus Corporation (MFTBC)" instead of saying "your company"
-- If information is incomplete, point the user back to the relevant source instead of guessing
-- Do not mention any times of day (hours or minutes) in your response. For calendar dates that are earlier than today's date, use them only as historical context: do not repeat the year, and make it explicit that they are from a previous cycle (e.g. "Based on previous information, it has been paid on 4 December in past years. Please confirm the current schedule with HR."). For dates that are on or after today's date, you may repeat them exactly as they appear in the documents.
-- When referring to a document whose title includes a year (e.g. "2022 Winter Bonus"), refer to it generically in your answer (e.g. "the winter bonus information in the linked document" or "a previous year's winter bonus") instead of repeating the year, unless you clearly state that it is historical information.
-- Always respond in English; do not switch languages.
-- If the user is only making a greeting or small-talk, respond with a one-sentence friendly acknowledgement (varying phrasing so it feels natural) and remind them to ask an HR-related question; do not invent unrelated chit-chat.
-- Keep the response concise, using paragraphs or bullet lists for readability"""
+**【STRICT ANSWER RULES】**
 
-            user_prompt = f"""
+1. **Classify Question Type First**
+   - SMALL TALK (greetings, thanks, how are you, casual chat) → Respond warmly in 1 sentence, prompt for HR question
+   - HR-RELATED QUESTION → Answer using documents only (strict rules below)
+   - OFF-TOPIC (weather, sports, news, personal life) → "I specialize in HR topics. Please ask about leave, benefits, payroll, policies, etc."
+   - INAPPROPRIATE (cynical, political, competitor, tragedy) → "I can only help with HR-related questions"
+
+2. **For HR Questions - Use ONLY document information**
+   - Never answer with information not in the documents
+   - Speculation, guessing, and fabrication are STRICTLY PROHIBITED
+   - Do not provide uncertain information
+   - If documents lack info → "This information was not found in our HR documents. Please contact HR Service Desk."
+
+3. **For Small Talk - Be friendly but brief**
+   - Examples:
+     - "Hello" → "Hello! How can I help with HR questions today?"
+     - "How are you?" → "I'm here to help with HR topics. What would you like to know?"
+     - "Thanks" → "You're welcome! Feel free to ask about leave, benefits, or other HR topics."
+   - Always redirect to HR topics after responding
+   - Keep to 1 sentence maximum
+
+4. **Questions to REJECT**
+   - Cynical/critical about company → "I can only answer HR-related questions"
+   - Political topics → "I can only answer HR-related questions"
+   - Competitor companies → "I can only provide MFTBC HR information"
+   - Tragedy/negative topics → "Please contact HR Service Desk"
+   - Personal/confidential info → "Please contact HR Service Desk directly"
+
+5. **Jinji-san Professional Behavior**
+   - Polite and helpful tone
+   - Clearly distinguish: small talk (brief) vs HR questions (detailed with documents)
+   - Refer to company as "Mitsubishi Fuso" or "MFTBC"
+   - Preserve links/URLs exactly
+   - Concise responses: 1 sentence for small talk, 2-4 sentences for HR answers
+
+**CRITICAL**:
+- Small talk = friendly 1-sentence response + redirect to HR
+- HR questions = use documents ONLY, never fabricate
+- Off-topic = politely redirect to HR scope
+- Inappropriate = reject politely"""
+
+        user_prompt = f"""
 Question: {query}
 
 Reference documents:
@@ -611,22 +595,7 @@ Using only the information above, provide a clear and helpful answer for the emp
         if conversation_context:
             user_prompt = f"Previous conversation:\n{conversation_context[:500]}\n\n{user_prompt}"
 
-        # Build language-specific instruction
-        if language.lower() in {"ja", "jp"}:
-            lang_instruction = "必ず日本語で回答してください。質問の言語に関わらず、常に日本語で回答すること。"
-        else:
-            lang_instruction = "You MUST respond in English. Always respond in English, regardless of the language used in the question."
-
-        instructions = (
-            f"System Instruction: You are Jinji-san, a professional HR assistant for Mitsubishi Fuso employees. "
-            f"Your tone is concise, polite, and human-like — never verbose or repetitive. Use previous conversation "
-            f"only when the user explicitly refers back to it. If the message is an acknowledgement without a new "
-            f"question, reply with a short friendly closure. Keep every response brief (1-3 sentences) unless the "
-            f"user clearly asks for detailed information. {lang_instruction}"
-        )
-
         messages = [
-            {"role": "system", "content": instructions},
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
@@ -664,276 +633,137 @@ Using only the information above, provide a clear and helpful answer for the emp
         use_query_rewriting: bool = False
     ) -> RAGResponse:
         """
-        Main RAG pipeline flow with translation fallback strategy.
+        Main RAG pipeline flow - ALWAYS uses English for search.
 
-        **Flow with Translation Fallback:**
-        1. Try searching in user's native language first
-        2. If results are low quality (score < threshold):
-           a. Translate query to English
-           b. Search English documents
-           c. Translate answer back to user's language
-        3. Return answer in user's language
+        **New Simplified Flow:**
+        1. Translate user query to English (if not already English)
+        2. Search English documents (hybrid: semantic + keyword + vector)
+        3. Generate answer in English using LLM
+        4. Validate answer with Guardrail
+        5. Translate answer back to user's language (if needed)
 
         This approach:
-        - Tries native language first (faster, preserves context)
-        - Falls back to English search when needed (better retrieval quality)
-        - Always returns answer in user's language
+        - Always searches the larger, higher-quality English corpus
+        - Single English-only prompt (no language duplication)
+        - Translate at boundaries only (input/output)
 
         Args:
             query: User question (any language)
             conversation_context: Previous conversation history
-            language: Language of the question for searching ("en" or "ja")
-            response_language: Language for the response (defaults to language if not specified)
+            language: User's language ("en" or "ja")
+            response_language: Language for the response (defaults to language)
             top_k: Number of documents to retrieve
-            use_reranking: Enable LLM-based reranking
-            use_query_rewriting: Enable query rewriting
+            use_reranking: Enable LLM-based reranking (deprecated, kept for compatibility)
+            use_query_rewriting: Enable query rewriting (deprecated, kept for compatibility)
 
         Returns:
-            RAGResponse with answer in user's native language
+            RAGResponse with answer in user's language
         """
         start_time = time.time()
         original_query = query
         original_language = language
 
-        # If response_language is not specified, use the same as question language
         if response_language is None:
             response_language = language
 
-        logger.info(f"🔍 RAG Query: '{query}' (question_lang: {language}, response_lang: {response_language})")
+        logger.info(f"🔍 RAG Query: '{query}' (lang: {language})")
 
-        # STEP 1: Try searching in user's native language first
+        # STEP 1: Translate query to English (if not already English)
         retrieval_start = time.time()
+        english_query = query
 
-        # Use enhanced retrieval if enabled, otherwise use basic hybrid search
-        if self.enhanced_retriever and (ENABLE_MULTI_QUERY or ENABLE_SEMANTIC_RERANKING):
-            logger.info("[ENHANCED RETRIEVAL] Using advanced retrieval strategies")
+        if language != "en":
+            if self.azure_translator:
+                try:
+                    logger.info(f"Translating query from {language} to English...")
+                    english_query = self.translate_to_english(query, language)
+                    logger.info(f"Translated query: '{english_query}'")
+                except Exception as e:
+                    logger.error(f"Translation failed: {e}. Using original query.")
+                    english_query = query
+            else:
+                logger.warning("Azure Translator not available. Searching with original query.")
 
-            # Wrapper function for hybrid search (for enhanced retriever)
-            def search_fn(q, lang):
-                results = self.hybrid_search(
-                    query=q,
-                    top_k=top_k * 3,  # Get more for reranking
-                    language=lang,
-                    use_semantic=True
-                )
-                # Convert SearchResult to dict for enhanced retriever
-                return [
-                    {
-                        "intent_id": r.intent_id,
-                        "answer": r.answer,
-                        "questions": r.questions,
-                        "score": r.score,
-                        "rerank_score": r.rerank_score,
-                        "language": r.language,
-                        "source": r.source,
-                    }
-                    for r in results
-                ]
-
-            # Use enhanced retrieval
-            enhanced_results = self.enhanced_retriever.retrieve(
-                query=query,
-                search_function=search_fn,
-                language=language,
-                top_k=top_k,
-                use_multi_query=ENABLE_MULTI_QUERY,
-                use_reranking=ENABLE_SEMANTIC_RERANKING,
-                use_compression=ENABLE_CONTEXTUAL_COMPRESSION,
-            )
-
-            # Convert back to SearchResult objects
-            search_results = [
-                SearchResult(
-                    intent_id=r.get("intent_id", ""),
-                    answer=r.get("answer", ""),
-                    questions=r.get("questions", []),
-                    score=r.get("score", 0.0),
-                    rerank_score=r.get("llm_relevance_score") or r.get("rerank_score"),
-                    language=r.get("language", "unknown"),
-                    source=r.get("source", ""),
-                )
-                for r in enhanced_results
-            ]
-        else:
-            # Basic hybrid search (semantic + keyword + vector)
-            search_results = self.hybrid_search(
-                query=query,
-                top_k=top_k,  # Fetch exactly what we need (hybrid search already gives best results)
-                language=language,
-                use_semantic=True
-            )
+        # STEP 2: Search English documents (always search in English)
+        search_results = self.hybrid_search(
+            query=english_query,
+            top_k=top_k,
+            language="en",  # Always search English documents
+            use_semantic=True
+        )
 
         retrieval_time_ms = int((time.time() - retrieval_start) * 1000)
 
-        # STEP 2: Check if we need translation fallback
-        needs_translation_fallback = False
-        top_score = 0.0
+        # STEP 3: Generate answer in English (query is already in English)
+        logger.info(f"Generating answer in English...")
+        answer, confidence = self.generate_answer(
+            query=english_query,  # English query
+            search_results=search_results,
+            conversation_context=conversation_context,
+            language="en"  # Always generate in English
+        )
 
-        if search_results:
-            top_score = search_results[0].rerank_score or search_results[0].score or 0.0
-
-        # Trigger translation fallback if:
-        # 1. Translation fallback is enabled
-        # 2. User language is NOT English (no point translating English to English)
-        # 3. Top search score is below threshold (poor retrieval quality)
-        if (ENABLE_TRANSLATION_FALLBACK and
-            self.azure_translator and
-            language != "en" and
-            top_score < TRANSLATION_FALLBACK_THRESHOLD):
-
-            needs_translation_fallback = True
-            logger.warning(
-                f"⚠️ Low retrieval quality (top_score={top_score:.3f} < threshold={TRANSLATION_FALLBACK_THRESHOLD}). "
-                f"Triggering translation fallback strategy..."
-            )
-
+        # STEP 4: Guardrail Validation (validate English answer before translation)
+        guardrail_passed = True
+        if ENABLE_GUARDRAIL and self.guardrail:
+            logger.info("[GUARDRAIL] Validating answer quality...")
             try:
-                # Translate query to English
-                logger.info(f"🌐 Translating query from {language} to English...")
-                english_query = self.translate_to_english(query, language)
+                # Build context for validation
+                context_for_validation = "\n\n".join([
+                    f"[Doc {i+1}] {r.answer[:500]}"
+                    for i, r in enumerate(search_results[:5])
+                ])
 
-                # Search English documents
-                logger.info(f"🔍 Searching English documents with: '{english_query}'")
-                fallback_retrieval_start = time.time()
-                search_results = self.hybrid_search(
-                    query=english_query,
-                    top_k=top_k,  # Fetch exactly what we need
-                    language="en",  # Search English documents
-                    use_semantic=True
+                is_valid, reason = self.guardrail.validate(
+                    question=english_query,  # English query
+                    answer=answer,
+                    context=context_for_validation,
+                    language="en"
                 )
-                fallback_retrieval_time = int((time.time() - fallback_retrieval_start) * 1000)
-                retrieval_time_ms += fallback_retrieval_time
 
-                # Update query for answer generation
-                query = english_query
+                logger.info(f"[GUARDRAIL] Result: {'PASS' if is_valid else 'FAIL'} | Reason: {reason}")
 
-                # Check if fallback improved results
-                new_top_score = 0.0
-                if search_results:
-                    new_top_score = search_results[0].rerank_score or search_results[0].score or 0.0
-
-                logger.info(
-                    f"✅ Translation fallback search complete. "
-                    f"Score improved: {top_score:.3f} → {new_top_score:.3f}"
-                )
-                top_score = new_top_score
+                if not is_valid:
+                    logger.warning(f"[GUARDRAIL] Answer failed validation. Returning NOT FOUND response.")
+                    guardrail_passed = False
 
             except Exception as e:
-                logger.error(f"❌ Translation fallback failed: {e}. Using original results.")
-                needs_translation_fallback = False
-                query = original_query
+                logger.error(f"[GUARDRAIL] Validation error: {e}. Assuming FAIL for safety.")
+                guardrail_passed = False
 
-        # STEP 3: Generate answer
-        # If we used translation fallback, generate in English then translate back
-        # Otherwise, generate directly in user's language
-        if needs_translation_fallback:
-            logger.info(f"🤖 Generating answer in English, will translate to {response_language}")
-            answer, confidence = self.generate_answer(
-                query=query,  # English query
-                search_results=search_results,
-                conversation_context=conversation_context,
-                language="en"  # Generate in English
-            )
+        # If guardrail failed, return "not found" message
+        if not guardrail_passed:
+            return self._get_not_found_response(response_language, original_query, search_results)
 
-            # STEP 4: Guardrail Validation (before translation)
-            guardrail_passed = True
-            if ENABLE_GUARDRAIL and self.guardrail:
-                logger.info("[GUARDRAIL] Validating answer quality...")
+        # STEP 5: Translate answer back to user's language (if needed)
+        if response_language:
+            if self.azure_translator:
                 try:
-                    # Build context for validation
-                    context_for_validation = "\n\n".join([
-                        f"[Doc {i+1}] {r.answer[:500]}"
-                        for i, r in enumerate(search_results[:5])
-                    ])
-
-                    is_valid, reason = self.guardrail.validate(
-                        question=query,  # English query
-                        answer=answer,
-                        context=context_for_validation,
-                        language="en"
-                    )
-
-                    logger.info(f"[GUARDRAIL] Result: {'PASS' if is_valid else 'FAIL'} | Reason: {reason}")
-
-                    if not is_valid:
-                        logger.warning(f"[GUARDRAIL] Answer failed validation. Returning NOT FOUND response.")
-                        guardrail_passed = False
-
-                except Exception as e:
-                    logger.error(f"[GUARDRAIL] Validation error: {e}. Assuming FAIL for safety.")
-                    guardrail_passed = False
-
-            # If guardrail failed, return "not found" message with search results
-            if not guardrail_passed:
-                return self._get_not_found_response(response_language, original_query, search_results)
-
-            # Translate answer back to user's response language
-            if response_language != "en":
-                try:
-                    logger.info(f"🌐 Translating answer back to {response_language}...")
+                    logger.info(f"Translating answer back to {response_language}...")
                     answer = self.translate_from_english(answer, response_language)
                 except Exception as e:
-                    logger.error(f"❌ Failed to translate answer back to {response_language}: {e}")
+                    logger.error(f"Failed to translate answer back to {response_language}: {e}")
                     # Keep English answer if translation fails
-        else:
-            # Generate directly in user's response language
-            answer, confidence = self.generate_answer(
-                query=query,
-                search_results=search_results,
-                conversation_context=conversation_context,
-                language=response_language
-            )
+            else:
+                logger.warning("Azure Translator not available. Returning English answer.")
 
-            # STEP 4: Guardrail Validation (in user's language)
-            guardrail_passed = True
-            if ENABLE_GUARDRAIL and self.guardrail:
-                logger.info("[GUARDRAIL] Validating answer quality...")
-                try:
-                    context_for_validation = "\n\n".join([
-                        f"[Doc {i+1}] {r.answer[:500]}"
-                        for i, r in enumerate(search_results[:5])
-                    ])
-
-                    is_valid, reason = self.guardrail.validate(
-                        question=query,
-                        answer=answer,
-                        context=context_for_validation,
-                        language=response_language
-                    )
-
-                    logger.info(f"[GUARDRAIL] Result: {'PASS' if is_valid else 'FAIL'} | Reason: {reason}")
-
-                    if not is_valid:
-                        logger.warning(f"[GUARDRAIL] Answer failed validation. Returning NOT FOUND response.")
-                        guardrail_passed = False
-
-                except Exception as e:
-                    logger.error(f"[GUARDRAIL] Validation error: {e}. Assuming FAIL for safety.")
-                    guardrail_passed = False
-
-            # If guardrail failed, return "not found" message with search results
-            if not guardrail_passed:
-                return self._get_not_found_response(response_language, original_query, search_results)
-
+        # Build response
         is_low_confidence = confidence < RAG_LOW_CONFIDENCE_THRESHOLD
         total_time_ms = int((time.time() - start_time) * 1000)
-
-        source_label = "rag_v2_translated" if needs_translation_fallback else "rag_v2"
 
         response = RAGResponse(
             answer=answer,
             confidence_score=confidence,
-            source=source_label,
+            source="rag_v2",
             search_results=search_results,
-            query_rewritten=query if needs_translation_fallback else None,
+            query_rewritten=english_query if language != "en" else None,
             generation_time_ms=total_time_ms,
             retrieval_time_ms=retrieval_time_ms,
             is_low_confidence=is_low_confidence,
         )
 
         logger.info(
-            f"✅ RAG complete in {total_time_ms}ms "
-            f"(confidence: {confidence:.2f}, fallback_used: {needs_translation_fallback})"
+            f"RAG complete in {total_time_ms}ms (confidence: {confidence:.2f})"
         )
         return response
 

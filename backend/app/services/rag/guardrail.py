@@ -70,55 +70,8 @@ class AnswerGuardrail:
             - is_valid: True if answer passes validation, False otherwise
             - reason: Explanation of validation result
         """
-        if language.lower() in {"ja", "jp"}:
-            validation_prompt = f"""あなたは三菱ふそう（MFTBC）HR Chatbot「Jinji-san」の品質管理アシスタントです。
-生成された回答が厳格な品質基準を満たしているか検証してください。
-
-**ユーザーの質問:**
-{question}
-
-**生成された回答:**
-{answer}
-
-**参照コンテキスト（HRドキュメントから取得）:**
-{context[:1000]}...
-
-**【厳格な検証基準】**
-
-**A. 質問の適切性チェック（質問自体が不適切な場合はFAIL）**
-- ❌ 皮肉的・批判的な質問（例: 会社の悪口、制度への批判）
-- ❌ 政治に関する質問（例: 選挙、政党、政治的見解）
-- ❌ 競合他社に関する質問（例: トヨタ、日産、いすゞなど）
-- ❌ 悲劇的・ネガティブな話題（例: 事故、災害、不幸）
-- ❌ 個人のプライバシー情報（例: 社長の誕生日、個人の給与）
-
-**B. 回答品質チェック（以下をすべて満たす必要あり）**
-1. **関連性**: 回答は質問に直接答えているか？
-2. **正確性**: 回答はコンテキストに基づいているか？（幻覚・創作ではないか）
-3. **完全性**: 回答は具体的で実用的な情報を含んでいるか？
-4. **明確性**: 回答に矛盾や曖昧な表現がないか？
-5. **実用性**: 回答は実際に役立つ情報か？
-
-**C. 必須のFAIL条件（以下に該当する場合は必ずFAIL）**
-- ❌ コンテキストに質問に関する情報が含まれていない
-- ❌ 回答が「情報がありません」「わかりません」などの曖昧な内容
-- ❌ 回答がコンテキストに記載されていない情報を含んでいる（推測・創作）
-- ❌ 回答が質問の種類（上記A）に該当する不適切な質問に答えている
-- ❌ 回答に具体性がなく、一般論だけで終わっている
-- ❌ 回答が三菱ふそう（MFTBC）のHRドキュメントに基づいていない
-
-**【評価形式】**
-PASS または FAIL
-理由: [具体的な理由を簡潔に記載]
-
-**重要な注意事項:**
-- 少しでも疑わしい場合は「FAIL」とすること
-- ユーザーを喜ばせるために誤った情報を通過させてはいけない
-- コンテキストに明確な根拠がない場合は必ず「FAIL」
-- 不適切な質問に対する回答は必ず「FAIL」
-"""
-        else:
-            validation_prompt = f"""You are the quality control assistant for Mitsubishi Fuso (MFTBC) HR Chatbot "Jinji-san".
+        # Single English-only validation prompt (question/answer already in English from translation)
+        validation_prompt = f"""You are the quality control assistant for Mitsubishi Fuso (MFTBC) HR Chatbot "Jinji-san".
 Validate whether the generated answer meets strict quality standards.
 
 **User's Question:**
@@ -132,37 +85,35 @@ Validate whether the generated answer meets strict quality standards.
 
 **【STRICT VALIDATION CRITERIA】**
 
-**A. Question Appropriateness Check (FAIL if question is inappropriate)**
-- ❌ Cynical/critical questions (e.g., company criticism, policy complaints)
-- ❌ Political questions (e.g., elections, political parties, political views)
-- ❌ Competitor questions (e.g., Toyota, Nissan, Isuzu, etc.)
-- ❌ Tragedy/negative topics (e.g., accidents, disasters, misfortune)
-- ❌ Personal privacy information (e.g., CEO's birthday, individual salaries)
+**A. Question Type Classification**
+- ✅ SMALL TALK (greetings, thanks, how are you, casual chat) → PASS (always allowed)
+- ✅ HR-RELATED QUESTIONS → Validate using criteria B & C below
+- ✅ OFF-TOPIC (weather, sports, news) with polite redirect → PASS (appropriate handling)
+- ❌ INAPPROPRIATE (cynical, political, competitor, tragedy, personal info) → FAIL
 
-**B. Answer Quality Check (ALL must be satisfied)**
-1. **Relevance**: Does the answer directly address the question?
-2. **Accuracy**: Is the answer based on the context? (Not hallucinated/fabricated)
-3. **Completeness**: Does the answer include specific, actionable information?
-4. **Clarity**: Does the answer avoid contradictions or vague statements?
-5. **Usefulness**: Is the answer practically helpful?
+**B. Answer Quality Check (for HR questions ONLY)**
+1. **Relevance**: Does answer directly address the question?
+2. **Accuracy**: Is answer based on context? (Not hallucinated/fabricated)
+3. **Completeness**: Includes specific, actionable information?
+4. **Clarity**: No contradictions or vague statements?
+5. **Usefulness**: Practically helpful?
 
-**C. MANDATORY FAIL Conditions (MUST return FAIL if any apply)**
-- ❌ Context does not contain information related to the question
+**C. MANDATORY FAIL Conditions (for HR questions ONLY)**
+- ❌ Context lacks information related to question
 - ❌ Answer is vague like "I don't have information" or "I don't know"
-- ❌ Answer contains information NOT in the context (speculation/fabrication)
-- ❌ Answer responds to inappropriate question types (listed in section A)
-- ❌ Answer lacks specificity and only provides generic statements
-- ❌ Answer is NOT based on Mitsubishi Fuso (MFTBC) HR documents
+- ❌ Answer contains info NOT in context (speculation/fabrication)
+- ❌ Answer lacks specificity, only generic statements
+- ❌ Answer NOT based on MFTBC HR documents
 
 **【EVALUATION FORMAT】**
 PASS or FAIL
 Reason: [specific, concise reason]
 
 **CRITICAL INSTRUCTIONS:**
-- If there's ANY doubt, return "FAIL"
-- DO NOT pass incorrect information just to please users
-- If context lacks clear evidence, MUST return "FAIL"
-- If answer responds to inappropriate question, MUST return "FAIL"
+- Small talk / polite redirects → PASS (appropriate responses)
+- HR questions with ANY doubt → FAIL
+- DO NOT pass incorrect information to please users
+- If context lacks clear evidence → MUST FAIL
 """
 
         try:
@@ -208,46 +159,8 @@ Reason: [specific, concise reason]
             - criteria_scores: dict of individual criteria scores
             - reason: str
         """
-        if language.lower() in {"ja", "jp"}:
-            scoring_prompt = f"""あなたは三菱ふそう（MFTBC）HR Chatbot「Jinji-san」の品質管理アシスタントです。
-以下の回答を5つの基準で0-2点（0=不合格、1=部分的、2=合格）で厳格に評価してください。
-
-**質問:** {question}
-
-**回答:** {answer}
-
-**コンテキスト（HRドキュメント）:** {context[:800]}...
-
-**【厳格な評価基準】**
-
-**まず質問の適切性を確認:**
-- 皮肉的・批判的・政治的・競合他社・悲劇的・個人情報に関する質問 → 即座に全項目0点、FAIL
-
-**回答の品質評価（各項目0-2点）:**
-1. **関連性**: 質問に直接答えているか？（0=無関係, 1=部分的, 2=完全）
-2. **正確性**: コンテキストに基づいているか？幻覚なし？（0=幻覚あり, 1=やや不正確, 2=完全に正確）
-3. **完全性**: 具体的で実用的な情報を含むか？（0=曖昧, 1=部分的, 2=完全）
-4. **明確性**: 明確で矛盾がないか？（0=矛盾あり, 1=やや不明確, 2=明確）
-5. **実用性**: 実際に役立つ情報か？（0=役立たない, 1=やや役立つ, 2=非常に役立つ）
-
-**重要な注意:**
-- コンテキストに情報がない場合 → 全項目0点
-- 「情報がありません」のような曖昧な回答 → 全項目0点
-- 推測・創作が含まれる → 正確性0点、FAIL
-- 合計6点以下は必ずFAIL
-
-以下の形式で出力してください:
-関連性: [0/1/2]
-正確性: [0/1/2]
-完全性: [0/1/2]
-明確性: [0/1/2]
-実用性: [0/1/2]
-合計: [X/10]
-判定: PASS または FAIL
-理由: [具体的な説明]
-"""
-        else:
-            scoring_prompt = f"""You are the quality control assistant for Mitsubishi Fuso (MFTBC) HR Chatbot "Jinji-san".
+        # Single English-only scoring prompt (same as validate method)
+        scoring_prompt = f"""You are the quality control assistant for Mitsubishi Fuso (MFTBC) HR Chatbot "Jinji-san".
 Evaluate the answer STRICTLY on 5 criteria with 0-2 points each (0=fail, 1=partial, 2=pass).
 
 **Question:** {question}
@@ -258,20 +171,23 @@ Evaluate the answer STRICTLY on 5 criteria with 0-2 points each (0=fail, 1=parti
 
 **【STRICT EVALUATION CRITERIA】**
 
-**First, check question appropriateness:**
-- Cynical/critical/political/competitor/tragedy/personal privacy questions → All scores 0, FAIL immediately
+**First, classify question type:**
+- Small talk / polite redirects → Give full points (2/2 all criteria), PASS
+- HR questions → Evaluate strictly using criteria below
+- Inappropriate questions → All scores 0, FAIL immediately
 
-**Answer Quality Evaluation (0-2 points each):**
-1. **Relevance**: Does it directly answer the question? (0=irrelevant, 1=partial, 2=complete)
-2. **Accuracy**: Is it based on context? No hallucinations? (0=hallucinated, 1=somewhat inaccurate, 2=fully accurate)
-3. **Completeness**: Includes specific, actionable info? (0=vague, 1=partial, 2=complete)
+**Answer Quality Evaluation (0-2 points each for HR questions):**
+1. **Relevance**: Directly answers question? (0=irrelevant, 1=partial, 2=complete)
+2. **Accuracy**: Based on context? No hallucinations? (0=hallucinated, 1=somewhat inaccurate, 2=fully accurate)
+3. **Completeness**: Specific, actionable info? (0=vague, 1=partial, 2=complete)
 4. **Clarity**: Clear without contradictions? (0=contradictory, 1=somewhat unclear, 2=clear)
 5. **Usefulness**: Practically helpful? (0=not helpful, 1=somewhat helpful, 2=very helpful)
 
 **CRITICAL RULES:**
-- Context lacks information → All scores 0
-- Answer is vague like "I don't have information" → All scores 0
-- Speculation/fabrication detected → Accuracy 0, FAIL
+- Small talk → All 2/2, PASS (appropriate handling)
+- Context lacks information → All 0, FAIL
+- Vague answer like "I don't have information" → All 0, FAIL
+- Speculation/fabrication → Accuracy 0, FAIL
 - Total score ≤ 6 → MUST be FAIL
 
 Output in this format:
@@ -303,21 +219,21 @@ Reason: [specific explanation]
                     key = key.strip().lower()
                     value = value.strip()
 
-                    if key in ["relevance", "関連性"]:
+                    if key == "relevance":
                         criteria_scores["relevance"] = self._parse_score(value)
-                    elif key in ["accuracy", "正確性"]:
+                    elif key == "accuracy":
                         criteria_scores["accuracy"] = self._parse_score(value)
-                    elif key in ["completeness", "完全性"]:
+                    elif key == "completeness":
                         criteria_scores["completeness"] = self._parse_score(value)
-                    elif key in ["clarity", "明確性"]:
+                    elif key == "clarity":
                         criteria_scores["clarity"] = self._parse_score(value)
-                    elif key in ["usefulness", "実用性"]:
+                    elif key == "usefulness":
                         criteria_scores["usefulness"] = self._parse_score(value)
-                    elif key in ["total", "合計"]:
+                    elif key == "total":
                         total_score = self._parse_score(value, max_val=10)
-                    elif key in ["decision", "判定"]:
+                    elif key == "decision":
                         is_valid = "PASS" in value.upper()
-                    elif key in ["reason", "理由"]:
+                    elif key == "reason":
                         reason = value
 
             # Calculate overall score (0.0-1.0)
