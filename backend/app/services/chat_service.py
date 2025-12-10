@@ -38,27 +38,6 @@ from app.utils.format_utils import format_answer_text, render_answer_html
 logger = logging.getLogger(__name__)
 
 
-def detect_language(text: str) -> str:
-    """
-    Simple language detection for Japanese vs English.
-    Returns 'ja' for Japanese, 'en' for English.
-    """
-    if not text:
-        return "en"
-
-    # Count Japanese characters (hiragana, katakana, kanji)
-    japanese_chars = sum(1 for c in text if '\u3040' <= c <= '\u30ff' or '\u4e00' <= c <= '\u9fff')
-    total_chars = len([c for c in text if c.isalnum() or '\u3040' <= c <= '\u9fff'])
-
-    if total_chars == 0:
-        return "en"
-
-    # If more than 30% Japanese characters, consider it Japanese
-    japanese_ratio = japanese_chars / total_chars if total_chars > 0 else 0
-
-    return "ja" if japanese_ratio > 0.3 else "en"
-
-
 FALLBACK_PHRASES_EN = [
     "i apologize, but i couldn't find specific information",
     "i do not have information on this topic",
@@ -193,18 +172,14 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
     src: str = "unknown"
     ans_text: Optional[str] = None
     try:
-        # Detect question language (what language is the question in?)
-        question_lang = detect_language(req.question)
-
-        # Response language (what language should the answer be in?)
+        # Use the language from request - this is what user wants the answer in
         response_lang = ln if ln else DEFAULT_LANG
 
-        logger.info(f"[ASK] Question language: {question_lang}, Response language: {response_lang}")
+        logger.info(f"[ASK] Response language: {response_lang}")
 
         ans_result = get_answer_rag(
             query=req.question,
-            language=question_lang,  # Language of the question
-            response_language=response_lang,  # Language of the desired response
+            language=response_lang,  # User's requested language
             session_id=session_id
         )
     except Exception as e:

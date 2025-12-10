@@ -665,7 +665,6 @@ Using only the information above, provide a clear and helpful answer for the emp
         query: str,
         conversation_context: Optional[str] = None,
         language: str = "en",
-        response_language: Optional[str] = None,
         top_k: int = 8,
         use_reranking: bool = False,
         use_query_rewriting: bool = False
@@ -673,12 +672,12 @@ Using only the information above, provide a clear and helpful answer for the emp
         """
         Main RAG pipeline flow - ALWAYS uses English for search.
 
-        **New Simplified Flow:**
+        **Simplified Flow:**
         1. Translate user query to English (if not already English)
         2. Search English documents (hybrid: semantic + keyword + vector)
         3. Generate answer in English using LLM
         4. Validate answer with Guardrail
-        5. Translate answer back to user's language (if needed)
+        5. Translate answer back to user's requested language (if needed)
 
         This approach:
         - Always searches the larger, higher-quality English corpus
@@ -688,33 +687,31 @@ Using only the information above, provide a clear and helpful answer for the emp
         Args:
             query: User question (any language)
             conversation_context: Previous conversation history
-            language: User's language ("en" or "ja")
-            response_language: Language for the response (defaults to language)
+            language: User's requested response language ("en" or "ja")
             top_k: Number of documents to retrieve
             use_reranking: Enable LLM-based reranking (deprecated, kept for compatibility)
             use_query_rewriting: Enable query rewriting (deprecated, kept for compatibility)
 
         Returns:
-            RAGResponse with answer in user's language
+            RAGResponse with answer in user's requested language
         """
         start_time = time.time()
         original_query = query
-        original_language = language
 
-        if response_language is None:
-            response_language = language
-
-        logger.info(f"🔍 RAG Query: '{query}' (lang: {language})")
+        logger.info(f"🔍 RAG Query: '{query}' | User requested language: {language}")
 
         # STEP 1: Translate query to English (if not already English)
         retrieval_start = time.time()
         english_query = query
 
-        if language != "en":
+        # Auto-detect if query contains Japanese characters
+        has_japanese = any('\u3040' <= c <= '\u30ff' or '\u4e00' <= c <= '\u9fff' for c in query)
+
+        if has_japanese:
             if self.azure_translator:
                 try:
-                    logger.info(f"Translating query from {language} to English...")
-                    english_query = self.translate_to_english(query, language)
+                    logger.info(f"Query contains Japanese - translating to English...")
+                    english_query = self.translate_to_english(query, "ja")
                     logger.info(f"Translated query: '{english_query}'")
 
                     # Expand query with HR synonyms for better matching
@@ -775,16 +772,17 @@ Using only the information above, provide a clear and helpful answer for the emp
 
         # If guardrail failed, return "not found" message
         if not guardrail_passed:
-            return self._get_not_found_response(response_language, original_query, search_results)
+            return self._get_not_found_response(language, original_query, search_results)
 
-        # STEP 5: Translate answer back to user's language (if needed)
-        if response_language:
+        # STEP 5: Translate answer back to user's requested language (if needed)
+        if language != "en":
             if self.azure_translator:
                 try:
-                    logger.info(f"Translating answer back to {response_language}...")
-                    answer = self.translate_from_english(answer, response_language)
+                    logger.info(f"Translating answer from English to {language}...")
+                    answer = self.translate_from_english(answer, language)
+                    logger.info(f"Translation complete!")
                 except Exception as e:
-                    logger.error(f"Failed to translate answer back to {response_language}: {e}")
+                    logger.error(f"Failed to translate answer to {language}: {e}")
                     # Keep English answer if translation fails
             else:
                 logger.warning("Azure Translator not available. Returning English answer.")
@@ -798,7 +796,7 @@ Using only the information above, provide a clear and helpful answer for the emp
             confidence_score=confidence,
             source="rag_v2",
             search_results=search_results,
-            query_rewritten=english_query if language != "en" else None,
+            query_rewritten=english_query if has_japanese else None,
             generation_time_ms=total_time_ms,
             retrieval_time_ms=retrieval_time_ms,
             is_low_confidence=is_low_confidence,
@@ -825,13 +823,27 @@ def get_answer_rag(
     query: str,
     conversation_context: Optional[str] = None,
     language: str = "en",
-    response_language: Optional[str] = None,
     session_id: Optional[str] = None,
     top_k: int = 10,  # Get more results
     use_reranking: bool = False,  # Fast mode by default
     use_query_rewriting: bool = False,  # Only if conversation context
     **kwargs
 ) -> Dict[str, Any]:
+    """
+    Get answer from RAG pipeline.
+
+    Args:
+        query: User question (any language)
+        conversation_context: Previous conversation history
+        language: User's requested response language ("en" or "ja")
+        session_id: Session ID for conversation history
+        top_k: Number of documents to retrieve
+        use_reranking: Enable reranking (deprecated)
+        use_query_rewriting: Enable query rewriting (deprecated)
+
+    Returns:
+        Dict with answer in user's requested language
+    """
     try:
         if session_id and not conversation_context:
             try:
@@ -847,7 +859,6 @@ def get_answer_rag(
             query=query,
             conversation_context=conversation_context,
             language=language,
-            response_language=response_language,
             top_k=top_k,
             use_reranking=use_reranking,
             use_query_rewriting=use_query_rewriting,
