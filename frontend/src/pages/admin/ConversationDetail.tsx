@@ -189,6 +189,11 @@ export default function ConversationDetail() {
       processed = processed
         .split('\n\n')
         .map(para => {
+          const lines = para.split('\n').map(l => l.trim()).filter(Boolean);
+          const hasDashBullets = lines.length > 0 && lines.every(l => l.startsWith('- '));
+          if (hasDashBullets) {
+            return `<ul class="list-disc list-inside space-y-1">${lines.map(l => `<li>${l.substring(2)}</li>`).join('')}</ul>`;
+          }
           if (para.includes('•')) {
             return para
               .split('\n')
