@@ -26,7 +26,6 @@ from azure.search.documents.models import VectorizedQuery
 from langchain_openai import AzureChatOpenAI, AzureOpenAIEmbeddings
 
 from app.services.azure_translator import get_translator, AzureTranslatorError
-from app.services.rag.advanced_retrieval import get_enhanced_retriever
 from app.services.rag.guardrail import get_guardrail
 
 
@@ -68,6 +67,15 @@ logging.basicConfig(
     format="[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s",
 )
 logger = logging.getLogger("RAGPipelineV2")
+
+# Try to import advanced_retrieval (may fail on Python 3.14+)
+try:
+    from app.services.rag.advanced_retrieval import get_enhanced_retriever
+    ADVANCED_RETRIEVAL_AVAILABLE = True
+except (ImportError, TypeError) as e:
+    logger.warning(f"⚠️ Advanced retrieval not available (Python 3.14+ compatibility issue): {e}")
+    ADVANCED_RETRIEVAL_AVAILABLE = False
+    get_enhanced_retriever = None
 
 
 @dataclass
@@ -153,7 +161,7 @@ class RAGPipeline:
 
         # Initialize Enhanced Retriever (multi-query, reranking, compression)
         self.enhanced_retriever = None
-        if ENABLE_MULTI_QUERY or ENABLE_SEMANTIC_RERANKING or ENABLE_CONTEXTUAL_COMPRESSION:
+        if ADVANCED_RETRIEVAL_AVAILABLE and (ENABLE_MULTI_QUERY or ENABLE_SEMANTIC_RERANKING or ENABLE_CONTEXTUAL_COMPRESSION):
             try:
                 self.enhanced_retriever = get_enhanced_retriever()
                 logger.info(
@@ -165,6 +173,10 @@ class RAGPipeline:
             except Exception as e:
                 logger.warning(f"⚠️ Enhanced Retriever initialization failed: {e}")
                 self.enhanced_retriever = None
+        elif not ADVANCED_RETRIEVAL_AVAILABLE:
+            logger.warning("⚠️ Enhanced Retrieval not available (Python 3.14+ compatibility). Using basic hybrid search only.")
+        else:
+            logger.info("Enhanced Retrieval features are disabled in .env")
 
         # Initialize Guardrail (answer quality validation)
         self.guardrail = None
