@@ -737,18 +737,13 @@ Using only the information above, provide a clear and helpful answer for the emp
                 for r in enhanced_results
             ]
         else:
-            # Basic hybrid search
+            # Basic hybrid search (semantic + keyword + vector)
             search_results = self.hybrid_search(
                 query=query,
-                top_k=top_k * 2,
+                top_k=top_k,  # Fetch exactly what we need (hybrid search already gives best results)
                 language=language,
                 use_semantic=True
             )
-
-            if use_reranking and len(search_results) > top_k:
-                search_results = self.rerank_results(query, search_results, top_k)
-            else:
-                search_results = search_results[:top_k]
 
         retrieval_time_ms = int((time.time() - retrieval_start) * 1000)
 
@@ -784,17 +779,12 @@ Using only the information above, provide a clear and helpful answer for the emp
                 fallback_retrieval_start = time.time()
                 search_results = self.hybrid_search(
                     query=english_query,
-                    top_k=top_k * 2,
+                    top_k=top_k,  # Fetch exactly what we need
                     language="en",  # Search English documents
                     use_semantic=True
                 )
                 fallback_retrieval_time = int((time.time() - fallback_retrieval_start) * 1000)
                 retrieval_time_ms += fallback_retrieval_time
-
-                if use_reranking and len(search_results) > top_k:
-                    search_results = self.rerank_results(english_query, search_results, top_k)
-                else:
-                    search_results = search_results[:top_k]
 
                 # Update query for answer generation
                 query = english_query
