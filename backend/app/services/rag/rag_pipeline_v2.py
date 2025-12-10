@@ -554,6 +554,10 @@ Today's date is {today_str}.
    - Never answer with information not in the documents
    - Speculation, guessing, and fabrication are STRICTLY PROHIBITED
    - Do not provide uncertain information
+   - **Important**: Consider synonyms and related terms in documents
+     - "transportation allowance" = "travel allowance" = "travel policy" = "commuting allowance"
+     - "leave" = "vacation" = "time off" = "absence"
+     - "salary" = "pay" = "compensation" = "remuneration"
    - If documents lack info → "This information was not found in our HR documents. Please contact HR Service Desk."
 
 3. **For Small Talk - Be friendly but brief**
@@ -622,6 +626,40 @@ Using only the information above, provide a clear and helpful answer for the emp
         return answer_text, confidence
 
 
+    def _expand_hr_query(self, query: str) -> str:
+        """
+        Expand query with HR-specific synonyms to improve search matching.
+
+        This helps when translation doesn't match exact terms in documents.
+        Example: "transportation allowance" → "transportation OR travel OR commuting allowance"
+        """
+        hr_synonyms = {
+            "transportation allowance": "transportation travel commuting allowance",
+            "transportation": "transportation travel commuting",
+            "allowance": "allowance benefit compensation",
+            "leave": "leave vacation time-off absence",
+            "salary": "salary pay compensation remuneration wage",
+            "bonus": "bonus incentive reward payment",
+            "benefit": "benefit perk allowance",
+            "policy": "policy guideline rule regulation",
+            "apply": "apply request submit",
+            "application": "application request form",
+        }
+
+        query_lower = query.lower()
+        expanded = query
+
+        # Check for synonym matches and expand
+        for term, expansion in hr_synonyms.items():
+            if term in query_lower:
+                # Replace term with expanded version
+                expanded = query_lower.replace(term, expansion)
+                logger.info(f"[QUERY EXPANSION] '{term}' → '{expansion}'")
+                break
+
+        return expanded if expanded != query else query
+
+
     def get_answer(
         self,
         query: str,
@@ -678,6 +716,10 @@ Using only the information above, provide a clear and helpful answer for the emp
                     logger.info(f"Translating query from {language} to English...")
                     english_query = self.translate_to_english(query, language)
                     logger.info(f"Translated query: '{english_query}'")
+
+                    # Expand query with HR synonyms for better matching
+                    english_query = self._expand_hr_query(english_query)
+                    logger.info(f"Expanded query: '{english_query}'")
                 except Exception as e:
                     logger.error(f"Translation failed: {e}. Using original query.")
                     english_query = query
