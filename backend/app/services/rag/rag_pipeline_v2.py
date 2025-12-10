@@ -640,7 +640,8 @@ Using only the information above, provide a clear and helpful answer for the emp
             return fallback_msg, 0.4
 
         top_score = search_results[0].rerank_score or search_results[0].score or 0.0
-        confidence = top_score
+        # Normalize confidence to [0, 1] range using sigmoid function
+        confidence = 1.0 / (1.0 + 2.71828 ** (-top_score))
 
         fallback_strings = {
             "i apologize, but i couldn't find specific information about that. please contact the hr service desk for assistance.",
