@@ -115,11 +115,93 @@ def _wait_for_operation(operation_url: str, headers: dict[str, str], max_wait: i
     return {"error": "Operation timeout", "details": f"Operation did not complete within {max_wait} seconds"}
 
 
+def _delete_all_qnas(project: str, cfg: dict[str, str]) -> None:
+    """Delete all existing QnAs from the project."""
+    print("\n" + "="*80)
+    print("DELETING ALL EXISTING QnAs")
+    print("="*80)
+
+    url = f"{cfg['endpoint']}/language/query-knowledgebases/projects/{project}/qnas"
+    headers = {
+        "Ocp-Apim-Subscription-Key": cfg["key"],
+        "Content-Type": "application/json",
+    }
+    params = {"api-version": "2021-10-01"}
+
+    # List all QnAs
+    print("\nFetching all existing QnAs...")
+    list_resp = requests.get(url, headers=headers, params=params, timeout=30)
+
+    if list_resp.status_code != 200:
+        print(f"❌ Failed to list QnAs: {list_resp.status_code}")
+        print(f"Response: {list_resp.text[:500]}")
+        return
+
+    qnas = list_resp.json().get("value", [])
+
+    if not qnas:
+        print("✓ No QnAs found in project. Nothing to delete.")
+        return
+
+    print(f"Found {len(qnas)} QnAs to delete")
+
+    # Delete in batches of 100
+    batch_size = 100
+    total_batches = (len(qnas) + batch_size - 1) // batch_size
+
+    print(f"\nDeleting in {total_batches} batch(es)...\n")
+
+    for batch_num in range(total_batches):
+        start_idx = batch_num * batch_size
+        end_idx = min(start_idx + batch_size, len(qnas))
+        batch_qnas = qnas[start_idx:end_idx]
+
+        # Create delete operations
+        payload = []
+        for qna in batch_qnas:
+            payload.append({
+                "op": "delete",
+                "value": {
+                    "id": qna["id"],
+                    "source": qna.get("source", "")
+                }
+            })
+
+        print(f"  Batch {batch_num + 1}/{total_batches}: Deleting {len(batch_qnas)} QnAs...")
+
+        resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=120)
+
+        if resp.status_code not in (200, 202):
+            print(f"  ❌ Failed: {resp.status_code} - {resp.text[:500]}")
+            raise RuntimeError(f"Delete batch failed")
+
+        operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+
+        if operation_location:
+            print(f"    Waiting...")
+            result = _wait_for_operation(operation_location, headers, max_wait=300)
+
+            if "error" in result:
+                print(f"    ❌ {result['error']}")
+                if "details" in result:
+                    print(f"    {json.dumps(result['details'], indent=2)}")
+                raise RuntimeError(f"Delete operation failed")
+
+            print(f"    ✓ Done")
+        else:
+            print(f"    ✓ Done (sync)")
+
+    print(f"\n✓ Successfully deleted all {len(qnas)} QnAs")
+    print("="*80 + "\n")
+
+
 def _load_tsv_file(file_path: Path) -> list[dict]:
     """Load TSV file and parse into QnA pairs - preserves markdown."""
     import csv
 
     qnas = []
+    truncated_count = 0
+
     with open(file_path, 'r', encoding='utf-8') as f:
         reader = csv.reader(f, delimiter='\t')
         for i, row in enumerate(reader, 1):
@@ -132,6 +214,15 @@ def _load_tsv_file(file_path: Path) -> list[dict]:
             if not question or not answer:
                 continue
 
+            # Azure limit: answer max 25,000 characters
+            if len(answer) > 25000:
+                answer = answer[:25000]
+                truncated_count += 1
+
+            # Azure limit: question max 1,000 characters
+            if len(question) > 1000:
+                question = question[:1000]
+
             # Preserve ALL markdown links and formatting
             qna = {
                 "questions": [question],
@@ -141,6 +232,9 @@ def _load_tsv_file(file_path: Path) -> list[dict]:
             }
 
             qnas.append(qna)
+
+    if truncated_count > 0:
+        print(f"  ⚠ Truncated {truncated_count} answers to 25,000 character limit")
 
     return qnas
 
@@ -231,6 +325,23 @@ def upload_files(
 ) -> None:
     cfg = _load_env()
     project = _resolve_project(lang, cfg)
+
+    # Interactive prompt: Delete all existing QnAs before import?
+    print("\n" + "="*80)
+    print("Azure Custom QnA Upload Script")
+    print("="*80)
+    print(f"Project: {project}")
+    print(f"Language: {lang}")
+    print(f"Files to upload: {len(list(files))}")
+    print("="*80)
+
+    response = input("\nDelete all existing QnAs before importing? (yes/no): ").strip().lower()
+
+    if response == 'yes':
+        _delete_all_qnas(project, cfg)
+    else:
+        print("\n✓ Keeping existing QnAs. New QnAs will be added.\n")
+
     staged_urls: list[tuple[str, str]] = []
     for file_path in files:
         if not file_path.exists():
