@@ -3,7 +3,7 @@ import SafeNavLink, { useSafeNavigate } from './SafeNavLink';
 import { Button } from '@/components/ui/button';
 import HRLogo from '@/assets/hr_logo.svg';
 import MenuToggle from '@/assets/Menu.svg';
-import { LayoutGrid, Users, Star, MessageCirclePlus  } from 'lucide-react';
+import { LayoutGrid, Users, Star, MessageCirclePlus, FileQuestion } from 'lucide-react';
 import { useTranslation } from '@/utils/translations';
 
 type Props = {
@@ -29,6 +29,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
     { to: '/admin/users', label: t('users'), icon: Users },
     { to: '/admin/conversations', label: t('conversations'), icon: MessageCirclePlus },
     { to: '/admin/members', label: t('members'), icon: Star  },
+    { to: '/admin/qna', label: 'Azure QnA', icon: FileQuestion },
   ];
 
   function Item({ to, label, Icon, collapsed, onClickNav }) {

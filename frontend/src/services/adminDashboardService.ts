@@ -503,3 +503,114 @@ export async function updateMemberRole({ id, role, adminEmail }: { id: string | 
   const data = await res.json();
   return data.item || data;
 }
+
+// Azure QnA Management APIs
+export interface QnAPair {
+  id: string;
+  answer: string;
+  source: string;
+  questions: string[];
+  metadata?: Record<string, any>;
+  lastUpdated?: string;
+}
+
+export interface GetQnAsParams {
+  language?: string;
+  source?: string;
+  top?: number;
+  skip?: number;
+  search?: string;
+  adminEmail: string;
+}
+
+export interface GetQnAsResponse {
+  value: QnAPair[];
+  totalCount?: number;
+  skip?: number;
+  top?: number;
+  hasMore?: boolean;
+  nextLink?: string;
+}
+
+export async function getQnAs(params: GetQnAsParams): Promise<GetQnAsResponse> {
+  const { language = 'en', source, top = 100, skip = 0, search, adminEmail } = params;
+  const sourceParam = source ? `&source=${encodeURIComponent(source)}` : '';
+  const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
+  const url = `${API_BASE_URL}/admin/qna?language=${language}&top=${top}&skip=${skip}${sourceParam}${searchParam}`;
+  
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to fetch QnAs: ${res.status}` }));
+    throw new Error(error.detail || `Failed to fetch QnAs: ${res.status}`);
+  }
+  
+  return await res.json();
+}
+
+export interface UpdateQnAParams {
+  qnaId: string;
+  language?: string;
+  questions?: string[];
+  answer?: string;
+  metadata?: Record<string, any>;
+  adminEmail: string;
+}
+
+export async function updateQnA(params: UpdateQnAParams): Promise<{ ok: boolean }> {
+  const { qnaId, language = 'en', questions, answer, metadata, adminEmail } = params;
+  const url = `${API_BASE_URL}/admin/qna/${encodeURIComponent(qnaId)}?language=${language}`;
+  
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      questions,
+      answer,
+      metadata,
+    }),
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to update QnA: ${res.status}` }));
+    throw new Error(error.detail || `Failed to update QnA: ${res.status}`);
+  }
+  
+  return await res.json();
+}
+
+export interface DeleteQnAParams {
+  qnaId: string;
+  language?: string;
+  adminEmail: string;
+}
+
+export async function deleteQnA(params: DeleteQnAParams): Promise<{ ok: boolean }> {
+  const { qnaId, language = 'en', adminEmail } = params;
+  const url = `${API_BASE_URL}/admin/qna/${encodeURIComponent(qnaId)}?language=${language}`;
+  
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to delete QnA: ${res.status}` }));
+    throw new Error(error.detail || `Failed to delete QnA: ${res.status}`);
+  }
+  
+  return await res.json();
+}
