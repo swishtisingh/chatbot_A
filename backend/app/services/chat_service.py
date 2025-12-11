@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-import base64, logging, time
+import base64, logging, time, os
 from typing import Optional, Any, Dict
 from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import text
@@ -57,6 +57,7 @@ FALLBACK_PHRASES_JA = [
 
 CONFIDENCE_THRESHOLD_FAILED = 0.5
 _LOG_BODY_LIMIT = 800
+CQA_MIN_CONFIDENCE = float(os.getenv("CQA_CONFIDENCE_THRESHOLD", "0.4"))
 
 
 def _is_fallback_answer(answer: str, confidence: float) -> bool:
@@ -258,7 +259,12 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
     formatted_answer = format_answer_text(ans_text)
     answer_html = render_answer_html(ans_text)
 
-    is_failed_response = _is_fallback_answer(formatted_answer, conf)
+    is_failed_response = _is_fallback_answer(formatted_answer, conf) or (conf < CQA_MIN_CONFIDENCE)
+
+    if conf < CQA_MIN_CONFIDENCE:
+        formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
+        answer_html = render_answer_html(formatted_answer)
+        is_pipeline_fallback = True
 
     if not formatted_answer:
         formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
