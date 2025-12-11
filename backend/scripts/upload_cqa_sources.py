@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
 from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPermissions, ContentSettings
 import argparse, json, os, requests
+import time
 
 
 def _load_env() -> dict[str, str]:
@@ -81,6 +82,69 @@ def _upload_to_blob(local_file: Path, cfg: dict[str, str]) -> str:
     return blob_url
 
 
+def _wait_for_operation(operation_url: str, headers: dict[str, str], max_wait: int = 300) -> dict:
+    """Wait for async operation to complete."""
+    start_time = time.time()
+    last_status = None
+
+    while time.time() - start_time < max_wait:
+        resp = requests.get(operation_url, headers=headers, timeout=30)
+
+        if resp.status_code != 200:
+            return {"error": f"Failed to check operation status: {resp.status_code}", "details": resp.text}
+
+        result = resp.json()
+        status = result.get("status", "").lower()
+
+        # Only print status if it changed
+        if status != last_status:
+            print(f"      Status: {status}")
+            last_status = status
+
+        if status == "succeeded":
+            return {"ok": True, "status": "succeeded", "result": result}
+        elif status in ("failed", "cancelled"):
+            return {"error": f"Operation {status}", "details": result.get("errors", [])}
+        elif status in ("notstarted", "running"):
+            # Still processing, wait and retry
+            time.sleep(5)
+        else:
+            # Unknown status
+            time.sleep(5)
+
+    return {"error": "Operation timeout", "details": f"Operation did not complete within {max_wait} seconds"}
+
+
+def _load_tsv_file(file_path: Path) -> list[dict]:
+    """Load TSV file and parse into QnA pairs - preserves markdown."""
+    import csv
+
+    qnas = []
+    with open(file_path, 'r', encoding='utf-8') as f:
+        reader = csv.reader(f, delimiter='\t')
+        for i, row in enumerate(reader, 1):
+            if len(row) < 2:
+                continue
+
+            question = row[0].strip()
+            answer = row[1].strip()
+
+            if not question or not answer:
+                continue
+
+            # Preserve ALL markdown links and formatting
+            qna = {
+                "questions": [question],
+                "answer": answer,
+                "source": file_path.name,
+                "metadata": {}
+            }
+
+            qnas.append(qna)
+
+    return qnas
+
+
 def _call_add_sources(
     *,
     project: str,
@@ -89,43 +153,74 @@ def _call_add_sources(
     cfg: dict[str, str],
     classify_structure: str,
 ) -> None:
-    # For TSV files, use the :import endpoint with format=tsv
-    url = (
-        f"{cfg['endpoint']}/language/query-knowledgebases/projects/"
-        f"{project}/:import?api-version=2021-10-01&format=tsv"
-    )
-
+    # Use PATCH /qnas with "add" to preserve markdown links
+    url = f"{cfg['endpoint']}/language/query-knowledgebases/projects/{project}/qnas"
     headers = {
         "Ocp-Apim-Subscription-Key": cfg["key"],
         "Content-Type": "application/json",
     }
+    params = {"api-version": "2021-10-01"}
 
-    # Import each TSV file separately
     for blob_url, filename in blob_urls:
-        payload = {
-            "fileUri": blob_url
-        }
+        print(f"\nDownloading '{filename}'...")
+        file_resp = requests.get(blob_url, timeout=120)
 
-        print(f"DEBUG: Importing TSV file: {filename}")
-        print(f"DEBUG: Calling URL: {url}")
-        print(f"DEBUG: Payload: {json.dumps(payload, indent=2)}")
+        if file_resp.status_code != 200:
+            raise RuntimeError(f"Failed to download: {file_resp.status_code}")
 
-        resp = requests.post(url, headers=headers, data=json.dumps(payload), timeout=120)
+        # Save temp
+        temp_file = Path(__file__).parent / f"temp_{filename}"
+        temp_file.write_bytes(file_resp.content)
 
-        print(f"DEBUG: Response status: {resp.status_code}")
-        print(f"DEBUG: Response headers: {dict(resp.headers)}")
-        print(f"DEBUG: Response: {resp.text}")
+        # Parse TSV
+        print(f"Parsing TSV...")
+        qnas = _load_tsv_file(temp_file)
+        print(f"Found {len(qnas)} QnA pairs")
 
-        if resp.status_code not in (200, 202):
-            raise RuntimeError(
-                f"Import failed for '{filename}' ({resp.status_code}): {resp.text}"
-            )
+        temp_file.unlink()
 
-        # Check for operation location header
-        if "operation-location" in resp.headers:
-            print(f"Job queued for '{filename}'. Track status at: {resp.headers['operation-location']}")
+        if not qnas:
+            continue
 
-        print(f"Successfully queued import for '{filename}' in project '{project}' ({lang}).")
+        # Add in batches
+        batch_size = 100
+        total_batches = (len(qnas) + batch_size - 1) // batch_size
+
+        print(f"\nAdding {len(qnas)} QnAs in {total_batches} batch(es)...")
+
+        for batch_num in range(total_batches):
+            start_idx = batch_num * batch_size
+            end_idx = min(start_idx + batch_size, len(qnas))
+            batch_qnas = qnas[start_idx:end_idx]
+
+            payload = [{"op": "add", "value": qna} for qna in batch_qnas]
+
+            print(f"\n  Batch {batch_num + 1}/{total_batches}: {len(batch_qnas)} QnAs...")
+
+            resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=120)
+
+            if resp.status_code not in (200, 202):
+                print(f"❌ Failed: {resp.status_code} - {resp.text[:500]}")
+                raise RuntimeError(f"Batch failed")
+
+            operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+
+            if operation_location:
+                print(f"    Waiting...")
+                result = _wait_for_operation(operation_location, headers, max_wait=300)
+
+                if "error" in result:
+                    print(f"    ❌ {result['error']}")
+                    if "details" in result:
+                        print(f"    {json.dumps(result['details'], indent=2)}")
+                    raise RuntimeError(f"Batch operation failed")
+
+                print(f"    ✓ Done")
+            else:
+                print(f"    ✓ Done (sync)")
+
+        print(f"\n✓ Added all {len(qnas)} QnAs from '{filename}'")
+        print(f"  Markdown links preserved!")
 
 
 def upload_files(
