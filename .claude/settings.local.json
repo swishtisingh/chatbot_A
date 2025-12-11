@@ -3,7 +3,9 @@
     "allow": [
       "Bash(curl:*)",
       "Bash(wmic process where \"commandline like ''''%python%'''' and commandline like ''''%uvicorn%''''\" get processid,commandline)",
-      "Bash(findstr:*)"
+      "Bash(findstr:*)",
+      "Bash(python -c:*)",
+      "WebSearch"
     ],
     "deny": [],
     "ask": []
