@@ -1,3 +1,5 @@
+# NOTE: RAG temporarily disabled in this file per client request.
+# All RAG source code is preserved in multiline comments for future reactivation.
 from pathlib import Path
 from copy import deepcopy
 from typing import Optional
@@ -10,8 +12,6 @@ from langchain_community.vectorstores import AzureSearch
 
 from app.services.azure_qna import query_kb, QnAError
 from app.services.rag.topic_overrides import topic_for_question_exact
-from app.utils.conversation_services import get_context_for_conversation
-from app.services.rag.rag_pipeline_v2 import get_answer_rag as get_answer_rag_v2
 
 
 sys.path.append(os.path.abspath(os.path.join(__file__, "../../..")))
@@ -151,6 +151,12 @@ Respond ONLY with the greeting message, nothing else."""
             return "Hello! I'm the Mitsubishi Fuso HR assistant. Let me know how I can support you with HR topics like leave, pay, or company guidelines."
 
 
+'''
+-----------------------------------------------------------------------------
+RAG DISABLED (CLIENT REQUEST - TEMPORARY)
+The client has asked us to switch off the RAG pipeline for now.
+Original RAG source code is preserved below for future reactivation.
+-----------------------------------------------------------------------------
 def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
     """Retrieve relevant documents from Azure Cognitive Search."""
     try:
@@ -160,6 +166,12 @@ def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
     except Exception as e:
         logger.error(f"❌ Vector search failed: {e}")
         return []
+'''
+
+
+def get_relevant_docs(vector_store: AzureSearch, query: str, top_k: int = 5):
+    # RAG disabled; vector search short-circuited.
+    return []
 
 
 def clean_qna_answer(raw_answer: str) -> str:
@@ -188,6 +200,12 @@ def clean_qna_answer(raw_answer: str) -> str:
         return raw_answer
 
 
+'''
+-----------------------------------------------------------------------------
+RAG DISABLED (CLIENT REQUEST - TEMPORARY)
+The client has asked us to switch off the RAG pipeline for now.
+Original RAG source code is preserved below for future reactivation.
+-----------------------------------------------------------------------------
 def get_answer_rag(
     query,
     vector_store=None,
@@ -383,3 +401,82 @@ def get_answer_rag(
             "confidenceScore": 0.0,
             "source": "fallback",
         }
+'''
+
+
+def get_answer_rag(
+    query,
+    vector_store=None,
+    language="en",
+    session_id=None,
+):
+    # RAG disabled; use CQA-only path.
+    language = (language or "en").lower()
+    if language in {"jp", "jpn", "ja", "ja-jp"}:
+        language = "ja"
+    else:
+        language = "en"
+
+    project_name = AZURE_QNA_PROJECT_JP if language == "ja" else AZURE_QNA_PROJECT_EN
+    if not project_name:
+        return {
+            "answer": "I do not have enough information.",
+            "confidenceScore": 0.0,
+            "source": "azure_cqa",
+            "metadata": {
+                "_pipeline": {
+                    "workflow": "cqa_only_rag_disabled",
+                    "cqa_status": "not_run",
+                    "rag_status": "disabled",
+                    "is_fallback": True,
+                }
+            },
+        }
+
+    try:
+        topic_override = topic_for_question_exact(query)
+        qna_response = query_kb(
+            query,
+            project_name=project_name,
+            top=1,
+            timeout=10.0,
+            topic=topic_override,
+        )
+        if qna_response and isinstance(qna_response.get("answers"), list) and qna_response["answers"]:
+            best_answer = max(qna_response["answers"], key=lambda a: float(a.get("confidenceScore") or 0.0))
+            answer_text = (best_answer.get("answer") or "").strip()
+            confidence = float(best_answer.get("confidenceScore") or 0.0)
+            qna_id = best_answer.get("id")
+            metadata = best_answer.get("metadata") or {}
+
+            cleaned = clean_qna_answer(answer_text)
+            meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
+            meta_copy["_pipeline"] = {
+                "workflow": "cqa_only_rag_disabled",
+                "cqa_status": "success",
+                "rag_status": "disabled",
+                "is_fallback": False,
+            }
+            return {
+                "answer": cleaned,
+                "confidenceScore": confidence,
+                "source": "azure_cqa",
+                "qnaId": qna_id,
+                "metadata": meta_copy,
+            }
+    except Exception as e:
+        logger.exception("CQA lookup failed while RAG disabled: %s", e)
+
+    return {
+        "answer": "I do not have enough information.",
+        "confidenceScore": 0.0,
+        "source": "azure_cqa",
+        "metadata": {
+            "_pipeline": {
+                "workflow": "cqa_only_rag_disabled",
+                "cqa_status": "error",
+                "rag_status": "disabled",
+                "is_fallback": True,
+            }
+        },
+    }

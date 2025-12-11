@@ -1,3 +1,11 @@
+# NOTE: RAG temporarily disabled in this file per client request.
+# All RAG source code is preserved in multiline comments for future reactivation.
+'''
+-----------------------------------------------------------------------------
+RAG DISABLED (CLIENT REQUEST - TEMPORARY)
+The client has asked us to switch off the RAG pipeline for now.
+Original RAG source code is preserved below for future reactivation.
+-----------------------------------------------------------------------------
 """
 Advanced RAG Pipeline v2 - Production Grade
 ============================================
@@ -926,3 +934,36 @@ def get_answer_rag(
                 }
             },
         }
+'''
+
+from typing import Optional, Dict, Any
+
+
+def get_pipeline():
+    # RAG disabled; no pipeline instance.
+    return None
+
+
+def get_answer_rag(
+    query: str,
+    conversation_context: Optional[str] = None,
+    language: str = "en",
+    session_id: Optional[str] = None,
+    top_k: int = 10,
+    use_reranking: bool = False,
+    use_query_rewriting: bool = False,
+    **kwargs,
+) -> Dict[str, Any]:
+    return {
+        "answer": "I do not have enough information.",
+        "confidenceScore": 0.0,
+        "source": "rag_disabled",
+        "metadata": {
+            "_pipeline": {
+                "workflow": "rag_disabled",
+                "cqa_status": "not_run",
+                "rag_status": "disabled",
+                "is_fallback": True,
+            }
+        },
+    }

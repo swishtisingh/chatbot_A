@@ -1,3 +1,11 @@
+# NOTE: RAG temporarily disabled in this file per client request.
+# All RAG source code is preserved in multiline comments for future reactivation.
+'''
+-----------------------------------------------------------------------------
+RAG DISABLED (CLIENT REQUEST - TEMPORARY)
+The client has asked us to switch off the RAG pipeline for now.
+Original RAG source code is preserved below for future reactivation.
+-----------------------------------------------------------------------------
 """
 Simplified RAG Pipeline with Guardrails
 ========================================
@@ -501,3 +509,33 @@ __all__ = [
     "get_simple_rag_pipeline",
     "get_answer_simple_rag",
 ]
+
+'''
+
+from typing import Dict, Any, Optional
+
+
+def get_simple_rag_pipeline():
+    # RAG disabled; no pipeline instance.
+    return None
+
+
+def get_answer_simple_rag(
+    query: str,
+    language: str = "en",
+    session_id: Optional[str] = None,
+    **kwargs,
+) -> Dict[str, Any]:
+    return {
+        "answer": "I do not have enough information.",
+        "confidenceScore": 0.0,
+        "source": "rag_disabled",
+        "metadata": {
+            "_pipeline": {
+                "workflow": "rag_disabled",
+                "cqa_status": "not_run",
+                "rag_status": "disabled",
+                "is_fallback": True,
+            }
+        },
+    }
