@@ -73,26 +73,13 @@ def _get_authoring_headers() -> Dict[str, str]:
 
 
 def _get_authoring_url(project_name: str, path: str = "") -> str:
-    """Build Azure QnA authoring API URL for update/delete operations."""
-    # Use the same endpoint as query operations since listing works there
-    # The project exists in this resource, so updates should use the same endpoint
+    """Build Azure QnA authoring API URL for CRUD operations."""
     endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
     if not endpoint:
         raise QnAError("Missing AZURE_QNA_ENDPOINT")
-    
-    # Use the same path structure as query endpoint
-    # Note: Azure Language Service Custom QnA may not support direct REST API updates
-    # If this fails, updates may need to be done via Azure Portal or SDK
-    base_path = f"/language/query-knowledgebases/projects/{project_name}"
-    return f"{endpoint}{base_path}{path}"
 
-
-def _get_query_url(project_name: str, path: str = "") -> str:
-    """Build Azure QnA query API URL for read operations (list)."""
-    endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
-    if not endpoint:
-        raise QnAError("Missing AZURE_QNA_ENDPOINT")
-    # Use /language/query-knowledgebases/projects/ for query/read operations
+    # Authoring operations use: /language/query-knowledgebases/projects/{project}
+    # This is the correct path for create, update, delete operations
     base_path = f"/language/query-knowledgebases/projects/{project_name}"
     return f"{endpoint}{base_path}{path}"
 
@@ -100,53 +87,55 @@ def _get_query_url(project_name: str, path: str = "") -> str:
 def list_qnas(project_name: str, source: Optional[str] = None, top: int = 100, skip: int = 0) -> Dict[str, Any]:
     """
     List all QnA pairs from Azure Custom QnA project.
-    
+
     Args:
         project_name: Azure QnA project name
         source: Optional source filter
         top: Maximum number of results
         skip: Number of results to skip
-        
+
     Returns:
         Dict with QnA pairs list (format: {"value": [...], "nextLink": ...})
     """
     import logging
     logger = logging.getLogger(__name__)
-    
+
     try:
-        # Use query endpoint for listing (read operation)
-        url = _get_query_url(project_name, "/qnas")
+        # GET {endpoint}/language/query-knowledgebases/projects/{projectName}/qnas
+        url = _get_authoring_url(project_name, "/qnas")
         headers = _get_authoring_headers()
-        
-        params = {"api-version": "2023-04-01", "top": top, "skip": skip}
+
+        params = {"api-version": "2021-10-01"}
         if source:
             params["source"] = source
-        
-        logger.info(f"[Azure QnA] Listing QnAs: project={project_name}, url={url}, params={params}")
-        
+        if top:
+            params["top"] = top
+        if skip:
+            params["skip"] = skip
+
+        logger.info(f"[Azure QnA] Listing QnAs: GET {url}")
+        logger.info(f"[Azure QnA] Params: {params}")
+
         resp = requests.get(url, headers=headers, params=params, timeout=30.0)
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
-        
+
         if resp.status_code == 200:
             try:
                 data = resp.json()
-                logger.info(f"[Azure QnA] Response type: {type(data)}, keys: {list(data.keys()) if isinstance(data, dict) else 'not a dict'}")
-                # Log first QnA structure to understand ID format
-                if isinstance(data, dict) and "value" in data and len(data["value"]) > 0:
-                    first_qna = data["value"][0]
-                    logger.info(f"[Azure QnA] First QnA sample keys: {list(first_qna.keys()) if isinstance(first_qna, dict) else 'not a dict'}")
-                    logger.info(f"[Azure QnA] First QnA ID: {first_qna.get('id') if isinstance(first_qna, dict) else 'N/A'}")
-                # Ensure response has 'value' key for consistency
+                # API returns {"value": [...QnA pairs...], "nextLink": "..."}
                 if isinstance(data, dict) and "value" in data:
+                    logger.info(f"[Azure QnA] Successfully retrieved {len(data['value'])} QnA pairs")
                     return data
                 elif isinstance(data, list):
+                    # Handle edge case where API returns array directly
                     return {"value": data, "nextLink": None}
                 else:
+                    logger.warning(f"[Azure QnA] Unexpected response format: {type(data)}")
                     return {"value": [], "nextLink": None}
             except ValueError as json_err:
-                logger.error(f"[Azure QnA] JSON decode error: {json_err}, response text: {resp.text[:500]}")
+                logger.error(f"[Azure QnA] JSON decode error: {json_err}")
                 return {"error": f"Invalid JSON response: {json_err}", "details": resp.text[:500]}
-        
+
         error_text = resp.text[:1000] if resp.text else "No error details"
         logger.error(f"[Azure QnA] API error: status={resp.status_code}, response={error_text}")
         return {"error": f"Failed to list QnAs: {resp.status_code}", "details": error_text}
@@ -163,122 +152,95 @@ def list_qnas(project_name: str, source: Optional[str] = None, top: int = 100, s
 
 def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = None, answer: Optional[str] = None, metadata: Optional[Dict] = None) -> Dict[str, Any]:
     """
-    Update an existing QnA pair.
-    
+    Update an existing QnA pair using Azure Custom QnA REST API.
+
     Args:
         project_name: Azure QnA project name
-        qna_id: QnA pair ID
+        qna_id: QnA pair ID (int or str)
         questions: List of question variations (optional)
         answer: Answer text (optional)
         metadata: Metadata dict (optional)
-        
+
     Returns:
         Dict with operation status
     """
     import logging
     logger = logging.getLogger(__name__)
-    
+
     try:
         # First, fetch the existing QnA to get its full structure
-        # Azure might require the full object for updates
         logger.info(f"[Azure QnA] Fetching existing QnA: qna_id={qna_id}")
         list_result = list_qnas(project_name, top=10000, skip=0)
-        
+
         if "error" in list_result:
             return {"error": f"Failed to fetch QnA for update: {list_result['error']}"}
-        
+
         all_qnas = list_result.get("value", [])
         existing_qna = None
-        
-        logger.info(f"[Azure QnA] Searching for QnA id={qna_id} (type={type(qna_id).__name__}) in {len(all_qnas)} QnAs")
-        
-        # Find the QnA by ID (try both string and int comparison)
-        # Azure returns IDs as integers, so we need to handle both formats
-        qna_id_int = None
+
+        # Convert qna_id to int for comparison (Azure API uses integer IDs)
         try:
             qna_id_int = int(qna_id)
         except (ValueError, TypeError):
-            pass
-        
+            return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
+
+        # Find the QnA by ID
         for qna in all_qnas:
-            qna_id_from_api = qna.get("id")
-            # Try multiple comparison methods
-            if (qna_id_from_api == qna_id or 
-                qna_id_from_api == qna_id_int or
-                str(qna_id_from_api) == str(qna_id) or
-                str(qna_id_from_api) == str(qna_id_int)):
+            if qna.get("id") == qna_id_int:
                 existing_qna = qna
-                logger.info(f"[Azure QnA] Found QnA: id={qna_id_from_api} (type={type(qna_id_from_api).__name__})")
+                logger.info(f"[Azure QnA] Found QnA: id={qna_id_int}")
                 break
-        
+
         if not existing_qna:
-            # Log some sample IDs to help debug
-            sample_ids = [str(q.get("id")) for q in all_qnas[:10]]
-            logger.error(f"[Azure QnA] QnA with id {qna_id} not found in project {project_name}")
-            logger.error(f"[Azure QnA] Sample IDs in project: {sample_ids}")
-            logger.error(f"[Azure QnA] Total QnAs fetched: {len(all_qnas)}")
-            return {"error": f"QnA with id {qna_id} not found in project {project_name}. Total QnAs in project: {len(all_qnas)}"}
-        
-        logger.info(f"[Azure QnA] Found existing QnA: id={existing_qna.get('id')}, keys={list(existing_qna.keys())}")
-        
-        # Build update payload - only include fields that can be updated
-        # Azure might not accept read-only fields like activeLearningSuggestions, isDocumentText, etc.
-        update_payload: Dict[str, Any] = {
-            "id": existing_qna.get("id"),
+            logger.error(f"[Azure QnA] QnA with id {qna_id_int} not found in project {project_name}")
+            return {"error": f"QnA with id {qna_id_int} not found in project {project_name}"}
+
+        # Build update payload using JSON Patch format
+        # PATCH {endpoint}/language/query-knowledgebases/projects/{project}/qnas?api-version=2021-10-01
+        # Request body: [{"op": "replace", "value": {...}}]
+
+        updated_qna = {
+            "id": qna_id_int,
+            "answer": answer if answer is not None else existing_qna.get("answer"),
+            "source": existing_qna.get("source", ""),
+            "questions": questions if questions is not None else existing_qna.get("questions", []),
+            "metadata": metadata if metadata is not None else existing_qna.get("metadata", {}),
         }
-        
-        # Update fields
-        if questions is not None:
-            update_payload["questions"] = questions
-        else:
-            update_payload["questions"] = existing_qna.get("questions", [])
-            
-        if answer is not None:
-            update_payload["answer"] = answer
-        else:
-            update_payload["answer"] = existing_qna.get("answer", "")
-            
-        if metadata is not None:
-            update_payload["metadata"] = metadata
-        elif "metadata" in existing_qna:
-            update_payload["metadata"] = existing_qna.get("metadata")
-        
-        # Include source info if present (might be required)
-        if "source" in existing_qna:
-            update_payload["source"] = existing_qna.get("source")
-        if "sourceDisplayName" in existing_qna:
-            update_payload["sourceDisplayName"] = existing_qna.get("sourceDisplayName")
-        
-        # Use the actual ID from the fetched QnA
-        actual_id = existing_qna.get("id")
-        
-        # Use authoring endpoint for update operations
-        url = _get_authoring_url(project_name, f"/qnas/{actual_id}")
+
+        # Optional fields
+        if "dialog" in existing_qna:
+            updated_qna["dialog"] = existing_qna["dialog"]
+
+        payload = [
+            {
+                "op": "replace",
+                "value": updated_qna
+            }
+        ]
+
+        url = _get_authoring_url(project_name, "/qnas")
         headers = _get_authoring_headers()
-        
-        logger.info(f"[Azure QnA] Updating QnA: project={project_name}, actual_id={actual_id}, url={url}")
-        logger.info(f"[Azure QnA] Update payload (cleaned): {list(update_payload.keys())}")
-        
-        params = {"api-version": "2023-04-01"}
-        
-        # Use PATCH on authoring endpoint
-        resp = requests.patch(url, headers=headers, json=update_payload, params=params, timeout=30.0)
-        logger.info(f"[Azure QnA] PATCH {url} -> status: {resp.status_code}")
-        
-        logger.info(f"[Azure QnA] Update response status: {resp.status_code}")
-        
+        params = {"api-version": "2021-10-01"}
+
+        logger.info(f"[Azure QnA] Updating QnA: PATCH {url}")
+        logger.info(f"[Azure QnA] Payload: {payload}")
+
+        resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+        logger.info(f"[Azure QnA] Response status: {resp.status_code}")
+
         if resp.status_code in (200, 202):
-            try:
-                result = resp.json() if resp.content else {}
-                logger.info(f"[Azure QnA] Update response: {result}")
-                # Check if async operation, wait for completion
-                if "operationId" in result:
-                    return _wait_for_operation(project_name, result["operationId"])
+            # Check for operation-location header
+            operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+
+            if operation_location:
+                logger.info(f"[Azure QnA] Async operation started: {operation_location}")
+                # Wait for operation to complete
+                result = _wait_for_operation(project_name, operation_location)
                 return result
-            except ValueError as json_err:
-                logger.error(f"[Azure QnA] JSON decode error: {json_err}, response text: {resp.text[:500]}")
-                return {"error": f"Invalid JSON response: {json_err}", "details": resp.text[:500]}
-        
+            else:
+                # Sync operation
+                return {"ok": True, "status": "updated"}
+
         error_text = resp.text[:1000] if resp.text else "No error details"
         logger.error(f"[Azure QnA] Update failed: status={resp.status_code}, response={error_text}")
         return {"error": f"Failed to update QnA: {resp.status_code}", "details": error_text}
@@ -292,47 +254,78 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
 
 def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
     """
-    Delete a QnA pair.
-    
+    Delete a QnA pair using Azure Custom QnA REST API.
+
     Args:
         project_name: Azure QnA project name
-        qna_id: QnA pair ID
-        
+        qna_id: QnA pair ID (int or str)
+
     Returns:
         Dict with operation status
     """
     import logging
     logger = logging.getLogger(__name__)
-    
+
     try:
-        # Try multiple endpoint variations (similar to update)
-        endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
-        
-        # Use authoring endpoint for delete operations
-        url = _get_authoring_url(project_name, f"/qnas/{qna_id}")
+        # Convert qna_id to int (Azure API uses integer IDs)
+        try:
+            qna_id_int = int(qna_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
+
+        # Delete using JSON Patch format with "delete" operation
+        # PATCH {endpoint}/language/query-knowledgebases/projects/{project}/qnas?api-version=2021-10-01
+        # Request body: [{"op": "delete", "value": {"id": <id>, "source": "<source>"}}]
+
+        # First, get the existing QnA to retrieve its source
+        logger.info(f"[Azure QnA] Fetching QnA to delete: qna_id={qna_id_int}")
+        list_result = list_qnas(project_name, top=10000, skip=0)
+
+        if "error" in list_result:
+            return {"error": f"Failed to fetch QnA for deletion: {list_result['error']}"}
+
+        all_qnas = list_result.get("value", [])
+        existing_qna = None
+
+        for qna in all_qnas:
+            if qna.get("id") == qna_id_int:
+                existing_qna = qna
+                break
+
+        if not existing_qna:
+            return {"error": f"QnA with id {qna_id_int} not found in project {project_name}"}
+
+        payload = [
+            {
+                "op": "delete",
+                "value": {
+                    "id": qna_id_int,
+                    "source": existing_qna.get("source", "")
+                }
+            }
+        ]
+
+        url = _get_authoring_url(project_name, "/qnas")
         headers = _get_authoring_headers()
-        params = {"api-version": "2023-04-01"}
-        
-        logger.info(f"[Azure QnA] Deleting QnA: project={project_name}, qna_id={qna_id}, url={url}")
-        
-        # Use DELETE on authoring endpoint
-        resp = requests.delete(url, headers=headers, params=params, timeout=30.0)
-        logger.info(f"[Azure QnA] DELETE {url} -> status: {resp.status_code}")
-        
+        params = {"api-version": "2021-10-01"}
+
+        logger.info(f"[Azure QnA] Deleting QnA: PATCH {url}")
+        logger.info(f"[Azure QnA] Payload: {payload}")
+
+        resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+        logger.info(f"[Azure QnA] Response status: {resp.status_code}")
+
         if resp.status_code in (200, 202, 204):
-            try:
-                result = resp.json() if resp.content else {}
-                logger.info(f"[Azure QnA] Delete response: {result}")
-                if "operationId" in result:
-                    return _wait_for_operation(project_name, result["operationId"])
+            # Check for operation-location header
+            operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+
+            if operation_location:
+                logger.info(f"[Azure QnA] Async operation started: {operation_location}")
+                result = _wait_for_operation(project_name, operation_location)
+                return result
+            else:
                 return {"ok": True, "status": "deleted"}
-            except ValueError as json_err:
-                # 204 No Content is valid for DELETE
-                if resp.status_code == 204:
-                    return {"ok": True, "status": "deleted"}
-                logger.error(f"[Azure QnA] JSON decode error: {json_err}, response text: {resp.text[:500]}")
-                return {"error": f"Invalid JSON response: {json_err}", "details": resp.text[:500]}
-        
+
         error_text = resp.text[:1000] if resp.text else "No error details"
         logger.error(f"[Azure QnA] Delete failed: status={resp.status_code}, response={error_text}")
         return {"error": f"Failed to delete QnA: {resp.status_code}", "details": error_text}
@@ -344,35 +337,46 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
         return {"error": f"Delete QnA failed: {type(exc).__name__}: {exc}"}
 
 
-def _wait_for_operation(project_name: str, operation_id: str, max_wait: int = 60) -> Dict[str, Any]:
+def _wait_for_operation(project_name: str, operation_url: str, max_wait: int = 60) -> Dict[str, Any]:
     """
     Wait for async operation to complete.
-    
+
     Args:
         project_name: Azure QnA project name
-        operation_id: Operation ID from async response
+        operation_url: Full operation-location URL from async response
         max_wait: Maximum seconds to wait
-        
+
     Returns:
         Dict with operation result
     """
-    url = _get_authoring_url(project_name, f"/jobs/{operation_id}")
+    import logging
+    logger = logging.getLogger(__name__)
+
     headers = _get_authoring_headers()
-    
-    params = {"api-version": "2023-04-01"}
+
     start_time = time.time()
     while time.time() - start_time < max_wait:
-        resp = requests.get(url, headers=headers, params=params, timeout=10.0)
+        resp = requests.get(operation_url, headers=headers, timeout=10.0)
+
         if resp.status_code == 200:
             result = resp.json()
             status = result.get("status", "").lower()
+
+            logger.info(f"[Azure QnA] Operation status: {status}")
+
             if status == "succeeded":
-                return {"ok": True, "status": "succeeded"}
-            if status in ("failed", "cancelled"):
+                return {"ok": True, "status": "succeeded", "result": result}
+            elif status in ("failed", "cancelled"):
                 return {"error": f"Operation {status}", "details": result.get("errors", [])}
-            # Still running, wait a bit
-            time.sleep(2)
+            elif status in ("notstarted", "running"):
+                # Still processing, wait and retry
+                time.sleep(2)
+            else:
+                # Unknown status
+                logger.warning(f"[Azure QnA] Unknown operation status: {status}")
+                time.sleep(2)
         else:
+            logger.error(f"[Azure QnA] Failed to check operation status: {resp.status_code}")
             return {"error": f"Failed to check operation status: {resp.status_code}"}
-    
-    return {"error": "Operation timeout"}
+
+    return {"error": "Operation timeout", "details": f"Operation did not complete within {max_wait} seconds"}
