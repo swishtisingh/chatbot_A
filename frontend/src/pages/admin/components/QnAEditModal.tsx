@@ -54,8 +54,14 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
   };
 
   const handleSave = async () => {
+    // Include questionInput as part of valid questions if it has content
+    const allQuestions = [...questions];
+    if (questionInput.trim() && !questions.includes(questionInput.trim())) {
+      allQuestions.push(questionInput.trim());
+    }
+    
     // Filter out empty or whitespace-only questions
-    const validQuestions = questions.filter(q => q.trim().length > 0);
+    const validQuestions = allQuestions.filter(q => q.trim().length > 0);
     
     if (validQuestions.length === 0) {
       alert(t("pleaseAddAtLeastOneQuestion"));
@@ -217,7 +223,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
           </button>
           <button
             onClick={handleSave}
-            disabled={saving || questions.filter(q => q.trim().length > 0).length === 0 || isHtmlEmpty(answer)}
+            disabled={saving || (questions.filter(q => q.trim().length > 0).length === 0 && !questionInput.trim()) || isHtmlEmpty(answer)}
             className="px-4 py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {saving ? t("saving") : t("saveChanges")}
