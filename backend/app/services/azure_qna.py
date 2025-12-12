@@ -1037,3 +1037,157 @@ def deploy_qna_workflow(
             "error": f"Workflow failed: {type(exc).__name__}: {exc}",
             "workflow_steps": workflow_steps
         }
+
+
+def update_and_deploy(
+    project_name: str,
+    add_qnas: Optional[List[Dict]] = None,
+    update_qnas: Optional[List[Dict]] = None,
+    deployment_name: str = "production",
+    auto_deploy: bool = True
+) -> Dict[str, Any]:
+    """
+    Simple function to add/update QnA pairs and automatically deploy.
+    Project must already exist - does not create new projects.
+
+    Args:
+        project_name: Azure QnA project name (must exist)
+        add_qnas: List of new QnA pairs to add, each with:
+            - questions: List[str] - Question variations
+            - answer: str - Answer text
+            - source: str (optional) - Source name
+            - metadata: Dict (optional) - Metadata
+        update_qnas: List of QnA pairs to update, each with:
+            - id: str/int - QnA ID to update
+            - questions: List[str] (optional) - New questions
+            - answer: str (optional) - New answer
+            - metadata: Dict (optional) - New metadata
+        deployment_name: Deployment slot name (default: "production")
+        auto_deploy: Automatically deploy after changes (default: True)
+
+    Returns:
+        Dict with operation status
+
+    Example:
+        >>> result = update_and_deploy(
+        ...     project_name="HRtest",
+        ...     add_qnas=[
+        ...         {
+        ...             "questions": ["What is the sick leave policy?"],
+        ...             "answer": "10 days per year.",
+        ...             "source": "HR_Policy"
+        ...         }
+        ...     ],
+        ...     update_qnas=[
+        ...         {
+        ...             "id": 1003,
+        ...             "answer": "Updated answer text"
+        ...         }
+        ...     ]
+        ... )
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    results = {
+        "project_name": project_name,
+        "added": 0,
+        "updated": 0,
+        "failed": 0,
+        "deployed": False,
+        "errors": []
+    }
+
+    try:
+        # Step 1: Add new QnA pairs
+        if add_qnas:
+            logger.info(f"[Update & Deploy] Adding {len(add_qnas)} new QnA pairs")
+            for idx, qna in enumerate(add_qnas):
+                questions = qna.get("questions", [])
+                answer = qna.get("answer", "")
+                source = qna.get("source", "Editorial")
+                metadata = qna.get("metadata")
+
+                if not questions or not answer:
+                    logger.warning(f"[Update & Deploy] Skipping add {idx + 1}: missing questions or answer")
+                    results["failed"] += 1
+                    results["errors"].append(f"Add {idx + 1}: Missing questions or answer")
+                    continue
+
+                add_result = add_qna(
+                    project_name=project_name,
+                    questions=questions,
+                    answer=answer,
+                    source=source,
+                    metadata=metadata
+                )
+
+                if "error" in add_result:
+                    logger.error(f"[Update & Deploy] Failed to add QnA {idx + 1}: {add_result['error']}")
+                    results["failed"] += 1
+                    results["errors"].append(f"Add {idx + 1}: {add_result['error']}")
+                else:
+                    results["added"] += 1
+                    logger.info(f"[Update & Deploy] Added QnA {idx + 1}")
+
+        # Step 2: Update existing QnA pairs
+        if update_qnas:
+            logger.info(f"[Update & Deploy] Updating {len(update_qnas)} QnA pairs")
+            for idx, qna in enumerate(update_qnas):
+                qna_id = qna.get("id")
+                questions = qna.get("questions")
+                answer = qna.get("answer")
+                metadata = qna.get("metadata")
+
+                if not qna_id:
+                    logger.warning(f"[Update & Deploy] Skipping update {idx + 1}: missing ID")
+                    results["failed"] += 1
+                    results["errors"].append(f"Update {idx + 1}: Missing QnA ID")
+                    continue
+
+                update_result = update_qna(
+                    project_name=project_name,
+                    qna_id=str(qna_id),
+                    questions=questions,
+                    answer=answer,
+                    metadata=metadata
+                )
+
+                if "error" in update_result:
+                    logger.error(f"[Update & Deploy] Failed to update QnA {qna_id}: {update_result['error']}")
+                    results["failed"] += 1
+                    results["errors"].append(f"Update {qna_id}: {update_result['error']}")
+                else:
+                    results["updated"] += 1
+                    logger.info(f"[Update & Deploy] Updated QnA {qna_id}")
+
+        # Step 3: Deploy if auto_deploy is enabled and changes were made
+        if auto_deploy and (results["added"] > 0 or results["updated"] > 0):
+            logger.info(f"[Update & Deploy] Deploying to '{deployment_name}'")
+            deploy_result = deploy_project(
+                project_name=project_name,
+                deployment_name=deployment_name
+            )
+
+            if "error" in deploy_result:
+                logger.error(f"[Update & Deploy] Deployment failed: {deploy_result['error']}")
+                results["errors"].append(f"Deployment failed: {deploy_result['error']}")
+                results["deployed"] = False
+            else:
+                results["deployed"] = True
+                logger.info(f"[Update & Deploy] Deployed successfully to '{deployment_name}'")
+        elif not auto_deploy:
+            logger.info("[Update & Deploy] Auto-deploy disabled, skipping deployment")
+        else:
+            logger.info("[Update & Deploy] No changes made, skipping deployment")
+
+        # Determine overall status
+        if results["failed"] > 0 and (results["added"] == 0 and results["updated"] == 0):
+            return {"error": "All operations failed", "details": results}
+        else:
+            return {"ok": True, "status": "completed", "details": results}
+
+    except Exception as exc:
+        logger.exception(f"[Update & Deploy] Unexpected error: {exc}")
+        results["errors"].append(f"Exception: {type(exc).__name__}: {exc}")
+        return {"error": "Operation failed", "details": results}
