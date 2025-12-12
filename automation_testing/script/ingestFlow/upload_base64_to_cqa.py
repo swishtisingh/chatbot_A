@@ -27,10 +27,7 @@ def _load_env(env_path: Optional[str] = None) -> dict[str, str]:
             load_dotenv()  # Load from current directory or environment
 
     cfg = {
-        "endpoint": "https://amr-jpeast-genai-hrchatbot-qna.cognitiveservices.azure.com/",
-        "key": "TLDvqiFxLWrW427lRRBVF5Y3NgrKdWAEzsJG1yIBVS2sz33orFdvJQQJ99BIACi0881XJ3w3AAAaACOGxQqO",
-        "project_en":  "HRBotEN",
-        "project_ja": "HRBotJP"
+        
     }
 
     missing = [name for name, value in cfg.items() if not value]
