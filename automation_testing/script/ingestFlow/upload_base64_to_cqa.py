@@ -27,7 +27,10 @@ def _load_env(env_path: Optional[str] = None) -> dict[str, str]:
             load_dotenv()  # Load from current directory or environment
 
     cfg = {
-        
+        "endpoint": "",
+        "key": "",
+        "project_en":  "",
+        "project_ja": ""
     }
 
     missing = [name for name, value in cfg.items() if not value]
