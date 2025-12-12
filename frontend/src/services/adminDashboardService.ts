@@ -287,6 +287,11 @@ export interface GetAllChatsResponse {
     created_at?: string;
     positive_ratings?: number;
     negative_ratings?: number;
+    failed_message_count?: number;
+    session_id?: string;
+    session_date?: string;
+    positive_feedback?: number;
+    negative_feedback?: number;
   }>;
 }
 
@@ -422,6 +427,90 @@ export async function exportMessages({ session_id, adminEmail, lang, fileName }:
   const disposition = res.headers.get('content-disposition') || '';
   const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
   const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'messages_export.xlsx');
+  a.download = resolvedName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+// Export failed sessions (sessions with failed messages)
+export async function exportFailedSessions({ adminEmail, user_id, lang, from_date, to_date, fileName }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string; fileName?: string }): Promise<void> {
+  const userIdPart = user_id ? `user_id=${encodeURIComponent(user_id)}` : '';
+  const langPart = lang && lang !== 'all' ? `lang=${encodeURIComponent(lang)}` : '';
+  const fromPart = from_date ? `from_date=${encodeURIComponent(from_date)}` : '';
+  const toPart = to_date ? `to_date=${encodeURIComponent(to_date)}` : '';
+
+  const queryParams = [userIdPart, langPart, fromPart, toPart].filter(Boolean).join('&');
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_failed_sessions${queryParams ? `?${queryParams}` : ''}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export failed sessions: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'failed_sessions_export.xlsx');
+  a.download = resolvedName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+// Export all failed messages (across all sessions)
+export async function exportFailedMessages({ adminEmail, user_id, lang, from_date, to_date, fileName }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string; fileName?: string }): Promise<void> {
+  const userIdPart = user_id ? `user_id=${encodeURIComponent(user_id)}` : '';
+  const langPart = lang && lang !== 'all' ? `lang=${encodeURIComponent(lang)}` : '';
+  const fromPart = from_date ? `from_date=${encodeURIComponent(from_date)}` : '';
+  const toPart = to_date ? `to_date=${encodeURIComponent(to_date)}` : '';
+
+  const queryParams = [userIdPart, langPart, fromPart, toPart].filter(Boolean).join('&');
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_failed_messages${queryParams ? `?${queryParams}` : ''}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export failed messages: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'failed_messages_export.xlsx');
+  a.download = resolvedName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+// Export failed messages for a specific session
+export async function exportFailedMessagesBySession({ session_id, adminEmail, lang, fileName }: { session_id: string; adminEmail: string; lang?: string; fileName?: string }): Promise<void> {
+  const langPart = lang ? `&lang=${encodeURIComponent(lang)}` : '';
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_failed_messages_by_session?session_id=${encodeURIComponent(session_id)}${langPart}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export failed messages by session: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'failed_messages_export.xlsx');
   a.download = resolvedName;
   a.click();
   URL.revokeObjectURL(urlObject);

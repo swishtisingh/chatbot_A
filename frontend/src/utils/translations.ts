@@ -166,6 +166,11 @@ export const translations = {
 
     // Common
     exportButton: "Export",
+    exportAllConversations: "Export All Conversations",
+    exportFailedSessions: "Export Failed Chats",
+    exportFailedMessages: "Export Failed Messages",
+    exportAllMessages: "Export All Messages",
+    failedMessages: "Failed Messages",
 
     // Conversation Detail
     conversation: "Conversation",
@@ -408,6 +413,11 @@ export const translations = {
 
     // Common
     exportButton: "抽出",
+    exportAllConversations: "すべての会話をエクスポート",
+    exportFailedSessions: "失敗したセッションをエクスポート",
+    exportFailedMessages: "失敗したメッセージをエクスポート",
+    exportAllMessages: "すべてのメッセージをエクスポート",
+    failedMessages: "失敗したメッセージ",
 
     // Conversation Detail
     conversation: "会話",

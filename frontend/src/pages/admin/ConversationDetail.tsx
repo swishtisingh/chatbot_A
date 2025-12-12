@@ -2,7 +2,7 @@ import React from "react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useSafeNavigate } from "@/components/SafeNavLink";
-import { getAllMessages, exportMessages, Message } from "../../services/adminDashboardService";
+import { getAllMessages, exportMessages, exportFailedMessagesBySession, Message } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
 import DataTable from "./components/DataTable";
 import { GoDownload } from "react-icons/go";
@@ -22,6 +22,7 @@ export default function ConversationDetail() {
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | 'all' |undefined>('all');
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
+  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
 
   // Get admin email from sessionStorage
   const adminEmail = getAdminEmail();
@@ -443,11 +444,14 @@ export default function ConversationDetail() {
     messages: conversation,
   }));
 
-  // Close dropdown on outside click
+  // Close dropdowns on outside click
   React.useEffect(() => {
     function handleClick(e: MouseEvent) {
       if (!(e.target as Element).closest('.sort-dropdown')) {
         setSortDropdownOpen(false);
+      }
+      if (!(e.target as Element).closest('.export-dropdown')) {
+        setExportDropdownOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClick);
@@ -478,21 +482,52 @@ export default function ConversationDetail() {
             {/* <div className="text-xs px-2 py-1 rounded-full border border-[#2F99B0] text-[#014554] bg-sky-50 sm:text-sm sm:px-3 sm:py-2 self-start">{t('chatId')}: #{chatId}</div> */}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 lg:flex-shrink-0">
-            <button
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
-              onClick={async () => {
-                if (!chatId) return;
-                setLoading(true);
-                try {
-                  await exportMessages({ session_id: String(chatId), adminEmail: adminEmail, lang: langCode });
-                } finally {
-                  setLoading(false);
-                }
-              }}
-            >
-              <GoDownload className="text-base" aria-hidden="true" />
-              {t('exportButton')}
-            </button>
+            <div className="relative export-dropdown">
+              <button
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95"
+                onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
+              >
+                <GoDownload className="text-base" aria-hidden="true" />
+                {t('exportButton')}
+                <ChevronDown className="w-4 h-4" />
+              </button>
+              {exportDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg z-10 min-w-[200px]">
+                  <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2"
+                    onClick={async () => {
+                      if (!chatId) return;
+                      setExportDropdownOpen(false);
+                      setLoading(true);
+                      try {
+                        await exportMessages({ session_id: String(chatId), adminEmail: adminEmail, lang: langCode });
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                  >
+                    <GoDownload className="text-base" />
+                    {t('exportAllMessages')}
+                  </button>
+                  <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2"
+                    onClick={async () => {
+                      if (!chatId) return;
+                      setExportDropdownOpen(false);
+                      setLoading(true);
+                      try {
+                        await exportFailedMessagesBySession({ session_id: String(chatId), adminEmail: adminEmail, lang: langCode });
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                  >
+                    <GoDownload className="text-base" />
+                    {t('exportFailedMessages')}
+                  </button>
+                </div>
+              )}
+            </div>
             {/* <div className="relative sort-dropdown">
               <button 
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-gray-200 text-slate-700 px-4 py-2 text-sm hover:bg-gray-50 w-full sm:w-auto"
