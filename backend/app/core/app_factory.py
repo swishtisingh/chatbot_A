@@ -22,6 +22,7 @@ from app.core.settings import (
     AZURE_QNA_KEY,
     AZURE_QNA_PROJECT_EN,
     AZURE_QNA_PROJECT_JP,
+    SUGGEST_SOURCE,
     BASE_DIR,
     CONFIDENCE_THRESHOLD,
     DEFAULT_LANG,
@@ -54,6 +55,7 @@ else:
     load_dotenv()
 
 RAG_DEBUG = os.getenv("RAG_DEBUG", "0") == "1"
+USE_QNA_SUGGEST = SUGGEST_SOURCE == "qna"
 
 
 def _truncate(obj, maxlen=1200):
@@ -224,10 +226,16 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     def _load_suggest():
         try:
-            if SUGGEST_TSV_EN:
-                suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
-            if SUGGEST_TSV_JP:
-                suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
+            if USE_QNA_SUGGEST:
+                if AZURE_QNA_PROJECT_EN:
+                    suggest_index.load_qna(AZURE_QNA_PROJECT_EN, "en")
+                if AZURE_QNA_PROJECT_JP:
+                    suggest_index.load_qna(AZURE_QNA_PROJECT_JP, "ja")
+            else:
+                if SUGGEST_TSV_EN:
+                    suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
+                if SUGGEST_TSV_JP:
+                    suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
         except Exception as e:
             print("[startup] suggest load error:", e)
 

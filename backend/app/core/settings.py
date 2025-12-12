@@ -31,6 +31,8 @@ ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*")
 
 SUGGEST_TSV_EN = _resolve(os.getenv("SUGGEST_TSV_EN", ""))
 SUGGEST_TSV_JP = _resolve(os.getenv("SUGGEST_TSV_JP", ""))
+SUGGEST_SOURCE = os.getenv("SUGGEST_SOURCE", "tsv").strip().lower()
+SUGGEST_QNA_REFRESH_SECONDS = int(os.getenv("SUGGEST_QNA_REFRESH_SECONDS", "30"))
 
 APP_VERSION = "2.1.0"
 
@@ -46,6 +48,8 @@ __all__ = [
     "BASE_DIR",
     "CONFIDENCE_THRESHOLD",
     "DEFAULT_LANG",
+    "SUGGEST_SOURCE",
+    "SUGGEST_QNA_REFRESH_SECONDS",
     "SUGGEST_TSV_EN",
     "SUGGEST_TSV_JP",
     "TOP_K",

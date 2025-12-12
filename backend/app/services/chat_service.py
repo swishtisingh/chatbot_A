@@ -12,7 +12,15 @@ from app.services.azure_qna import QnAError
 from app.services.sessions_service import resolve_ids
 from app.services.suggest import index as suggest_index
 from app.services.rag.rag_pipeline import get_answer_rag
-from app.core.settings import DEFAULT_LANG, SUGGEST_TSV_EN, SUGGEST_TSV_JP
+from app.core.settings import (
+    DEFAULT_LANG,
+    SUGGEST_TSV_EN,
+    SUGGEST_TSV_JP,
+    SUGGEST_SOURCE,
+    AZURE_QNA_PROJECT_EN,
+    AZURE_QNA_PROJECT_JP,
+    SUGGEST_QNA_REFRESH_SECONDS,
+)
 from app.schemas.chat import (
     AnswerResponse,
     AskRequest,
@@ -55,6 +63,7 @@ FALLBACK_PHRASES_JA = [
 CONFIDENCE_THRESHOLD_FAILED = 0.5
 _LOG_BODY_LIMIT = 800
 CQA_MIN_CONFIDENCE = float(os.getenv("CQA_CONFIDENCE_THRESHOLD", "0.4"))
+USE_QNA_SUGGEST = SUGGEST_SOURCE == "qna"
 
 
 def _is_fallback_answer(answer: str, confidence: float) -> bool:
@@ -344,6 +353,12 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
 def handle_suggest(q: str, lang: str, k: int = 5):
     l = normalize_lang(lang)
     try:
+        if USE_QNA_SUGGEST:
+            last_loaded = getattr(suggest_index, "last_loaded_at", {}).get(l, 0)
+            if time.time() - last_loaded > SUGGEST_QNA_REFRESH_SECONDS:
+                proj = AZURE_QNA_PROJECT_EN if l == "en" else AZURE_QNA_PROJECT_JP if l in {"ja", "jp"} else None
+                if proj:
+                    suggest_index.load_qna(proj, l)
         items = suggest_index.suggest(q, l, k)
     except Exception as e:
         return {"items": [], "error": f"suggest-failed: {type(e).__name__}: {e}", "lang": l}
@@ -351,10 +366,16 @@ def handle_suggest(q: str, lang: str, k: int = 5):
 
 
 def reload_suggest():
-    if SUGGEST_TSV_EN:
-        suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
-    if SUGGEST_TSV_JP:
-        suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
+    if USE_QNA_SUGGEST:
+        if AZURE_QNA_PROJECT_EN:
+            suggest_index.load_qna(AZURE_QNA_PROJECT_EN, "en")
+        if AZURE_QNA_PROJECT_JP:
+            suggest_index.load_qna(AZURE_QNA_PROJECT_JP, "ja")
+    else:
+        if SUGGEST_TSV_EN:
+            suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
+        if SUGGEST_TSV_JP:
+            suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
     return {
         "ok": True,
         "en_count": len(suggest_index.q_by_lang.get("en", [])),

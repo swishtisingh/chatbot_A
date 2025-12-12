@@ -1,6 +1,8 @@
-import csv, os
+import csv, os, time
 from rapidfuzz import fuzz
 from typing import Dict, List
+
+from app.services.azure_qna import list_qnas, QnAError
 
 MAX_ITEMS = int(os.getenv("SUGGEST_MAX_ITEMS", "20000"))
 TYPO_TOKEN_SCORE = int(os.getenv("SUGGEST_TYPO_SCORE", "85"))
@@ -32,6 +34,8 @@ STOPWORDS = {
 class SuggestIndex:
     def __init__(self):
         self.q_by_lang: Dict[str, List[str]] = {"en": [], "ja": []}
+        self.last_loaded_at: Dict[str, float] = {}
+        self.qna_signature: Dict[str, tuple[int, int]] = {}
 
 
     def load_tsv(self, path: str, lang: str):
@@ -49,6 +53,41 @@ class SuggestIndex:
                         break
         arr = sorted(set(arr))
         self.q_by_lang[lang] = arr
+
+
+    def load_qna(self, project_name: str, lang: str, top: int = 10000):
+        """Load suggestions from Azure QnA authoring data instead of TSV."""
+        if not project_name:
+            self.q_by_lang[lang] = []
+            return
+
+        result = list_qnas(project_name, top=top, skip=0)
+        if "error" in result:
+            raise QnAError(result.get("error") or "list_qnas_failed")
+
+        arr: list[str] = []
+        ids: list[int] = []
+        for item in result.get("value", []):
+            try:
+                if item.get("id") is not None:
+                    ids.append(int(item.get("id")))
+            except Exception:
+                pass
+            for q in item.get("questions") or []:
+                q_norm = (q or "").strip()
+                if q_norm:
+                    arr.append(q_norm)
+
+        new_sig = (len(ids), max(ids) if ids else 0)
+        existing_sig = self.qna_signature.get(lang)
+
+        arr = sorted(set(arr))[:MAX_ITEMS]
+
+        # Only replace cache if content signature changed; always bump timestamp
+        if existing_sig != new_sig:
+            self.q_by_lang[lang] = arr
+            self.qna_signature[lang] = new_sig
+        self.last_loaded_at[lang] = time.time()
 
 
     def _keywords(self, text: str) -> set[str]:
