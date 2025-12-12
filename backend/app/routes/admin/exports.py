@@ -9,7 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.utils.lang import normalize_lang
 from app.services.admin_service import admin_guard, resolve_user_id
 from app.utils.admin_utils import slugify_filename
-from app.services.user_manage import export_all_messages, export_all_sessions
+from app.services.user_manage import (
+    export_all_messages,
+    export_all_sessions,
+    export_failed_sessions,
+    export_failed_messages_all,
+    export_failed_messages_for_session,
+)
 from app.services.insights import Granularity, top_queries_rows
 
 router = APIRouter(tags=["admin"])
@@ -67,6 +73,113 @@ async def export_messages_to_csv(session_id: str, lang: str | None = Query(None,
     if lang_norm in {"ja", "jp", "en"}:
         name_parts.append(lang_norm)
     safe_name = "_".join(name_parts) + ".xlsx"
+    return Response(
+        content=xlsx_data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@router.get("/admin/export_failed_sessions")
+async def export_failed_sessions_to_csv(
+    user_id: str | None = Query(None, description="User email ID"),
+    lang: str | None = Query(None, description="en | ja | all"),
+    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    _: str = Depends(admin_guard),
+):
+    canon_uid: str | None = None
+    if user_id:
+        canon_uid = resolve_user_id(user_id)
+        if not canon_uid:
+            raise HTTPException(status_code=404, detail="user_not_found")
+
+    from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
+    to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
+
+    xlsx_data = export_failed_sessions(
+        user_id=canon_uid,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        lang=lang,
+    )
+
+    lang_norm = (lang or "en").strip().lower()
+    name_parts = ["failed_sessions"]
+    if lang_norm in {"ja", "jp", "en"}:
+        name_parts.append(lang_norm)
+    if user_id:
+        name_parts.append(slugify_filename(user_id, "user"))
+    if from_date:
+        name_parts.append(f"from_{from_date.isoformat()}")
+    if to_date:
+        name_parts.append(f"to_{to_date.isoformat()}")
+    safe_name = slugify_filename("_".join(name_parts), "failed_sessions_export") + ".xlsx"
+
+    return Response(
+        content=xlsx_data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@router.get("/admin/export_failed_messages")
+async def export_failed_messages_to_csv(
+    user_id: str | None = Query(None, description="User email ID"),
+    lang: str | None = Query(None, description="en | ja | all"),
+    from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    to_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
+    _: str = Depends(admin_guard),
+):
+    canon_uid: str | None = None
+    if user_id:
+        canon_uid = resolve_user_id(user_id)
+        if not canon_uid:
+            raise HTTPException(status_code=404, detail="user_not_found")
+
+    from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
+    to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
+
+    xlsx_data = export_failed_messages_all(
+        user_id=canon_uid,
+        from_dt=from_dt,
+        to_dt=to_dt,
+        lang=lang,
+    )
+
+    lang_norm = (lang or "en").strip().lower()
+    name_parts = ["failed_messages"]
+    if lang_norm in {"ja", "jp", "en"}:
+        name_parts.append(lang_norm)
+    if user_id:
+        name_parts.append(slugify_filename(user_id, "user"))
+    if from_date:
+        name_parts.append(f"from_{from_date.isoformat()}")
+    if to_date:
+        name_parts.append(f"to_{to_date.isoformat()}")
+    safe_name = slugify_filename("_".join(name_parts), "failed_messages_export") + ".xlsx"
+
+    return Response(
+        content=xlsx_data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@router.get("/admin/export_failed_messages_by_session")
+async def export_failed_messages_by_session(
+    session_id: str,
+    lang: str | None = Query(None, description="en | ja | all"),
+    _: str = Depends(admin_guard),
+):
+    xlsx_data = export_failed_messages_for_session(session_id=session_id, lang=lang)
+
+    lang_norm = (lang or "en").strip().lower()
+    name_parts = ["failed_messages", session_id]
+    if lang_norm in {"ja", "jp", "en"}:
+        name_parts.append(lang_norm)
+    safe_name = slugify_filename("_".join(name_parts), "failed_messages_export") + ".xlsx"
+
     return Response(
         content=xlsx_data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
