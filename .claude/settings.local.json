@@ -5,7 +5,9 @@
       "Bash(wmic process where \"commandline like ''''%python%'''' and commandline like ''''%uvicorn%''''\" get processid,commandline)",
       "Bash(findstr:*)",
       "Bash(python -c:*)",
-      "WebSearch"
+      "WebSearch",
+      "Bash(python test:*)",
+      "Bash(python3:*)"
     ],
     "deny": [],
     "ask": []

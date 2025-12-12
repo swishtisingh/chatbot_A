@@ -669,3 +669,371 @@ def _wait_for_operation(project_name: str, operation_url: str, max_wait: int = 6
             return {"error": f"Failed to check operation status: {resp.status_code}"}
 
     return {"error": "Operation timeout", "details": f"Operation did not complete within {max_wait} seconds"}
+
+
+def create_project(
+    project_name: str,
+    language: str = "en",
+    description: Optional[str] = None,
+    multilingualResource: bool = False,
+    settings: Optional[Dict] = None
+) -> Dict[str, Any]:
+    """
+    Create a new Azure Custom Question Answering project.
+
+    Args:
+        project_name: Unique project name
+        language: Language code (e.g., "en", "es", "fr")
+        description: Optional project description
+        multilingualResource: Enable multilingual support
+        settings: Optional project settings dict with:
+            - defaultAnswer: Default answer when no match found
+
+    Returns:
+        Dict with creation status
+
+    Example:
+        >>> result = create_project(
+        ...     project_name="HRTest",
+        ...     language="en",
+        ...     description="HR Knowledge Base",
+        ...     settings={"defaultAnswer": "I don't have an answer for that."}
+        ... )
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    try:
+        endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
+        key = os.getenv("AZURE_LANGUAGE_KEY") or os.getenv("AZURE_QNA_KEY", "")
+
+        if not endpoint or not key:
+            return {"error": "Missing AZURE_QNA_ENDPOINT or AZURE_LANGUAGE_KEY/AZURE_QNA_KEY"}
+
+        # PUT {endpoint}/language/query-knowledgebases/projects/{projectName}?api-version=2021-10-01
+        url = f"{endpoint}/language/query-knowledgebases/projects/{project_name}"
+        headers = {
+            "Ocp-Apim-Subscription-Key": key,
+            "Content-Type": "application/json",
+        }
+        params = {"api-version": "2021-10-01"}
+
+        # Build project configuration
+        project_config: Dict[str, Any] = {
+            "language": language,
+            "multilingualResource": multilingualResource,
+        }
+
+        if description:
+            project_config["description"] = description
+
+        if settings:
+            project_config["settings"] = settings
+        else:
+            project_config["settings"] = {
+                "defaultAnswer": "No answer found for your question."
+            }
+
+        logger.info(f"[Azure QnA] Creating project: {project_name}")
+        logger.info(f"[Azure QnA] Config: {project_config}")
+
+        resp = requests.put(url, headers=headers, json=project_config, params=params, timeout=30.0)
+        logger.info(f"[Azure QnA] Response status: {resp.status_code}")
+
+        if resp.status_code in (200, 201):
+            logger.info(f"[Azure QnA] Project created successfully: {project_name}")
+            return {"ok": True, "status": "created", "project_name": project_name}
+
+        error_text = resp.text[:1000] if resp.text else "No error details"
+        logger.error(f"[Azure QnA] Create project failed: {resp.status_code}, response={error_text}")
+        return {"error": f"Failed to create project: {resp.status_code}", "details": error_text}
+
+    except requests.exceptions.RequestException as req_err:
+        logger.error(f"[Azure QnA] Request exception: {req_err}")
+        return {"error": f"Request failed: {req_err}"}
+    except Exception as exc:
+        logger.exception(f"[Azure QnA] Unexpected error: {exc}")
+        return {"error": f"Create project failed: {type(exc).__name__}: {exc}"}
+
+
+def deploy_project(
+    project_name: str,
+    deployment_name: str = "production"
+) -> Dict[str, Any]:
+    """
+    Deploy a Custom Question Answering project to production or a named deployment.
+
+    This moves the project from the test index to the specified deployment index
+    in Azure Search, making it available for querying via the runtime API.
+
+    Args:
+        project_name: Azure QnA project name
+        deployment_name: Deployment slot name (default: "production")
+
+    Returns:
+        Dict with deployment status
+
+    Example:
+        >>> result = deploy_project(
+        ...     project_name="HRTest",
+        ...     deployment_name="production"
+        ... )
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    try:
+        endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
+        key = os.getenv("AZURE_LANGUAGE_KEY") or os.getenv("AZURE_QNA_KEY", "")
+
+        if not endpoint or not key:
+            return {"error": "Missing AZURE_QNA_ENDPOINT or AZURE_LANGUAGE_KEY/AZURE_QNA_KEY"}
+
+        # PUT {endpoint}/language/query-knowledgebases/projects/{projectName}/deployments/{deploymentName}?api-version=2021-10-01
+        url = f"{endpoint}/language/query-knowledgebases/projects/{project_name}/deployments/{deployment_name}"
+        headers = {
+            "Ocp-Apim-Subscription-Key": key,
+            "Content-Type": "application/json",
+        }
+        params = {"api-version": "2021-10-01"}
+
+        logger.info(f"[Azure QnA] Deploying project '{project_name}' to '{deployment_name}'")
+
+        resp = requests.put(url, headers=headers, params=params, timeout=120.0)
+        logger.info(f"[Azure QnA] Response status: {resp.status_code}")
+
+        if resp.status_code in (200, 201, 202):
+            # Check for operation-location header for async deployment
+            operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+
+            if operation_location:
+                logger.info(f"[Azure QnA] Async deployment started: {operation_location}")
+                # Wait for deployment to complete (may take a while)
+                result = _wait_for_operation(project_name, operation_location, max_wait=180)
+                if result.get("ok"):
+                    logger.info(f"[Azure QnA] Project deployed successfully to '{deployment_name}'")
+                return result
+            else:
+                # Sync deployment completed
+                logger.info(f"[Azure QnA] Project deployed successfully to '{deployment_name}' (sync)")
+                return {"ok": True, "status": "deployed", "deployment_name": deployment_name}
+
+        error_text = resp.text[:1000] if resp.text else "No error details"
+        logger.error(f"[Azure QnA] Deploy failed: {resp.status_code}, response={error_text}")
+        return {"error": f"Failed to deploy project: {resp.status_code}", "details": error_text}
+
+    except requests.exceptions.RequestException as req_err:
+        logger.error(f"[Azure QnA] Request exception: {req_err}")
+        return {"error": f"Request failed: {req_err}"}
+    except Exception as exc:
+        logger.exception(f"[Azure QnA] Unexpected error: {exc}")
+        return {"error": f"Deploy project failed: {type(exc).__name__}: {exc}"}
+
+
+def get_project_details(project_name: str) -> Dict[str, Any]:
+    """
+    Get details of an Azure Custom Question Answering project.
+
+    Args:
+        project_name: Azure QnA project name
+
+    Returns:
+        Dict with project details or error
+
+    Example:
+        >>> result = get_project_details("HRTest")
+        >>> print(result)
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    try:
+        endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
+        key = os.getenv("AZURE_LANGUAGE_KEY") or os.getenv("AZURE_QNA_KEY", "")
+
+        if not endpoint or not key:
+            return {"error": "Missing AZURE_QNA_ENDPOINT or AZURE_LANGUAGE_KEY/AZURE_QNA_KEY"}
+
+        # GET {endpoint}/language/query-knowledgebases/projects/{projectName}?api-version=2021-10-01
+        url = f"{endpoint}/language/query-knowledgebases/projects/{project_name}"
+        headers = {
+            "Ocp-Apim-Subscription-Key": key,
+            "Content-Type": "application/json",
+        }
+        params = {"api-version": "2021-10-01"}
+
+        logger.info(f"[Azure QnA] Getting project details: {project_name}")
+
+        resp = requests.get(url, headers=headers, params=params, timeout=30.0)
+        logger.info(f"[Azure QnA] Response status: {resp.status_code}")
+
+        if resp.status_code == 200:
+            project_info = resp.json()
+            logger.info(f"[Azure QnA] Project details retrieved successfully")
+            return {"ok": True, "project": project_info}
+
+        if resp.status_code == 404:
+            return {"error": f"Project '{project_name}' not found"}
+
+        error_text = resp.text[:1000] if resp.text else "No error details"
+        logger.error(f"[Azure QnA] Get project failed: {resp.status_code}, response={error_text}")
+        return {"error": f"Failed to get project details: {resp.status_code}", "details": error_text}
+
+    except requests.exceptions.RequestException as req_err:
+        logger.error(f"[Azure QnA] Request exception: {req_err}")
+        return {"error": f"Request failed: {req_err}"}
+    except Exception as exc:
+        logger.exception(f"[Azure QnA] Unexpected error: {exc}")
+        return {"error": f"Get project details failed: {type(exc).__name__}: {exc}"}
+
+
+def deploy_qna_workflow(
+    project_name: str,
+    create_if_not_exists: bool = True,
+    language: str = "en",
+    description: Optional[str] = None,
+    qna_pairs: Optional[List[Dict]] = None,
+    deployment_name: str = "production"
+) -> Dict[str, Any]:
+    """
+    Complete workflow to deploy an Azure Custom Question Answering project.
+
+    This function:
+    1. Checks if project exists (creates if needed)
+    2. Adds QnA pairs if provided
+    3. Deploys to specified deployment slot
+
+    Args:
+        project_name: Azure QnA project name
+        create_if_not_exists: Create project if it doesn't exist
+        language: Language code (e.g., "en", "es", "fr")
+        description: Optional project description
+        qna_pairs: Optional list of QnA pairs to add, each with:
+            - questions: List[str] - Question variations
+            - answer: str - Answer text
+            - source: str (optional) - Source name
+            - metadata: Dict (optional) - Metadata
+        deployment_name: Deployment slot name (default: "production")
+
+    Returns:
+        Dict with deployment status and details
+
+    Example:
+        >>> result = deploy_qna_workflow(
+        ...     project_name="HRTest",
+        ...     description="HR Knowledge Base",
+        ...     qna_pairs=[
+        ...         {
+        ...             "questions": ["What is the leave policy?"],
+        ...             "answer": "Employees get 20 days of annual leave.",
+        ...             "source": "HR_Policy"
+        ...         }
+        ...     ],
+        ...     deployment_name="production"
+        ... )
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    workflow_steps = []
+
+    try:
+        # Step 1: Check if project exists
+        logger.info(f"[Deploy Workflow] Step 1: Checking if project '{project_name}' exists")
+        project_details = get_project_details(project_name)
+
+        if "error" in project_details:
+            if "not found" in project_details.get("error", "").lower():
+                if create_if_not_exists:
+                    # Create project
+                    logger.info(f"[Deploy Workflow] Project not found, creating new project")
+                    create_result = create_project(
+                        project_name=project_name,
+                        language=language,
+                        description=description
+                    )
+
+                    if "error" in create_result:
+                        return {"error": "Failed to create project", "details": create_result}
+
+                    workflow_steps.append({"step": "create_project", "status": "success"})
+                else:
+                    return {"error": f"Project '{project_name}' does not exist and create_if_not_exists=False"}
+            else:
+                return {"error": "Failed to check project", "details": project_details}
+        else:
+            workflow_steps.append({"step": "check_project", "status": "exists"})
+            logger.info(f"[Deploy Workflow] Project '{project_name}' already exists")
+
+        # Step 2: Add QnA pairs if provided
+        if qna_pairs:
+            logger.info(f"[Deploy Workflow] Step 2: Adding {len(qna_pairs)} QnA pairs")
+            added_count = 0
+            failed_count = 0
+
+            for idx, qna in enumerate(qna_pairs):
+                questions = qna.get("questions", [])
+                answer = qna.get("answer", "")
+                source = qna.get("source", "Editorial")
+                metadata = qna.get("metadata")
+
+                if not questions or not answer:
+                    logger.warning(f"[Deploy Workflow] Skipping QnA {idx + 1}: missing questions or answer")
+                    failed_count += 1
+                    continue
+
+                add_result = add_qna(
+                    project_name=project_name,
+                    questions=questions,
+                    answer=answer,
+                    source=source,
+                    metadata=metadata
+                )
+
+                if "error" in add_result:
+                    logger.error(f"[Deploy Workflow] Failed to add QnA {idx + 1}: {add_result['error']}")
+                    failed_count += 1
+                else:
+                    added_count += 1
+
+            workflow_steps.append({
+                "step": "add_qnas",
+                "status": "completed",
+                "added": added_count,
+                "failed": failed_count
+            })
+            logger.info(f"[Deploy Workflow] Added {added_count} QnA pairs, {failed_count} failed")
+
+        # Step 3: Deploy to production
+        logger.info(f"[Deploy Workflow] Step 3: Deploying to '{deployment_name}'")
+        deploy_result = deploy_project(
+            project_name=project_name,
+            deployment_name=deployment_name
+        )
+
+        if "error" in deploy_result:
+            workflow_steps.append({"step": "deploy", "status": "failed"})
+            return {
+                "error": "Deployment failed",
+                "details": deploy_result,
+                "workflow_steps": workflow_steps
+            }
+
+        workflow_steps.append({"step": "deploy", "status": "success"})
+
+        logger.info(f"[Deploy Workflow] Workflow completed successfully")
+
+        return {
+            "ok": True,
+            "status": "deployed",
+            "project_name": project_name,
+            "deployment_name": deployment_name,
+            "workflow_steps": workflow_steps
+        }
+
+    except Exception as exc:
+        logger.exception(f"[Deploy Workflow] Unexpected error: {exc}")
+        return {
+            "error": f"Workflow failed: {type(exc).__name__}: {exc}",
+            "workflow_steps": workflow_steps
+        }
