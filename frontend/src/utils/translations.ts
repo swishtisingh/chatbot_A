@@ -230,7 +230,7 @@ export const translations = {
     failedToDeleteQna: "Failed to delete QnA",
     failedToLoadQnaPairs: "Failed to load QnA pairs",
     moreQuestions: "more",
-    editQnaPair: "Edit QnA Pair",
+    editQnaPair: "Edit QnA",
     addQnaPair: "Add QnA",
     addQuestionVariation: "Add a question variation...",
     add: "Add",
