@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.services.admin_service import admin_guard, super_guard
-from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna
+from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 
@@ -227,6 +227,19 @@ def patch_qna(
                 detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
             )
         
+        # Deploy project after successful update
+        logger.info(f"[Admin QnA] QnA updated successfully, deploying project: {project_name}")
+        deploy_result = deploy_project(project_name=project_name, deployment_name="production")
+        
+        if "error" in deploy_result:
+            # Log deployment error but don't fail the update operation
+            logger.warning(f"[Admin QnA] Deployment failed after update: {deploy_result.get('error')}")
+            # Still return success for the update, but include deployment warning
+            result["deployment_warning"] = f"Update succeeded but deployment failed: {deploy_result.get('error')}"
+        else:
+            logger.info(f"[Admin QnA] Project deployed successfully after update")
+            result["deployed"] = True
+        
         return result
     except HTTPException:
         raise
@@ -276,6 +289,19 @@ def create_qna(
                 detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
             )
         
+        # Deploy project after successful add
+        logger.info(f"[Admin QnA] QnA added successfully, deploying project: {project_name}")
+        deploy_result = deploy_project(project_name=project_name, deployment_name="production")
+        
+        if "error" in deploy_result:
+            # Log deployment error but don't fail the add operation
+            logger.warning(f"[Admin QnA] Deployment failed after add: {deploy_result.get('error')}")
+            # Still return success for the add, but include deployment warning
+            result["deployment_warning"] = f"Add succeeded but deployment failed: {deploy_result.get('error')}"
+        else:
+            logger.info(f"[Admin QnA] Project deployed successfully after add")
+            result["deployed"] = True
+        
         return result
     except HTTPException:
         raise
@@ -312,6 +338,19 @@ def remove_qna(
                 status_code=500,
                 detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
             )
+        
+        # Deploy project after successful delete
+        logger.info(f"[Admin QnA] QnA deleted successfully, deploying project: {project_name}")
+        deploy_result = deploy_project(project_name=project_name, deployment_name="production")
+        
+        if "error" in deploy_result:
+            # Log deployment error but don't fail the delete operation
+            logger.warning(f"[Admin QnA] Deployment failed after delete: {deploy_result.get('error')}")
+            # Still return success for the delete, but include deployment warning
+            result["deployment_warning"] = f"Delete succeeded but deployment failed: {deploy_result.get('error')}"
+        else:
+            logger.info(f"[Admin QnA] Project deployed successfully after delete")
+            result["deployed"] = True
         
         return result
     except HTTPException:
