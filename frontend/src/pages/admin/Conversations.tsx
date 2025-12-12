@@ -679,7 +679,7 @@ export default function Conversations() {
                     <GoDownload className="text-base" />
                     {t("exportFailedSessions")}
                   </button>
-                  <button
+                  {/* <button
                     className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2"
                     onClick={async () => {
                       setExportDropdownOpen(false);
@@ -709,7 +709,7 @@ export default function Conversations() {
                   >
                     <GoDownload className="text-base" />
                     {t("exportFailedMessages")}
-                  </button>
+                  </button> */}
                 </div>
               )}
             </div>

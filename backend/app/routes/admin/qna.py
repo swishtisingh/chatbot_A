@@ -117,11 +117,31 @@ def get_qnas(
         
         all_qnas = result.get("value", [])
         
-        # Decode base64 answers and clean them
+        # Helper function to normalize metadata (Azure QnA may return it as list or dict)
+        def normalize_metadata(metadata):
+            """Convert metadata from list format to dict if needed."""
+            if not metadata:
+                return {}
+            if isinstance(metadata, dict):
+                return metadata
+            if isinstance(metadata, list):
+                # Convert list of {key, value} objects to dict
+                result_dict = {}
+                for item in metadata:
+                    if isinstance(item, dict) and "key" in item and "value" in item:
+                        result_dict[item["key"]] = item["value"]
+                return result_dict
+            return {}
+        
+        # Decode base64 answers and clean them, and normalize metadata
         for qna in all_qnas:
+            # Normalize metadata first
+            raw_metadata = qna.get("metadata", {})
+            metadata = normalize_metadata(raw_metadata)
+            qna["metadata"] = metadata  # Update with normalized metadata
+            
             if "answer" in qna:
                 answer = qna["answer"]
-                metadata = qna.get("metadata", {})
                 
                 # First decode base64 if metadata indicates it's encoded
                 decoded_answer = decode_base64_answer(answer, metadata)
@@ -168,6 +188,66 @@ def get_qnas(
                     filtered_qnas.append(qna)
             
             all_qnas = filtered_qnas
+        
+        # Sort by lastModified timestamp (if available) or ID in descending order (newest first)
+        # This ensures newly added and recently edited items appear at the top
+        qnas_with_timestamp = 0
+        qnas_by_id_only = 0
+        
+        def get_sort_key(qna):
+            # First priority: lastModified timestamp (for edited items)
+            metadata = qna.get("metadata", {})
+            if not isinstance(metadata, dict):
+                metadata = normalize_metadata(metadata)
+            
+            last_modified = metadata.get("lastModified")
+            if last_modified:
+                try:
+                    # Parse Unix timestamp (milliseconds since epoch) stored as string
+                    # Convert to int for numeric sorting - higher number = newer
+                    timestamp_ms = int(last_modified)
+                    return (1, timestamp_ms)  # Priority 1 = has timestamp
+                except (ValueError, TypeError):
+                    pass
+            
+            # Second priority: ID (for newly added items that haven't been edited)
+            qna_id = qna.get("id")
+            if qna_id is not None:
+                try:
+                    # Try to convert to int for numeric sorting
+                    id_value = int(qna_id)
+                    return (0, id_value)  # Priority 0 = ID only
+                except (ValueError, TypeError):
+                    # If it's a string or other type, try to extract number or use 0
+                    if isinstance(qna_id, str) and qna_id.isdigit():
+                        return (0, int(qna_id))
+            
+            return (0, 0)
+        
+        # Count QnAs with timestamps before sorting
+        for qna in all_qnas:
+            metadata = qna.get("metadata", {})
+            if not isinstance(metadata, dict):
+                metadata = normalize_metadata(metadata)
+            if metadata.get("lastModified"):
+                qnas_with_timestamp += 1
+            else:
+                qnas_by_id_only += 1
+        
+        # Sort in descending order (newest first)
+        all_qnas.sort(key=get_sort_key, reverse=True)
+        
+        # Log sorting results
+        first_3_ids = [q.get('id') for q in all_qnas[:3]]
+        first_3_metadata = []
+        for q in all_qnas[:3]:
+            meta = q.get("metadata", {})
+            if not isinstance(meta, dict):
+                meta = normalize_metadata(meta)
+            first_3_metadata.append(meta.get("lastModified", "none"))
+        
+        logger.info(f"[Admin QnA] Sorted {len(all_qnas)} QnAs - QnAs with lastModified: {qnas_with_timestamp}, by ID only: {qnas_by_id_only}")
+        logger.info(f"[Admin QnA] First 3 IDs: {first_3_ids}, their lastModified: {first_3_metadata}")
         
         # Get total count before pagination
         total_count = len(all_qnas)

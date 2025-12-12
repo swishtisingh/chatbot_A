@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { X } from "lucide-react";
+import ReactQuill from "react-quill";
+import "react-quill/dist/quill.snow.css";
 import { QnAPair } from "../../../services/adminDashboardService";
 import { decodeHtml64 } from "@/utils/html64Decoder";
 import { useTranslation } from "@/utils/translations";
@@ -43,6 +45,14 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
     setQuestions(questions.filter((_, i) => i !== index));
   };
 
+  // Helper function to check if HTML content is empty
+  const isHtmlEmpty = (html: string): boolean => {
+    if (!html) return true;
+    // Remove HTML tags and check if there's any text content
+    const textContent = html.replace(/<[^>]*>/g, "").trim();
+    return textContent.length === 0;
+  };
+
   const handleSave = async () => {
     // Filter out empty or whitespace-only questions
     const validQuestions = questions.filter(q => q.trim().length > 0);
@@ -51,22 +61,63 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
       alert(t("pleaseAddAtLeastOneQuestion"));
       return;
     }
-    if (!answer.trim()) {
+    if (isHtmlEmpty(answer)) {
       alert(t("pleaseProvideAnAnswer"));
       return;
     }
     setSaving(true);
     try {
-      // Pass only valid (non-empty) questions to the save handler
-      await onSave(validQuestions, answer.trim());
+      // ReactQuill outputs HTML, which is what Azure QnA expects
+      // Prepend <b>Q) {{input.text}}</b> to every answer before saving
+      let finalAnswer = answer.trim();
+      
+      // Remove the prefix if it already exists (to avoid duplicates)
+      finalAnswer = finalAnswer.replace(/<b>\s*Q\)\s*\{\{input\.text\}\}\s*<\/b>\s*/gi, '');
+      finalAnswer = finalAnswer.replace(/Q\)\s*\{\{input\.text\}\}\s*/gi, '');
+      
+      // Prepend the required prefix
+      const prefix = '<b>Q) {{input.text}}</b>';
+      finalAnswer = prefix + finalAnswer;
+      
+      await onSave(validQuestions, finalAnswer);
     } finally {
       setSaving(false);
     }
   };
 
+  // Configure ReactQuill toolbar
+  const quillModules = useMemo(() => ({
+    toolbar: {
+      container: [
+        [{ 'header': [1, 2, 3, false] }],
+        ['bold', 'italic', 'underline', 'strike'],
+        ['blockquote', 'code-block'],
+        [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+        [{ 'script': 'sub'}, { 'script': 'super' }],
+        [{ 'indent': '-1'}, { 'indent': '+1' }],
+        ['link'],
+        [{ 'color': [] }, { 'background': [] }],
+        [{ 'align': [] }],
+        ['clean']
+      ],
+    },
+  }), []);
+
+  const quillFormats = [
+    'header',
+    'bold', 'italic', 'underline', 'strike',
+    'blockquote', 'code-block',
+    'list', 'bullet',
+    'script',
+    'indent',
+    'link',
+    'color', 'background',
+    'align'
+  ];
+
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" style={{ overflow: 'visible' }}>
+      <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto" style={{ position: 'relative' }}>
         <div className="flex items-start justify-between p-6 border-b border-gray-200">
           <h2 className="text-xl font-semibold">{isEditMode ? t("editQnaPair") : t("addQnaPair")}</h2>
           <button
@@ -134,15 +185,24 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
             <label className="block text-sm font-medium text-gray-700 mb-2">
               {t("answer")} <span className="text-red-500">*</span>
             </label>
-            <textarea
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              rows={10}
-              className="w-full h-[250px] resize-none rounded-md border border-gray-200 px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500 font-mono text-sm"
-              placeholder={t("enterAnswerHtmlSupported")}
-            />
-            {/* <p className="mt-1 text-xs text-gray-500">
-              {t("htmlFormattingSupported")}
+            <div className="border border-gray-200 rounded-md bg-white" style={{ position: 'relative', overflow: 'visible' }}>
+              <ReactQuill
+                theme="snow"
+                value={answer}
+                onChange={setAnswer}
+                modules={quillModules}
+                formats={quillFormats}
+                placeholder={t("enterAnswerHtmlSupported")}
+                style={{ 
+                  height: '300px',
+                  display: 'flex',
+                  flexDirection: 'column'
+                }}
+                className="bg-white"
+              />
+            </div>
+            {/* <p className="mt-2 text-xs text-gray-500">
+              {t("htmlFormattingSupported") || "You can format text, add links, and use rich text formatting. The content will be saved as HTML."}
             </p> */}
           </div>
         </div>
@@ -157,7 +217,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
           </button>
           <button
             onClick={handleSave}
-            disabled={saving || questions.filter(q => q.trim().length > 0).length === 0 || !answer.trim()}
+            disabled={saving || questions.filter(q => q.trim().length > 0).length === 0 || isHtmlEmpty(answer)}
             className="px-4 py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {saving ? t("saving") : t("saveChanges")}

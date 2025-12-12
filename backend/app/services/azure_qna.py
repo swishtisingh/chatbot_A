@@ -333,11 +333,16 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
     import logging
     logger = logging.getLogger(__name__)
 
+    start_time = time.time()
+    logger.info(f"[Azure QnA] UPDATE API started: qna_id={qna_id}, project={project_name}")
+
     try:
         # Convert qna_id to int for comparison (Azure API uses integer IDs)
         try:
             qna_id_int = int(qna_id)
         except (ValueError, TypeError):
+            elapsed_time = time.time() - start_time
+            logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: Invalid QnA ID")
             return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
 
         # Try cache first (0ms)
@@ -351,6 +356,8 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
             list_result = list_qnas(project_name, top=10000, skip=0)
 
             if "error" in list_result:
+                elapsed_time = time.time() - start_time
+                logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: Failed to fetch QnA")
                 return {"error": f"Failed to fetch QnA for update: {list_result['error']}"}
 
             all_qnas = list_result.get("value", [])
@@ -366,7 +373,9 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
                     break
 
         if not existing_qna:
+            elapsed_time = time.time() - start_time
             logger.error(f"[Azure QnA] QnA with id {qna_id_int} not found in project {project_name}")
+            logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: QnA not found")
             return {"error": f"QnA with id {qna_id_int} not found in project {project_name}"}
 
         # Build update payload using JSON Patch format
@@ -375,7 +384,12 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
 
         # Get the answer to use (new or existing)
         final_answer = answer if answer is not None else existing_qna.get("answer")
-        final_metadata = metadata if metadata is not None else existing_qna.get("metadata", {})
+        final_metadata = metadata.copy() if metadata is not None else existing_qna.get("metadata", {}).copy()
+        
+        # Add lastModified timestamp to track when QnA was edited
+        # This helps sort edited items to the top of the list
+        # Use Unix timestamp (number as string) to avoid invalid characters (:, |) in Azure QnA metadata
+        final_metadata['lastModified'] = str(int(time.time() * 1000))  # milliseconds since epoch
 
         # Encode answer to base64 if it contains HTML/tables
         if answer is not None:
@@ -418,11 +432,13 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
             # Invalidate cache for this QnA
             _invalidate_cache(project_name, qna_id_int)
 
+            elapsed_time = time.time() - start_time
             # Check for operation-location header
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
                 logger.info(f"[Azure QnA] Async update operation started")
+                logger.info(f"[Azure QnA] UPDATE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
                 # Don't wait - return immediately
                 return {
                     "ok": True,
@@ -432,16 +448,23 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
                 }
             else:
                 # Sync operation
+                logger.info(f"[Azure QnA] UPDATE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
                 return {"ok": True, "status": "updated"}
 
+        elapsed_time = time.time() - start_time
         error_text = resp.text[:1000] if resp.text else "No error details"
         logger.error(f"[Azure QnA] Update failed: status={resp.status_code}, response={error_text}")
+        logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
         return {"error": f"Failed to update QnA: {resp.status_code}", "details": error_text}
     except requests.exceptions.RequestException as req_err:
+        elapsed_time = time.time() - start_time
         logger.error(f"[Azure QnA] Request exception: {req_err}")
+        logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: qna_id={qna_id}, project={project_name}")
         return {"error": f"Request failed: {req_err}"}
     except Exception as exc:
+        elapsed_time = time.time() - start_time
         logger.exception(f"[Azure QnA] Unexpected error: {exc}")
+        logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: qna_id={qna_id}, project={project_name}")
         return {"error": f"Update QnA failed: {type(exc).__name__}: {exc}"}
 
 
@@ -459,11 +482,16 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
     import logging
     logger = logging.getLogger(__name__)
 
+    start_time = time.time()
+    logger.info(f"[Azure QnA] DELETE API started: qna_id={qna_id}, project={project_name}")
+
     try:
         # Convert qna_id to int (Azure API uses integer IDs)
         try:
             qna_id_int = int(qna_id)
         except (ValueError, TypeError):
+            elapsed_time = time.time() - start_time
+            logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: Invalid QnA ID")
             return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
 
         # Try cache first (0ms)
@@ -477,6 +505,8 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
             list_result = list_qnas(project_name, top=10000, skip=0)
 
             if "error" in list_result:
+                elapsed_time = time.time() - start_time
+                logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: Failed to fetch QnA")
                 return {"error": f"Failed to fetch QnA for deletion: {list_result['error']}"}
 
             all_qnas = list_result.get("value", [])
@@ -490,6 +520,8 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
                     break
 
         if not existing_qna:
+            elapsed_time = time.time() - start_time
+            logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: QnA not found")
             return {"error": f"QnA with id {qna_id_int} not found in project {project_name}"}
 
         payload = [
@@ -516,11 +548,13 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
             # Invalidate cache for this QnA
             _invalidate_cache(project_name, qna_id_int)
 
+            elapsed_time = time.time() - start_time
             # Check for operation-location header
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
                 logger.info(f"[Azure QnA] Async delete operation started")
+                logger.info(f"[Azure QnA] DELETE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
                 # Don't wait - return immediately
                 return {
                     "ok": True,
@@ -529,16 +563,23 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
                     "operation_location": operation_location
                 }
             else:
+                logger.info(f"[Azure QnA] DELETE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
                 return {"ok": True, "status": "deleted"}
 
+        elapsed_time = time.time() - start_time
         error_text = resp.text[:1000] if resp.text else "No error details"
         logger.error(f"[Azure QnA] Delete failed: status={resp.status_code}, response={error_text}")
+        logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
         return {"error": f"Failed to delete QnA: {resp.status_code}", "details": error_text}
     except requests.exceptions.RequestException as req_err:
+        elapsed_time = time.time() - start_time
         logger.error(f"[Azure QnA] Request exception: {req_err}")
+        logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: qna_id={qna_id}, project={project_name}")
         return {"error": f"Request failed: {req_err}"}
     except Exception as exc:
+        elapsed_time = time.time() - start_time
         logger.exception(f"[Azure QnA] Unexpected error: {exc}")
+        logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: qna_id={qna_id}, project={project_name}")
         return {"error": f"Delete QnA failed: {type(exc).__name__}: {exc}"}
 
 
@@ -574,12 +615,19 @@ def add_qna(
     import logging
     logger = logging.getLogger(__name__)
 
+    start_time = time.time()
+    logger.info(f"[Azure QnA] ADD API started: project={project_name}, questions_count={len(questions) if questions else 0}")
+
     try:
         # Validate inputs
         if not questions or not isinstance(questions, list) or len(questions) == 0:
+            elapsed_time = time.time() - start_time
+            logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: Missing questions")
             return {"error": "At least one question is required"}
 
         if not answer or not isinstance(answer, str):
+            elapsed_time = time.time() - start_time
+            logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: Missing or invalid answer")
             return {"error": "Answer is required and must be a string"}
 
         # Truncate questions to 1,000 chars
@@ -596,6 +644,11 @@ def add_qna(
 
         if metadata is None:
             metadata = {}
+
+        # Add lastModified timestamp to track when QnA was created/edited
+        # This helps sort newly added and edited items to the top of the list
+        # Use Unix timestamp (number as string) to avoid invalid characters (:, |) in Azure QnA metadata
+        metadata['lastModified'] = str(int(time.time() * 1000))  # milliseconds since epoch
 
         # Mark if answer was base64 encoded
         if was_encoded:
@@ -626,11 +679,36 @@ def add_qna(
             logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
             if resp.status_code in (200, 202):
+                elapsed_time = time.time() - start_time
                 operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
                 if operation_location:
-                    # Don't wait for operation - return immediately
-                    logger.info(f"[Azure QnA] QnA add operation started (async)")
+                    # Wait briefly for async operation (8 seconds max) to reduce race conditions
+                    # If it takes longer, operation will complete in background
+                    logger.info(f"[Azure QnA] QnA add operation started (async), waiting up to 8s...")
+                    wait_result = _wait_for_operation(project_name, operation_location, max_wait=8)
+                    
+                    if "error" in wait_result:
+                        # If timeout, still return success - operation will complete in background
+                        # This prevents race conditions for most cases while keeping API responsive
+                        elapsed_time = time.time() - start_time
+                        if "timeout" in wait_result.get("error", "").lower():
+                            logger.warning(f"[Azure QnA] Add operation still processing (timeout after 8s), will complete in background")
+                        else:
+                            logger.warning(f"[Azure QnA] Add operation check failed, but operation may still succeed: {wait_result.get('error')}")
+                        
+                        logger.info(f"[Azure QnA] ADD API completed in {elapsed_time:.3f}s: project={project_name}, async=True")
+                        return {
+                            "ok": True,
+                            "status": "added",
+                            "async": True,
+                            "operation_location": operation_location,
+                            "warning": "Operation is processing in background"
+                        }
+                    
+                    elapsed_time = time.time() - start_time
+                    logger.info(f"[Azure QnA] QnA add operation completed successfully")
+                    logger.info(f"[Azure QnA] ADD API completed in {elapsed_time:.3f}s: project={project_name}, async=True")
                     return {
                         "ok": True,
                         "status": "added",
@@ -639,10 +717,13 @@ def add_qna(
                     }
                 else:
                     logger.info(f"[Azure QnA] QnA added successfully (sync)")
+                    logger.info(f"[Azure QnA] ADD API completed in {elapsed_time:.3f}s: project={project_name}, async=False")
                     return {"ok": True, "status": "added"}
 
+            elapsed_time = time.time() - start_time
             error_text = resp.text[:1000] if resp.text else "No error details"
             logger.error(f"[Azure QnA] Add failed: {resp.status_code}, response={error_text}")
+            logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: project={project_name}, status={resp.status_code}")
             return {"error": f"Failed to add QnA: {resp.status_code}", "details": error_text}
 
         else:
@@ -681,8 +762,10 @@ def add_qna(
                 resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=10.0)
 
                 if resp.status_code not in (200, 202):
+                    elapsed_time = time.time() - start_time
                     error_text = resp.text[:1000] if resp.text else "No error details"
                     logger.error(f"[Azure QnA] Chunk {chunk_index + 1} failed: {resp.status_code}")
+                    logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: project={project_name}, chunk={chunk_index + 1}")
                     return {"error": f"Failed to add chunk {chunk_index + 1}: {resp.status_code}", "details": error_text}
 
                 operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
@@ -691,14 +774,20 @@ def add_qna(
                 if operation_location:
                     logger.info(f"[Azure QnA] Chunk {chunk_index + 1} operation started (async)")
 
+            elapsed_time = time.time() - start_time
             logger.info(f"[Azure QnA] All {len(chunks)} chunks submitted successfully")
+            logger.info(f"[Azure QnA] ADD API completed in {elapsed_time:.3f}s: project={project_name}, chunks={len(chunks)}, async=True")
             return {"ok": True, "status": "added", "chunks": len(chunks), "async": True}
 
     except requests.exceptions.RequestException as req_err:
+        elapsed_time = time.time() - start_time
         logger.error(f"[Azure QnA] Request exception: {req_err}")
+        logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: project={project_name}, exception=RequestException")
         return {"error": f"Request failed: {req_err}"}
     except Exception as exc:
+        elapsed_time = time.time() - start_time
         logger.exception(f"[Azure QnA] Unexpected error: {exc}")
+        logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: project={project_name}, exception={type(exc).__name__}")
         return {"error": f"Add QnA failed: {type(exc).__name__}: {exc}"}
 
 
@@ -720,6 +809,10 @@ def _wait_for_operation(project_name: str, operation_url: str, max_wait: int = 6
     headers = _get_authoring_headers()
 
     start_time = time.time()
+    # Use shorter polling interval initially, then increase
+    poll_interval = 1  # Start with 1 second
+    last_status = None
+    
     while time.time() - start_time < max_wait:
         resp = requests.get(operation_url, headers=headers, timeout=10.0)
 
@@ -727,19 +820,24 @@ def _wait_for_operation(project_name: str, operation_url: str, max_wait: int = 6
             result = resp.json()
             status = result.get("status", "").lower()
 
-            logger.info(f"[Azure QnA] Operation status: {status}")
+            # Only log status changes to reduce log noise
+            if status != last_status:
+                logger.info(f"[Azure QnA] Operation status: {status}")
+                last_status = status
 
             if status == "succeeded":
                 return {"ok": True, "status": "succeeded", "result": result}
             elif status in ("failed", "cancelled"):
                 return {"error": f"Operation {status}", "details": result.get("errors", [])}
             elif status in ("notstarted", "running"):
-                # Still processing, wait and retry
-                time.sleep(2)
+                # Still processing, wait and retry with adaptive interval
+                time.sleep(poll_interval)
+                # Increase interval slightly over time (max 3 seconds)
+                poll_interval = min(poll_interval + 0.5, 3)
             else:
                 # Unknown status
                 logger.warning(f"[Azure QnA] Unknown operation status: {status}")
-                time.sleep(2)
+                time.sleep(poll_interval)
         else:
             logger.error(f"[Azure QnA] Failed to check operation status: {resp.status_code}")
             return {"error": f"Failed to check operation status: {resp.status_code}"}
@@ -883,8 +981,9 @@ def deploy_project(
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
-                logger.info(f"[Azure QnA] Async deployment started")
-                # Don't wait - return immediately
+                # Don't wait for deployment - it can happen in background
+                # Deployment is not critical for the add operation to succeed
+                logger.info(f"[Azure QnA] Async deployment started (will complete in background)")
                 return {
                     "ok": True,
                     "status": "deployed",

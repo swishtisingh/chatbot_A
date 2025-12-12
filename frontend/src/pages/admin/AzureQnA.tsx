@@ -329,7 +329,7 @@ const AzureQnA: React.FC = () => {
           <DataTable
             columns={columns}
             rows={qnas}
-            initialSort={{ key: "questions", dir: "asc" }}
+            initialSort={{ key: null, dir: "asc" }}
             defaultPageSize={pageSize}
             onExport={{}}
             noDataText={t("noQnaPairsFound")}
