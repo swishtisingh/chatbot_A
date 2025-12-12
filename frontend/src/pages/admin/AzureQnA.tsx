@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { FiSearch } from "react-icons/fi";
 import { Pencil, Trash2, Plus } from "lucide-react";
 import DataTable from "./components/DataTable";
@@ -14,6 +15,22 @@ import { decodeHtml64 } from "@/utils/html64Decoder";
 const AzureQnA: React.FC = () => {
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
+  const navigate = useNavigate();
+  
+  // Check user role - only super_admin can access QNA Management
+  const userRole = sessionStorage.getItem('userRole');
+  
+  useEffect(() => {
+    if (userRole !== 'super_admin') {
+      console.log('AzureQnA - Access denied, redirecting to dashboard');
+      navigate('/admin/dashboard', { replace: true });
+    }
+  }, [userRole, navigate]);
+  
+  // Don't render content if user is not super_admin
+  if (userRole !== 'super_admin') {
+    return null;
+  }
   const [qnas, setQnas] = useState<QnAPair[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -9,6 +9,7 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { AuthProvider } from './auth/AuthContext';
 import RequireAdmin from './components/RequireAdmin';
+import RequireSuperAdmin from './components/RequireSuperAdmin';
 import AdminLayout from './components/AdminLayout';
 import DashboardPage from './pages/admin/Dashboard';
 import Users from './pages/admin/Users';
@@ -255,7 +256,14 @@ const App = () => {
                 <Route path="conversations" element={<Conversations />} />
                 <Route path="conversations/:chatId" element={<ConversationDetail />} />
                 <Route path="members" element={<Members />} />
-                <Route path="qna" element={<AzureQnA />} />
+                <Route 
+                  path="qna" 
+                  element={
+                    <RequireSuperAdmin>
+                      <AzureQnA />
+                    </RequireSuperAdmin>
+                  } 
+                />
               </Route>
             </Route>
 
