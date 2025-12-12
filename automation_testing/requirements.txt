@@ -1,5 +1,9 @@
 # HR Chatbot Automation Testing - Python Dependencies
 
+# Data handling
+pandas
+requests
+
 # Web automation
 selenium
 
