@@ -166,10 +166,10 @@ export const translations = {
 
     // Common
     exportButton: "Export",
-    exportAllConversations: "Export All Conversations",
+    exportAllConversations: "Export All Chats",
     exportFailedSessions: "Export Failed Chats",
-    exportFailedMessages: "Export Failed Messages",
-    exportAllMessages: "Export All Messages",
+    exportFailedMessages: "Export Failed Conversations",
+    exportAllMessages: "Export All Conversations",
     failedMessages: "Failed Messages",
 
     // Conversation Detail
