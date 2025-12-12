@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { FiSearch } from "react-icons/fi";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Plus } from "lucide-react";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import Snackbar from "./components/Snackbar";
 import QnAEditModal from "./components/QnAEditModal";
-import { getQnAs, updateQnA, deleteQnA, QnAPair } from "../../services/adminDashboardService";
+import { getQnAs, updateQnA, deleteQnA, addQnA, QnAPair } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
@@ -28,6 +28,39 @@ const AzureQnA: React.FC = () => {
 
   const adminEmail = getAdminEmail();
   const language = selectedLanguage === "Japanese" ? "ja" : "en";
+
+  // Helper function to parse and format error messages
+  const parseErrorMessage = (error: any, defaultMessage: string = t("invalidInput")): string => {
+    if (!error) return defaultMessage;
+    
+    const errorMessage = error.message || error.toString() || "";
+    
+    // Check for common validation errors and provide user-friendly messages
+    if (errorMessage.toLowerCase().includes("questions") && 
+        (errorMessage.toLowerCase().includes("should not be") || 
+         errorMessage.toLowerCase().includes("required") ||
+         errorMessage.toLowerCase().includes("empty"))) {
+      return t("questionsRequired");
+    }
+    if (errorMessage.toLowerCase().includes("answer") && 
+        (errorMessage.toLowerCase().includes("should not be") || 
+         errorMessage.toLowerCase().includes("required") ||
+         errorMessage.toLowerCase().includes("empty"))) {
+      return t("answerRequired");
+    }
+    if (errorMessage.includes("ValidationFailure") || errorMessage.includes("InvalidArgument")) {
+      return t("validationError");
+    }
+    
+    // If error message is too technical or contains status codes, show a generic message
+    if (errorMessage.includes("400") || errorMessage.includes("Invalid input") || 
+        errorMessage.includes("Details:") || errorMessage.includes("error")) {
+      return t("invalidInput");
+    }
+    
+    // Return the error message if it's user-friendly (short and readable), otherwise return generic message
+    return errorMessage.length > 100 || errorMessage.includes("{") ? t("invalidInput") : errorMessage;
+  };
 
   // Fetch QnAs when language or page changes
   useEffect(() => {
@@ -62,11 +95,16 @@ const AzureQnA: React.FC = () => {
       // Use totalCount from backend, which represents total records (not just current page)
       setTotalCount(response.totalCount || 0);
     } catch (err: any) {
-      setError(err.message || "Failed to load QnA pairs");
-      setSnackbar({ open: true, message: err.message || "Failed to load QnA pairs", variant: "error" });
+      setError(err.message || t("failedToLoadQnaPairs"));
+      setSnackbar({ open: true, message: err.message || t("failedToLoadQnaPairs"), variant: "error" });
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleAdd = () => {
+    setEditingQnA(null);
+    setIsEditModalOpen(true);
   };
 
   const handleEdit = (qna: QnAPair) => {
@@ -75,8 +113,32 @@ const AzureQnA: React.FC = () => {
   };
 
   const handleSaveEdit = async (questions: string[], answer: string) => {
-    if (!editingQnA) return;
+    if (!editingQnA) {
+      // Add mode
+      setLoading(true);
+      try {
+        await addQnA({
+          language,
+          questions,
+          answer,
+          adminEmail,
+        });
+        setSnackbar({ open: true, message: t("qnaAddedSuccessfully"), variant: "success" });
+        setIsEditModalOpen(false);
+        setEditingQnA(null);
+        // Reset to first page after add
+        setPage(1);
+        await fetchQnAs();
+      } catch (err: any) {
+        const errorMessage = parseErrorMessage(err, t("failedToAddQna"));
+        setSnackbar({ open: true, message: errorMessage, variant: "error" });
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
+    // Edit mode
     setLoading(true);
     try {
       await updateQnA({
@@ -86,14 +148,15 @@ const AzureQnA: React.FC = () => {
         answer,
         adminEmail,
       });
-      setSnackbar({ open: true, message: "QnA updated successfully", variant: "success" });
+      setSnackbar({ open: true, message: t("qnaUpdatedSuccessfully"), variant: "success" });
       setIsEditModalOpen(false);
       setEditingQnA(null);
       // Reset to first page after edit
       setPage(1);
       await fetchQnAs();
     } catch (err: any) {
-      setSnackbar({ open: true, message: err.message || "Failed to update QnA", variant: "error" });
+      const errorMessage = parseErrorMessage(err, t("failedToUpdateQna"));
+      setSnackbar({ open: true, message: errorMessage, variant: "error" });
     } finally {
       setLoading(false);
     }
@@ -107,13 +170,14 @@ const AzureQnA: React.FC = () => {
         language,
         adminEmail,
       });
-      setSnackbar({ open: true, message: "QnA deleted successfully", variant: "success" });
+      setSnackbar({ open: true, message: t("qnaDeletedSuccessfully"), variant: "success" });
       setDeleteConfirmId(null);
       // Reset to first page after delete
       setPage(1);
       await fetchQnAs();
     } catch (err: any) {
-      setSnackbar({ open: true, message: err.message || "Failed to delete QnA", variant: "error" });
+      const errorMessage = parseErrorMessage(err, t("failedToDeleteQna"));
+      setSnackbar({ open: true, message: errorMessage, variant: "error" });
     } finally {
       setLoading(false);
     }
@@ -122,7 +186,7 @@ const AzureQnA: React.FC = () => {
   const columns = [
     {
       key: "questions",
-      header: "Questions",
+      header: t("questions"),
       width: "min-w-[300px]",
       render: (row: QnAPair) => (
         <div className="space-y-1">
@@ -133,7 +197,7 @@ const AzureQnA: React.FC = () => {
           ))}
           {row.questions.length > 2 && (
             <div className="text-xs text-gray-500">
-              +{row.questions.length - 2} more
+              +{row.questions.length - 2} {t("moreQuestions")}
             </div>
           )}
         </div>
@@ -142,7 +206,7 @@ const AzureQnA: React.FC = () => {
     },
     {
       key: "answer",
-      header: "Answer",
+      header: t("answer"),
       width: "min-w-[400px]",
       render: (row: QnAPair) => {
         const decodedAnswer = decodeHtml64(row.answer);
@@ -169,7 +233,7 @@ const AzureQnA: React.FC = () => {
     // },
     {
       key: "action",
-      header: "Actions",
+      header: t("actions"),
       width: "min-w-[120px]",
       align: "text-right",
       render: (row: QnAPair) => (
@@ -177,14 +241,14 @@ const AzureQnA: React.FC = () => {
           <button
             onClick={() => handleEdit(row)}
             className="p-2 text-[#083F4B] hover:bg-gray-100 rounded-full transition-colors"
-            title="Edit"
+            title={t("edit")}
           >
             <Pencil className="w-4 h-4" />
           </button>
           <button
             onClick={() => setDeleteConfirmId(row.id)}
             className="p-2 text-red-600 hover:bg-red-50 rounded-full transition-colors"
-            title="Delete"
+            title={t("delete")}
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -198,31 +262,40 @@ const AzureQnA: React.FC = () => {
     <div className="p-6 h-full overflow-y-auto bg-white rounded-lg" style={{ scrollbarWidth: "none" }}>
       <div className="rounded-2xl border border-gray-200 bg-white">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-5">
-          <h2 className="text-2xl font-semibold">QNA Management</h2>
-          <div className="relative w-full sm:w-48">
-            <input
-              type="text"
-              placeholder="Search questions or answers..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-              }}
-              onKeyPress={(e) => {
-                if (e.key === "Enter") {
+          <h2 className="text-2xl font-semibold">{t("qnaManagement")}</h2>
+          <div className="flex items-center gap-3">
+            <div className="relative w-full sm:w-96">
+              <input
+                type="text"
+                placeholder={t("search")}
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                }}
+                onKeyPress={(e) => {
+                  if (e.key === "Enter") {
+                    setPage(1);
+                    fetchQnAs();
+                  }
+                }}
+                className="pl-3 pr-10 py-2 rounded-full border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] w-full"
+              />
+              <button
+                onClick={() => {
                   setPage(1);
                   fetchQnAs();
-                }
-              }}
-              className="pl-3 pr-10 py-2 rounded-full border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B8EA6] w-full"
-            />
+                }}
+                className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-[#083F4B] text-white hover:opacity-95"
+              >
+                <FiSearch className="w-4 h-4" />
+              </button>
+            </div>
             <button
-              onClick={() => {
-                setPage(1);
-                fetchQnAs();
-              }}
-              className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-[#083F4B] text-white hover:opacity-95"
+              onClick={handleAdd}
+              className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-5 py-2.5 text-sm hover:opacity-95"
             >
-              <FiSearch className="w-4 h-4" />
+              <Plus className="w-4 h-4" />
+              {t("addQnaPair")}
             </button>
           </div>
         </div>
@@ -242,7 +315,7 @@ const AzureQnA: React.FC = () => {
             initialSort={{ key: "questions", dir: "asc" }}
             defaultPageSize={pageSize}
             onExport={{}}
-            noDataText="No QnA pairs found"
+            noDataText={t("noQnaPairsFound")}
             page={page}
             setPage={setPage}
             totalPages={Math.max(1, Math.ceil(totalCount / pageSize))}
@@ -250,7 +323,7 @@ const AzureQnA: React.FC = () => {
         </div>
       </div>
 
-      {isEditModalOpen && editingQnA && (
+      {isEditModalOpen && (
         <QnAEditModal
           qna={editingQnA}
           onSave={handleSaveEdit}
@@ -258,35 +331,36 @@ const AzureQnA: React.FC = () => {
             setIsEditModalOpen(false);
             setEditingQnA(null);
           }}
+          selectedLanguage={selectedLanguage}
         />
       )}
 
       {deleteConfirmId && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-            <h3 className="text-lg font-semibold mb-4">Confirm Delete</h3>
+            <h3 className="text-lg font-semibold mb-4">{t("confirmDelete")}</h3>
             <p className="text-gray-600 mb-6">
-              Are you sure you want to delete this QnA pair? This action cannot be undone.
+              {t("deleteQnaConfirm")}
             </p>
             <div className="flex justify-end gap-3">
               <button
                 onClick={() => setDeleteConfirmId(null)}
                 className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
               >
-                Cancel
+                {t("cancel")}
               </button>
               <button
                 onClick={() => handleDelete(deleteConfirmId)}
                 className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700"
               >
-                Delete
+                {t("delete")}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {loading && <Loader message="Loading..." fullscreen />}
+      {loading && <Loader message={t("loading")} fullscreen />}
     </div>
   );
 };

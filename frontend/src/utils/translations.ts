@@ -205,7 +205,40 @@ export const translations = {
     // success : "Success"
     selectDateTO : "Please select To date as well.",
     selectDateFrom : "Please select From date as well.",
-    noQueryFound : "No queries found."
+    noQueryFound : "No queries found.",
+
+    // QNA Management
+    qnaManagement: "QNA Management",
+    questions: "Questions",
+    answer: "Answer",
+    actions: "Actions",
+    edit: "Edit",
+    search: "search",
+    noQnaPairsFound: "No QnA pairs found",
+    confirmDelete: "Confirm Delete",
+    deleteQnaConfirm: "Are you sure you want to delete this QnA pair? This action cannot be undone.",
+    qnaUpdatedSuccessfully: "QnA updated successfully",
+    failedToUpdateQna: "Failed to update QnA",
+    qnaAddedSuccessfully: "QnA added successfully",
+    failedToAddQna: "Failed to add QnA",
+    qnaDeletedSuccessfully: "QnA deleted successfully",
+    failedToDeleteQna: "Failed to delete QnA",
+    failedToLoadQnaPairs: "Failed to load QnA pairs",
+    moreQuestions: "more",
+    editQnaPair: "Edit QnA Pair",
+    addQnaPair: "Add QnA",
+    addQuestionVariation: "Add a question variation...",
+    add: "Add",
+    enterAnswerHtmlSupported: "Enter the answer...",
+    htmlFormattingSupported: "HTML formatting is supported. Use <br> for line breaks, <b> for bold, etc.",
+    saveChanges: "Save Changes",
+    saving: "Saving...",
+    pleaseAddAtLeastOneQuestion: "Please add at least one question",
+    pleaseProvideAnAnswer: "Please provide an answer",
+    questionsRequired: "At least one question is required",
+    answerRequired: "Answer is required",
+    invalidInput: "Invalid input. Please check your data and try again.",
+    validationError: "Validation error. Please ensure all fields are filled correctly."
 
   },
 
@@ -414,7 +447,40 @@ export const translations = {
     Remarks : "備考",
     selectDateTO : "終了日も選択してください。",
     selectDateFrom : "開始日も選択してください。",
-    noQueryFound : "クエリが見つかりません。"
+    noQueryFound : "クエリが見つかりません。",
+
+    // QNA Management
+    qnaManagement: "QNA管理",
+    questions: "質問",
+    answer: "回答",
+    actions: "アクション",
+    edit: "編集",
+    search: "検索",
+    noQnaPairsFound: "QnAペアが見つかりません",
+    confirmDelete: "削除の確認",
+    deleteQnaConfirm: "このQnAペアを削除してもよろしいですか？この操作は元に戻せません。",
+    qnaUpdatedSuccessfully: "QnAが正常に更新されました",
+    failedToUpdateQna: "QnAの更新に失敗しました",
+    qnaAddedSuccessfully: "QnAが正常に追加されました",
+    failedToAddQna: "QnAの追加に失敗しました",
+    qnaDeletedSuccessfully: "QnAが正常に削除されました",
+    failedToDeleteQna: "QnAの削除に失敗しました",
+    failedToLoadQnaPairs: "QnAペアの読み込みに失敗しました",
+    moreQuestions: "件以上",
+    editQnaPair: "QnAペアを編集",
+    addQnaPair: "QnAペアを追加",
+    addQuestionVariation: "質問のバリエーションを追加...",
+    add: "追加",
+    enterAnswerHtmlSupported: "回答を入力してください（HTML対応）...",
+    htmlFormattingSupported: "HTMLフォーマットがサポートされています。<br>で改行、<b>で太字などが使用できます。",
+    saveChanges: "変更を保存",
+    saving: "保存中...",
+    pleaseAddAtLeastOneQuestion: "少なくとも1つの質問を追加してください",
+    pleaseProvideAnAnswer: "回答を入力してください",
+    questionsRequired: "少なくとも1つの質問が必要です",
+    answerRequired: "回答が必要です",
+    invalidInput: "無効な入力です。データを確認してもう一度お試しください。",
+    validationError: "検証エラー。すべてのフィールドが正しく入力されていることを確認してください。"
     
  
   }

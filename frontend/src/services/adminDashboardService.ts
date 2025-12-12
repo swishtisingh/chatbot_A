@@ -582,8 +582,86 @@ export async function updateQnA(params: UpdateQnAParams): Promise<{ ok: boolean 
   });
   
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: `Failed to update QnA: ${res.status}` }));
-    throw new Error(error.detail || `Failed to update QnA: ${res.status}`);
+    let errorMessage = `Failed to update QnA: ${res.status}`;
+    try {
+      const error = await res.json();
+      // Handle Azure QnA error format: { error: { code, message, details: [...] } }
+      if (error.error) {
+        const details = error.error.details || [];
+        if (details.length > 0) {
+          // Extract the first detail message
+          errorMessage = details[0].message || error.error.message || errorMessage;
+        } else {
+          errorMessage = error.error.message || errorMessage;
+        }
+      } else if (error.detail) {
+        errorMessage = error.detail;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+    } catch (_) {
+      // If JSON parsing fails, use default message
+    }
+    const error = new Error(errorMessage) as Error & { status?: number; details?: any };
+    error.status = res.status;
+    throw error;
+  }
+  
+  return await res.json();
+}
+
+export interface AddQnAParams {
+  language?: string;
+  questions: string[];
+  answer: string;
+  source?: string;
+  metadata?: Record<string, any>;
+  adminEmail: string;
+}
+
+export async function addQnA(params: AddQnAParams): Promise<{ ok: boolean }> {
+  const { language = 'en', questions, answer, source, metadata, adminEmail } = params;
+  const url = `${API_BASE_URL}/admin/qna?language=${language}`;
+  
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      questions,
+      answer,
+      source,
+      metadata,
+    }),
+  });
+  
+  if (!res.ok) {
+    let errorMessage = `Failed to add QnA: ${res.status}`;
+    try {
+      const error = await res.json();
+      // Handle Azure QnA error format: { error: { code, message, details: [...] } }
+      if (error.error) {
+        const details = error.error.details || [];
+        if (details.length > 0) {
+          // Extract the first detail message
+          errorMessage = details[0].message || error.error.message || errorMessage;
+        } else {
+          errorMessage = error.error.message || errorMessage;
+        }
+      } else if (error.detail) {
+        errorMessage = error.detail;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+    } catch (_) {
+      // If JSON parsing fails, use default message
+    }
+    const error = new Error(errorMessage) as Error & { status?: number; details?: any };
+    error.status = res.status;
+    throw error;
   }
   
   return await res.json();

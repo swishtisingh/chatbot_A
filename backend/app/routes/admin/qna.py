@@ -1,20 +1,82 @@
 from __future__ import annotations
 
+import base64
+import logging
+import re
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.services.admin_service import admin_guard
-from app.services.azure_qna import list_qnas, update_qna, delete_qna
+from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(tags=["admin"])
+
+
+def decode_base64_answer(answer: str, metadata: Optional[dict] = None) -> str:
+    """
+    Decode base64-encoded answer if metadata indicates it's base64 encoded.
+    
+    Args:
+        answer: The answer text (may be base64 encoded)
+        metadata: Metadata dict that may contain 'base64_encoded' flag
+        
+    Returns:
+        Decoded HTML string if base64 encoded, otherwise original answer
+    """
+    if not answer:
+        return answer
+    
+    # Check if metadata indicates base64 encoding
+    is_base64_encoded = False
+    if metadata and isinstance(metadata, dict):
+        base64_flag = metadata.get("base64_encoded", "")
+        if base64_flag == "true" or base64_flag is True:
+            is_base64_encoded = True
+    
+    # Also check if answer looks like base64 (no HTML tags, base64-like string)
+    # Base64 strings are typically alphanumeric with +, /, = padding
+    looks_like_base64 = (
+        not ("<" in answer and ">" in answer) and  # No HTML tags
+        len(answer) > 20 and  # Reasonable length
+        all(c.isalnum() or c in "+/=" for c in answer.replace(" ", "").replace("\n", ""))  # Base64 chars
+    )
+    
+    if is_base64_encoded or looks_like_base64:
+        try:
+            # Try to decode base64
+            # Handle both "HTML64:" prefix and plain base64
+            b64_content = answer
+            if answer.startswith("HTML64:"):
+                b64_content = answer[len("HTML64:"):].strip()
+            
+            # Decode base64
+            html_bytes = base64.b64decode(b64_content)
+            html_str = html_bytes.decode("utf-8", errors="ignore")
+            logger.debug(f"[Admin QnA] Decoded base64 answer (length: {len(html_str)})")
+            return html_str
+        except Exception as e:
+            logger.warning(f"[Admin QnA] Failed to decode base64 answer: {e}")
+            # If decoding fails, return original
+            return answer
+    
+    return answer
 
 
 class UpdateQnARequest(BaseModel):
     questions: Optional[list[str]] = None
     answer: Optional[str] = None
+    metadata: Optional[dict] = None
+
+
+class AddQnARequest(BaseModel):
+    questions: list[str]
+    answer: str
+    source: Optional[str] = "Editorial"
     metadata: Optional[dict] = None
 
 
@@ -28,9 +90,6 @@ def get_qnas(
     _: str = Depends(admin_guard),
 ):
     """List QnA pairs from Azure QnA project with pagination and search."""
-    import logging
-    import re
-    logger = logging.getLogger(__name__)
     
     project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
     
@@ -58,12 +117,18 @@ def get_qnas(
         
         all_qnas = result.get("value", [])
         
-        # Clean answers to remove "Q) {{input.text}}" pattern
+        # Decode base64 answers and clean them
         for qna in all_qnas:
             if "answer" in qna:
                 answer = qna["answer"]
-                # Decode HTML64 if needed
-                decoded_answer = clean_qna_answer(answer)
+                metadata = qna.get("metadata", {})
+                
+                # First decode base64 if metadata indicates it's encoded
+                decoded_answer = decode_base64_answer(answer, metadata)
+                
+                # Then use clean_qna_answer for "HTML64:" prefix format (if still needed)
+                decoded_answer = clean_qna_answer(decoded_answer)
+                
                 # Remove "Q) {{input.text}}" pattern
                 cleaned = re.sub(
                     r'<b>\s*Q\)\s*\{\{input\.text\}\}\s*</b>',
@@ -157,6 +222,55 @@ def patch_qna(
             error_msg = result.get("error", "Unknown error")
             error_details = result.get("details", "")
             logger.error(f"[Admin QnA] Update error: {error_msg}, details: {error_details}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
+            )
+        
+        return result
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception(f"[Admin QnA] Unexpected error: {exc}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
+
+
+@router.post("/admin/qna")
+def create_qna(
+    body: AddQnARequest,
+    language: str = Query("en", description="Language: en or ja"),
+    _: str = Depends(admin_guard),
+):
+    """Add a new QnA pair."""
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
+    
+    if not project_name:
+        raise HTTPException(status_code=400, detail=f"Azure QnA project not configured for language: {language}")
+    
+    if not body.questions or len(body.questions) == 0:
+        raise HTTPException(status_code=400, detail="At least one question is required")
+    
+    if not body.answer or not body.answer.strip():
+        raise HTTPException(status_code=400, detail="Answer is required")
+    
+    logger.info(f"[Admin QnA] Adding QnA: project={project_name}, language={language}, questions_count={len(body.questions)}")
+    
+    try:
+        result = add_qna(
+            project_name=project_name,
+            questions=body.questions,
+            answer=body.answer,
+            source=body.source or "Editorial",
+            metadata=body.metadata,
+        )
+        
+        if "error" in result:
+            error_msg = result.get("error", "Unknown error")
+            error_details = result.get("details", "")
+            logger.error(f"[Admin QnA] Add error: {error_msg}, details: {error_details}")
             raise HTTPException(
                 status_code=500,
                 detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg

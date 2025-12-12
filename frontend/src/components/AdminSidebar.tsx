@@ -29,7 +29,7 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
     { to: '/admin/users', label: t('users'), icon: Users },
     { to: '/admin/conversations', label: t('conversations'), icon: MessageCirclePlus },
     { to: '/admin/members', label: t('members'), icon: Star  },
-    { to: '/admin/qna', label: 'Azure QnA', icon: FileQuestion },
+    { to: '/admin/qna', label: t('qnaManagement'), icon: FileQuestion },
   ];
 
   function Item({ to, label, Icon, collapsed, onClickNav }) {
