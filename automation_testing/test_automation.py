@@ -111,26 +111,76 @@ class HRChatbotTester:
     def login_if_required(self):
         """Handle login if the application requires authentication"""
         try:
-            # Wait a bit for the page to load
+            # Wait for the page to load
             time.sleep(3)
 
-            # Check if we're on a login page
-            # You may need to adjust these selectors based on your actual login page
             current_url = self.driver.current_url
-
             logging.info(f"Current URL after navigation: {current_url}")
 
-            # If login is required, you'll need to implement the login logic here
-            # For example:
-            # username_field = self.driver.find_element(By.ID, "username")
-            # password_field = self.driver.find_element(By.ID, "password")
-            # username_field.send_keys("your_username")
-            # password_field.send_keys("your_password")
-            # login_button = self.driver.find_element(By.ID, "login-button")
-            # login_button.click()
-            # time.sleep(3)
+            # Check if we're on the login page by looking for the login button
+            try:
+                # Try to find the Microsoft login button
+                login_button_selectors = [
+                    # Button with Microsoft logo SVG
+                    (By.XPATH, "//button[contains(@class, 'bg-gradient-to-r') and .//svg]"),
+                    # Button containing login text
+                    (By.XPATH, "//button[contains(., 'Login') or contains(., 'ログイン')]"),
+                    # Any button in the login area
+                    (By.CSS_SELECTOR, "button.bg-gradient-to-r"),
+                ]
 
-            logging.info("Login check completed")
+                login_button = None
+                for selector_type, selector_value in login_button_selectors:
+                    try:
+                        login_button = self.driver.find_element(selector_type, selector_value)
+                        if login_button.is_displayed():
+                            logging.info(f"Found login button using: {selector_value}")
+                            break
+                    except:
+                        continue
+
+                if login_button:
+                    # Check if we're on localhost (auto-login) or production (manual login)
+                    if 'localhost' in current_url or '127.0.0.1' in current_url:
+                        logging.info("Localhost detected - clicking login button automatically")
+                        login_button.click()
+                        time.sleep(5)  # Wait for login to complete
+                        logging.info("Auto-login completed on localhost")
+                    else:
+                        logging.info("="*60)
+                        logging.info("PRODUCTION LOGIN DETECTED")
+                        logging.info("Please complete the Microsoft login manually in the browser")
+                        logging.info("Waiting for 30 seconds for you to login...")
+                        logging.info("="*60)
+
+                        # Wait for user to complete login (check every 2 seconds for 30 seconds)
+                        max_wait = 30
+                        elapsed = 0
+                        while elapsed < max_wait:
+                            time.sleep(2)
+                            elapsed += 2
+                            # Check if we've been redirected away from login page
+                            current_url = self.driver.current_url
+                            if '/ja' in current_url or '/en' in current_url or 'oauth2/callback' in current_url:
+                                logging.info("Login successful! Redirected to chatbot")
+                                time.sleep(3)  # Wait for chatbot to load
+                                break
+                            logging.info(f"Waiting... {max_wait - elapsed} seconds remaining")
+
+                        if elapsed >= max_wait:
+                            logging.warning("Login wait timeout - proceeding anyway")
+                else:
+                    logging.info("No login button found - already logged in or on chatbot page")
+
+            except Exception as e:
+                logging.info(f"No login required or already authenticated: {str(e)}")
+
+            # Additional wait for chatbot to fully load
+            time.sleep(3)
+
+            # Verify we're on the chatbot page
+            final_url = self.driver.current_url
+            logging.info(f"Final URL after login: {final_url}")
 
         except Exception as e:
             logging.warning(f"Login handling error: {str(e)}")
@@ -138,76 +188,96 @@ class HRChatbotTester:
     def wait_for_response(self, timeout=30):
         """Wait for the chatbot to finish responding"""
         try:
-            # Wait for any loading indicators to disappear
-            # Adjust these selectors based on your actual UI
-            time.sleep(2)  # Initial wait for response to start
+            logging.info("Waiting for chatbot response...")
 
-            # Wait for loading to complete (you may need to adjust this)
-            max_wait = timeout
-            elapsed = 0
+            # Simple approach: Just wait a fixed amount of time
+            # This is more reliable than trying to detect loading indicators
+            time.sleep(5)  # Initial wait for response to appear
 
-            while elapsed < max_wait:
-                # Check if there's a loading indicator or typing animation
-                # This is a placeholder - adjust based on your UI
+            # Check if we got any response by looking for text content
+            max_checks = 6  # Check for 30 seconds total (6 checks x 5 seconds)
+
+            for check in range(max_checks):
                 try:
-                    # Example: wait for loading spinner to disappear
-                    loading_elements = self.driver.find_elements(By.CLASS_NAME, "loading")
-                    if not loading_elements:
+                    # Look for any substantial text content in the page
+                    page_text = self.driver.find_element(By.TAG_NAME, "body").text
+
+                    # If we have a reasonable amount of text, assume response is there
+                    if len(page_text) > 100:
+                        logging.info(f"Response detected after check {check + 1}")
+                        time.sleep(2)  # Small additional wait for rendering
                         break
+
+                    logging.info(f"Waiting for response... check {check + 1}/{max_checks}")
+                    time.sleep(5)
+
                 except:
-                    pass
-
-                time.sleep(1)
-                elapsed += 1
-
-            # Additional wait to ensure response is fully rendered
-            time.sleep(2)
+                    logging.warning(f"Error checking for response, continuing... check {check + 1}/{max_checks}")
+                    time.sleep(5)
 
             logging.info("Response wait completed")
             return True
 
         except Exception as e:
             logging.error(f"Error waiting for response: {str(e)}")
+            # Even if there's an error, wait a bit before continuing
+            time.sleep(5)
             return False
 
     def get_chatbot_response(self):
         """Extract the chatbot's response from the UI"""
         try:
-            # This is a placeholder - adjust based on your actual UI structure
-            # You'll need to inspect your chatbot UI to find the right selectors
+            # Wait a moment for content to render
+            time.sleep(2)
 
-            # Example: Get the last message in the chat
-            # messages = self.driver.find_elements(By.CLASS_NAME, "message")
-            # if messages:
-            #     return messages[-1].text
-
-            # For now, return a placeholder
-            # You'll need to implement this based on your UI
-
-            # Try common chat message selectors
+            # Try to find assistant/bot messages
             possible_selectors = [
+                # Look for type="assistant" messages
+                (By.XPATH, "//div[@type='assistant']"),
+                (By.XPATH, "//*[contains(@class, 'assistant')]"),
+                # Common message containers
                 (By.CLASS_NAME, "bot-message"),
                 (By.CLASS_NAME, "assistant-message"),
-                (By.CLASS_NAME, "response-message"),
                 (By.XPATH, "//div[contains(@class, 'message')]"),
+                # Try to find the last div with text content
+                (By.XPATH, "//div[@role='article']"),
             ]
+
+            response_text = None
 
             for selector_type, selector_value in possible_selectors:
                 try:
                     messages = self.driver.find_elements(selector_type, selector_value)
                     if messages:
                         # Get the last message (most recent response)
-                        response = messages[-1].text
-                        logging.info(f"Found response using selector: {selector_value}")
-                        return response
+                        # Filter out empty messages
+                        for msg in reversed(messages):
+                            text = msg.text.strip()
+                            if text and len(text) > 10:  # Ensure it's substantial
+                                response_text = text
+                                logging.info(f"Found response using selector: {selector_value}")
+                                logging.info(f"Response preview: {text[:100]}...")
+                                break
+                    if response_text:
+                        break
                 except:
                     continue
 
-            # If no specific message found, get visible text from main content area
-            main_content = self.driver.find_element(By.TAG_NAME, "main")
-            response = main_content.text
+            if response_text:
+                return response_text
 
-            return response if response else "Response not captured"
+            # Fallback: Get all text from the main chat area
+            try:
+                chat_area = self.driver.find_element(By.TAG_NAME, "main")
+                response_text = chat_area.text
+                if response_text and len(response_text) > 10:
+                    logging.info("Using main content area text as response")
+                    return response_text
+            except:
+                pass
+
+            logging.warning("Could not extract specific response, returning placeholder")
+            return "Response not captured - please check screenshot"
 
         except Exception as e:
             logging.error(f"Error getting chatbot response: {str(e)}")
@@ -216,22 +286,31 @@ class HRChatbotTester:
     def send_question(self, question):
         """Send a question to the chatbot"""
         try:
-            # Find the input field - adjust selector based on your UI
-            # Common selectors for chat input fields
+            # Wait for the input field to be ready
+            time.sleep(2)
+
+            # Find the input field - selectors based on ChatInterface.tsx
             possible_input_selectors = [
+                # Main input field from ChatInterface.tsx (line 1712)
+                (By.CSS_SELECTOR, "input.rounded-\\[38px\\]"),
+                (By.CSS_SELECTOR, "input[placeholder]"),
+                (By.XPATH, "//input[contains(@class, 'rounded-[38px]')]"),
+                # Generic input selectors
+                (By.TAG_NAME, "input"),
                 (By.TAG_NAME, "textarea"),
                 (By.CSS_SELECTOR, "input[type='text']"),
-                (By.CLASS_NAME, "chat-input"),
-                (By.XPATH, "//textarea[@placeholder]"),
-                (By.XPATH, "//input[@placeholder]"),
             ]
 
             input_field = None
             for selector_type, selector_value in possible_input_selectors:
                 try:
-                    input_field = self.driver.find_element(selector_type, selector_value)
-                    if input_field.is_displayed():
-                        logging.info(f"Found input field using: {selector_value}")
+                    elements = self.driver.find_elements(selector_type, selector_value)
+                    for element in elements:
+                        if element.is_displayed() and element.is_enabled():
+                            input_field = element
+                            logging.info(f"Found input field using: {selector_value}")
+                            break
+                    if input_field:
                         break
                 except:
                     continue
@@ -239,8 +318,13 @@ class HRChatbotTester:
             if not input_field:
                 raise Exception("Could not find chat input field")
 
+            # Click the input field first (this triggers the chat expansion)
+            input_field.click()
+            time.sleep(1)  # Wait for expansion animation
+
             # Clear any existing text
             input_field.clear()
+            time.sleep(0.3)
 
             # Type the question
             input_field.send_keys(question)
@@ -248,24 +332,36 @@ class HRChatbotTester:
 
             # Submit the question - try different methods
             try:
-                # Method 1: Press Enter
+                # Method 1: Press Enter (primary method from ChatInterface.tsx)
                 input_field.send_keys(Keys.RETURN)
                 logging.info("Submitted question using Enter key")
             except:
                 try:
-                    # Method 2: Find and click submit button
-                    submit_button = self.driver.find_element(By.XPATH, "//button[@type='submit']")
-                    submit_button.click()
-                    logging.info("Submitted question using submit button")
-                except:
-                    # Method 3: Try finding send button by common patterns
-                    try:
-                        send_button = self.driver.find_element(By.XPATH, "//button[contains(., 'Send') or contains(., 'Submit')]")
-                        send_button.click()
-                        logging.info("Submitted question using send button")
-                    except Exception as e:
-                        logging.error(f"Could not submit question: {str(e)}")
+                    # Method 2: Find and click the send button with the image icon
+                    send_button_selectors = [
+                        (By.XPATH, "//button[.//img[@alt='Send']]"),
+                        (By.CSS_SELECTOR, "button.absolute.right-3"),
+                        (By.XPATH, "//button[@type='button' and contains(@class, 'absolute')]"),
+                    ]
+
+                    send_button = None
+                    for selector_type, selector_value in send_button_selectors:
+                        try:
+                            send_button = self.driver.find_element(selector_type, selector_value)
+                            if send_button.is_displayed() and send_button.is_enabled():
+                                send_button.click()
+                                logging.info(f"Submitted question using send button: {selector_value}")
+                                break
+                        except:
+                            continue
+
+                    if not send_button:
+                        logging.error("Could not find send button")
                         return False
+
+                except Exception as e:
+                    logging.error(f"Could not submit question: {str(e)}")
+                    return False
 
             return True
 
@@ -292,30 +388,41 @@ class HRChatbotTester:
         """Start a new chat session"""
         try:
             # Try to find and click "New Chat" button
-            # Adjust selector based on your UI
+            # Common selectors for new chat button
             possible_new_chat_selectors = [
-                (By.XPATH, "//button[contains(., 'New Chat')]"),
-                (By.XPATH, "//button[contains(., '新規')]"),
+                # Look for Plus icon or New Chat text
+                (By.XPATH, "//button[contains(., 'New Chat') or contains(., '新規')]"),
+                (By.XPATH, "//button[.//svg[contains(@class, 'Plus')]]"),
+                (By.XPATH, "//button[@title='New Chat' or @aria-label='New Chat']"),
+                # Icon-based buttons
+                (By.XPATH, "//img[contains(@alt, 'NewChat') or contains(@alt, 'New Chat')]"),
                 (By.CLASS_NAME, "new-chat-button"),
-                (By.XPATH, "//img[contains(@alt, 'NewChat')]"),
+                # Look for buttons with Plus icon in sidebar
+                (By.XPATH, "//aside//button[1]"),
             ]
 
             for selector_type, selector_value in possible_new_chat_selectors:
                 try:
-                    new_chat_button = self.driver.find_element(selector_type, selector_value)
-                    new_chat_button.click()
-                    time.sleep(2)
-                    logging.info("Started new chat session")
-                    return True
+                    new_chat_buttons = self.driver.find_elements(selector_type, selector_value)
+                    for button in new_chat_buttons:
+                        if button.is_displayed() and button.is_enabled():
+                            button.click()
+                            time.sleep(3)  # Wait for new chat to initialize
+                            logging.info(f"Started new chat session using: {selector_value}")
+                            return True
                 except:
                     continue
 
-            logging.warning("Could not find new chat button, continuing with current session")
-            return False
+            # Alternative: Refresh the page to start a new session
+            logging.info("Could not find new chat button, refreshing page to start new session")
+            self.driver.refresh()
+            time.sleep(5)  # Wait for page to reload
+            return True
 
         except Exception as e:
             logging.warning(f"Error starting new chat: {str(e)}")
-            return False
+            # Return True anyway to continue with testing
+            return True
 
     def run_tests(self):
         """Main test execution function"""
@@ -349,21 +456,28 @@ class HRChatbotTester:
                 try:
                     # Start a new chat for each question (optional)
                     if idx > 1:
+                        logging.info(f"Starting new chat session for question {idx}")
                         self.start_new_chat()
 
                     # Send the question
+                    logging.info(f"Sending question {idx}: {q_data['question'][:80]}...")
                     if not self.send_question(q_data['question']):
                         logging.error(f"Failed to send question {idx}")
                         continue
 
                     # Wait for response
+                    logging.info(f"Waiting for response to question {idx}...")
                     self.wait_for_response()
 
                     # Get the response
+                    logging.info(f"Extracting response for question {idx}...")
                     response = self.get_chatbot_response()
+                    logging.info(f"Response extracted: {response[:100] if response else 'None'}...")
 
                     # Take screenshot
+                    logging.info(f"Taking screenshot for question {idx}...")
                     screenshot_path = self.take_screenshot(q_data['number'])
+                    logging.info(f"Screenshot saved: {screenshot_path}")
 
                     # Store results
                     self.results.append({
@@ -374,7 +488,8 @@ class HRChatbotTester:
                         'screenshot_path': screenshot_path
                     })
 
-                    logging.info(f"Question {idx} completed successfully")
+                    logging.info(f"✓ Question {idx}/{total_questions} completed successfully")
+                    logging.info(f"Progress: {idx}/{total_questions} ({(idx/total_questions)*100:.1f}%)")
 
                     # Small delay between questions
                     time.sleep(1)
@@ -483,12 +598,24 @@ class HRChatbotTester:
             wb.save(excel_path)
 
             logging.info(f"\n{'='*60}")
-            logging.info(f"Excel report generated successfully: {excel_path}")
-            logging.info(f"Total questions tested: {len(self.results)}")
-            logging.info(f"Screenshots saved to: {self.screenshot_dir}")
+            logging.info("📊 TEST SUMMARY")
+            logging.info(f"{'='*60}")
+            logging.info(f"✅ Excel report: {excel_path}")
+            logging.info(f"✅ Total questions: {len(self.results)}")
+            logging.info(f"✅ Screenshots folder: {self.screenshot_dir}")
+            logging.info(f"{'='*60}")
+
+            print(f"\n{'='*60}")
+            print("📊 TEST COMPLETED SUCCESSFULLY!")
+            print(f"{'='*60}")
+            print(f"Excel Report: {excel_path}")
+            print(f"Total Questions Tested: {len(self.results)}")
+            print(f"Screenshots: {self.screenshot_dir}")
+            print(f"{'='*60}\n")
 
         except Exception as e:
             logging.error(f"Error generating Excel report: {str(e)}")
+            print(f"\n❌ ERROR: Failed to generate Excel report: {str(e)}\n")
 
 
 def main():
@@ -505,7 +632,7 @@ def main():
         return
 
     # Default TSV file path
-    default_tsv_path = r"C:\Users\ABBISWA\OneDrive - Daimler Truck\Desktop\Fuso_Projects\HR-chatbot\backend\data\Jinji-san-en.linksafe.v1.tsv"
+    default_tsv_path = r"/Users/abhishek/Desktop/HR-chatbot/automation_testing/Jinji-san-en.linksafe.v1.tsv"
 
     tsv_file = input(f"Enter TSV file path (press Enter for default): ").strip()
     if not tsv_file:
