@@ -10,7 +10,7 @@ from typing import Iterable
 from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
 from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPermissions, ContentSettings
-import argparse, json, os, requests
+import argparse, json, os, requests, base64
 import time
 
 
@@ -115,6 +115,52 @@ def _wait_for_operation(operation_url: str, headers: dict[str, str], max_wait: i
     return {"error": "Operation timeout", "details": f"Operation did not complete within {max_wait} seconds"}
 
 
+def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
+    """
+    Encode answer to base64 if it contains HTML, tables, or special formatting.
+
+    Args:
+        answer: The answer text to encode
+
+    Returns:
+        Tuple of (encoded_answer, was_encoded)
+    """
+    # Check if answer contains HTML, tables, or complex formatting
+    html_indicators = ['<table', '<tr>', '<td>', '<th>', '<a href', '<div', '<span', '<p>', '<br', '&lt;', '&gt;', '&amp;']
+
+    needs_encoding = any(indicator in answer.lower() for indicator in html_indicators)
+
+    if needs_encoding:
+        # Encode to base64 without truncation
+        answer_bytes = answer.encode('utf-8')
+        base64_encoded = base64.b64encode(answer_bytes).decode('ascii')
+        return base64_encoded, True
+    else:
+        return answer, False
+
+
+def _chunk_base64_answer(base64_str: str, chunk_size: int = 20000) -> list[str]:
+    """
+    Split large base64 encoded answer into chunks if needed.
+
+    Args:
+        base64_str: Base64 encoded string
+        chunk_size: Maximum size per chunk
+
+    Returns:
+        List of chunks
+    """
+    if len(base64_str) <= chunk_size:
+        return [base64_str]
+
+    # Split into chunks
+    chunks = []
+    for i in range(0, len(base64_str), chunk_size):
+        chunks.append(base64_str[i:i + chunk_size])
+
+    return chunks
+
+
 def _delete_all_qnas(project: str, cfg: dict[str, str]) -> None:
     """Delete all existing QnAs from the project."""
     print("\n" + "="*80)
@@ -196,11 +242,15 @@ def _delete_all_qnas(project: str, cfg: dict[str, str]) -> None:
 
 
 def _load_tsv_file(file_path: Path) -> list[dict]:
-    """Load TSV file and parse into QnA pairs - preserves markdown."""
+    """
+    Load TSV file and parse into QnA pairs.
+    Encodes HTML/table content to base64 and chunks if needed.
+    """
     import csv
 
     qnas = []
-    truncated_count = 0
+    encoded_count = 0
+    chunked_count = 0
 
     with open(file_path, 'r', encoding='utf-8') as f:
         reader = csv.reader(f, delimiter='\t')
@@ -214,27 +264,57 @@ def _load_tsv_file(file_path: Path) -> list[dict]:
             if not question or not answer:
                 continue
 
-            # Azure limit: answer max 25,000 characters
-            if len(answer) > 25000:
-                answer = answer[:25000]
-                truncated_count += 1
-
-            # Azure limit: question max 1,000 characters
+            # Truncate question to 1,000 characters (Azure limit)
             if len(question) > 1000:
                 question = question[:1000]
 
-            # Preserve ALL markdown links and formatting
-            qna = {
-                "questions": [question],
-                "answer": answer,
-                "source": file_path.name,
-                "metadata": {}
-            }
+            # Encode answer to base64 if it contains HTML/tables
+            encoded_answer, was_encoded = _encode_answer_to_base64(answer)
 
-            qnas.append(qna)
+            metadata = {}
+            if was_encoded:
+                metadata['base64_encoded'] = 'true'
+                encoded_count += 1
 
-    if truncated_count > 0:
-        print(f"  ⚠ Truncated {truncated_count} answers to 25,000 character limit")
+            # Check if we need to chunk the answer
+            chunks = _chunk_base64_answer(encoded_answer, chunk_size=20000)
+
+            if len(chunks) == 1:
+                # Single QnA - no chunking needed
+                qna = {
+                    "questions": [question],
+                    "answer": encoded_answer,
+                    "source": file_path.name,
+                    "metadata": metadata
+                }
+                qnas.append(qna)
+            else:
+                # Multiple chunks needed
+                chunked_count += 1
+                for chunk_index, chunk in enumerate(chunks):
+                    chunk_metadata = metadata.copy()
+                    chunk_metadata['chunk_index'] = str(chunk_index)
+                    chunk_metadata['chunk_total'] = str(len(chunks))
+                    chunk_metadata['chunk_base'] = question
+
+                    # For chunks after the first, append chunk number to question
+                    if chunk_index == 0:
+                        chunk_question = question
+                    else:
+                        chunk_question = f"{question} [part {chunk_index + 1}]"
+
+                    qna = {
+                        "questions": [chunk_question],
+                        "answer": chunk,
+                        "source": file_path.name,
+                        "metadata": chunk_metadata
+                    }
+                    qnas.append(qna)
+
+    if encoded_count > 0:
+        print(f"  ✓ Encoded {encoded_count} answers with HTML/tables to base64")
+    if chunked_count > 0:
+        print(f"  ✓ Chunked {chunked_count} large answers into multiple QnAs")
 
     return qnas
 

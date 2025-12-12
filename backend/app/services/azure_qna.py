@@ -1,9 +1,117 @@
-import os, requests, time, re, logging
+import os, requests, time, re, logging, base64
 from typing import Any, Dict, List, Optional
 
 
 class QnAError(RuntimeError):
     pass
+
+
+def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
+    """
+    Encode answer to base64 if it contains HTML, tables, or special formatting.
+    Uses chunking strategy to handle very large content without truncation.
+
+    Args:
+        answer: The answer text to encode
+
+    Returns:
+        Tuple of (encoded_answer, was_encoded)
+        - If answer contains HTML/tables: returns (base64_string, True)
+        - If answer is plain text: returns (original_answer, False)
+    """
+    # Check if answer contains HTML, tables, or complex formatting
+    html_indicators = ['<table', '<tr>', '<td>', '<th>', '<a href', '<div', '<span', '<p>', '<br', '&lt;', '&gt;', '&amp;']
+
+    needs_encoding = any(indicator in answer.lower() for indicator in html_indicators)
+
+    if needs_encoding:
+        # Encode to base64 without truncation
+        answer_bytes = answer.encode('utf-8')
+        base64_encoded = base64.b64encode(answer_bytes).decode('ascii')
+        return base64_encoded, True
+    else:
+        return answer, False
+
+
+def _decode_answer_from_base64(answer: str, metadata: Dict) -> str:
+    """
+    Decode answer from base64 if it was encoded.
+
+    Args:
+        answer: The answer text (may be base64 encoded)
+        metadata: Metadata dict containing 'encoded' flag
+
+    Returns:
+        Decoded answer string
+    """
+    # Check if answer was base64 encoded (indicated by metadata flag)
+    if metadata.get('base64_encoded') == 'true':
+        try:
+            answer_bytes = base64.b64decode(answer.encode('ascii'))
+            return answer_bytes.decode('utf-8')
+        except Exception as e:
+            logging.warning(f"Failed to decode base64 answer: {e}")
+            return answer
+    return answer
+
+
+def _chunk_base64_answer(base64_str: str, chunk_size: int = 20000) -> List[str]:
+    """
+    Split large base64 encoded answer into chunks if needed.
+    Azure has a 25,000 char limit per answer field.
+
+    Args:
+        base64_str: Base64 encoded string
+        chunk_size: Maximum size per chunk (default 20,000 to leave room for metadata)
+
+    Returns:
+        List of chunks
+    """
+    if len(base64_str) <= chunk_size:
+        return [base64_str]
+
+    # Split into chunks
+    chunks = []
+    for i in range(0, len(base64_str), chunk_size):
+        chunks.append(base64_str[i:i + chunk_size])
+
+    return chunks
+
+
+def _reconstruct_chunked_answer(qnas: List[Dict], base_question: str) -> str:
+    """
+    Reconstruct chunked base64 answer from multiple QnA entries.
+
+    Args:
+        qnas: List of all QnA pairs
+        base_question: The base question to find related chunks
+
+    Returns:
+        Reconstructed and decoded answer
+    """
+    # Find all chunks for this question (identified by metadata chunk_id)
+    chunks = []
+
+    for qna in qnas:
+        metadata = qna.get('metadata', {})
+        if metadata.get('chunk_base') == base_question:
+            chunk_index = int(metadata.get('chunk_index', 0))
+            chunks.append((chunk_index, qna.get('answer', '')))
+
+    if not chunks:
+        return ""
+
+    # Sort by chunk index and concatenate
+    chunks.sort(key=lambda x: x[0])
+    base64_str = ''.join(chunk[1] for chunk in chunks)
+
+    # Decode from base64
+    try:
+        answer_bytes = base64.b64decode(base64_str.encode('ascii'))
+        return answer_bytes.decode('utf-8')
+    except Exception as e:
+        logging.warning(f"Failed to reconstruct chunked answer: {e}")
+        return base64_str
 
 
 def query_kb(
@@ -51,7 +159,19 @@ def query_kb(
 
         resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
         if resp.status_code == 200:
-            return resp.json()
+            result = resp.json()
+
+            # Decode base64 answers if they were encoded
+            if "answers" in result:
+                for answer_obj in result["answers"]:
+                    answer_text = answer_obj.get("answer", "")
+                    answer_metadata = answer_obj.get("metadata", {})
+
+                    # Decode if base64 encoded
+                    decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata)
+                    answer_obj["answer"] = decoded_answer
+
+            return result
         if resp.status_code == 408:
             return {"error": f"Request timed out after {timeout} seconds"}
         return {"error": f"Azure QnA returned status {resp.status_code}", "details": resp.text}
@@ -199,12 +319,24 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         # PATCH {endpoint}/language/query-knowledgebases/projects/{project}/qnas?api-version=2021-10-01
         # Request body: [{"op": "replace", "value": {...}}]
 
+        # Get the answer to use (new or existing)
+        final_answer = answer if answer is not None else existing_qna.get("answer")
+        final_metadata = metadata if metadata is not None else existing_qna.get("metadata", {})
+
+        # Encode answer to base64 if it contains HTML/tables
+        if answer is not None:
+            encoded_answer, was_encoded = _encode_answer_to_base64(final_answer)
+            if was_encoded:
+                final_metadata['base64_encoded'] = 'true'
+                final_answer = encoded_answer
+                logger.info(f"[Azure QnA] Answer contains HTML/tables, encoded to base64")
+
         updated_qna = {
             "id": qna_id_int,
-            "answer": answer if answer is not None else existing_qna.get("answer"),
+            "answer": final_answer,
             "source": existing_qna.get("source", ""),
             "questions": questions if questions is not None else existing_qna.get("questions", []),
-            "metadata": metadata if metadata is not None else existing_qna.get("metadata", {}),
+            "metadata": final_metadata,
         }
 
         # Optional fields
@@ -335,6 +467,163 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
     except Exception as exc:
         logger.exception(f"[Azure QnA] Unexpected error: {exc}")
         return {"error": f"Delete QnA failed: {type(exc).__name__}: {exc}"}
+
+
+def add_qna(
+    project_name: str,
+    questions: List[str],
+    answer: str,
+    source: str = "Editorial",
+    metadata: Optional[Dict] = None
+) -> Dict[str, Any]:
+    """
+    Add a new QnA pair to Azure Custom QnA project.
+    Automatically encodes HTML/table content to base64 and chunks if needed.
+
+    Args:
+        project_name: Azure QnA project name
+        questions: List of question variations (at least 1 required)
+        answer: Answer text (no length limit - will be base64 encoded and chunked)
+        source: Source name for the QnA (default: "Editorial")
+        metadata: Optional metadata dict
+
+    Returns:
+        Dict with operation status
+
+    Example:
+        >>> result = add_qna(
+        ...     project_name="HRtest",
+        ...     questions=["What is the leave policy?"],
+        ...     answer="<table><tr><td>Policy</td></tr></table>",
+        ...     source="HR_Policy"
+        ... )
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    try:
+        # Validate inputs
+        if not questions or not isinstance(questions, list) or len(questions) == 0:
+            return {"error": "At least one question is required"}
+
+        if not answer or not isinstance(answer, str):
+            return {"error": "Answer is required and must be a string"}
+
+        # Truncate questions to 1,000 chars
+        truncated_questions = []
+        for q in questions:
+            if len(q) > 1000:
+                logger.warning(f"[Azure QnA] Question too long ({len(q)} chars), truncating to 1,000")
+                truncated_questions.append(q[:1000])
+            else:
+                truncated_questions.append(q)
+
+        # Encode answer to base64 if it contains HTML/tables
+        encoded_answer, was_encoded = _encode_answer_to_base64(answer)
+
+        if metadata is None:
+            metadata = {}
+
+        # Mark if answer was base64 encoded
+        if was_encoded:
+            metadata['base64_encoded'] = 'true'
+            logger.info(f"[Azure QnA] Answer contains HTML/tables, encoded to base64 ({len(encoded_answer)} chars)")
+
+        # Check if we need to chunk the answer
+        chunks = _chunk_base64_answer(encoded_answer, chunk_size=20000)
+
+        if len(chunks) == 1:
+            # Single QnA - no chunking needed
+            qna_payload = {
+                "questions": truncated_questions,
+                "answer": encoded_answer,
+                "source": source,
+                "metadata": metadata
+            }
+
+            payload = [{"op": "add", "value": qna_payload}]
+
+            url = _get_authoring_url(project_name, "/qnas")
+            headers = _get_authoring_headers()
+            params = {"api-version": "2021-10-01"}
+
+            logger.info(f"[Azure QnA] Adding QnA: {len(truncated_questions)} questions, answer: {len(encoded_answer)} chars")
+
+            resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+            logger.info(f"[Azure QnA] Response status: {resp.status_code}")
+
+            if resp.status_code in (200, 202):
+                operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+
+                if operation_location:
+                    result = _wait_for_operation(project_name, operation_location)
+                    if result.get("ok"):
+                        logger.info(f"[Azure QnA] QnA added successfully")
+                    return result
+                else:
+                    logger.info(f"[Azure QnA] QnA added successfully (sync)")
+                    return {"ok": True, "status": "added"}
+
+            error_text = resp.text[:1000] if resp.text else "No error details"
+            logger.error(f"[Azure QnA] Add failed: {resp.status_code}, response={error_text}")
+            return {"error": f"Failed to add QnA: {resp.status_code}", "details": error_text}
+
+        else:
+            # Multiple chunks needed
+            logger.info(f"[Azure QnA] Answer too large ({len(encoded_answer)} chars), splitting into {len(chunks)} chunks")
+
+            base_question = truncated_questions[0]
+            url = _get_authoring_url(project_name, "/qnas")
+            headers = _get_authoring_headers()
+            params = {"api-version": "2021-10-01"}
+
+            # Add each chunk as a separate QnA
+            for chunk_index, chunk in enumerate(chunks):
+                chunk_metadata = metadata.copy()
+                chunk_metadata['chunk_index'] = str(chunk_index)
+                chunk_metadata['chunk_total'] = str(len(chunks))
+                chunk_metadata['chunk_base'] = base_question
+
+                # For chunks after the first, append chunk number to question
+                if chunk_index == 0:
+                    chunk_questions = truncated_questions
+                else:
+                    chunk_questions = [f"{base_question} [part {chunk_index + 1}]"]
+
+                qna_payload = {
+                    "questions": chunk_questions,
+                    "answer": chunk,
+                    "source": source,
+                    "metadata": chunk_metadata
+                }
+
+                payload = [{"op": "add", "value": qna_payload}]
+
+                logger.info(f"[Azure QnA] Adding chunk {chunk_index + 1}/{len(chunks)}")
+
+                resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+
+                if resp.status_code not in (200, 202):
+                    error_text = resp.text[:1000] if resp.text else "No error details"
+                    logger.error(f"[Azure QnA] Chunk {chunk_index + 1} failed: {resp.status_code}")
+                    return {"error": f"Failed to add chunk {chunk_index + 1}: {resp.status_code}", "details": error_text}
+
+                operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+
+                if operation_location:
+                    result = _wait_for_operation(project_name, operation_location)
+                    if "error" in result:
+                        return result
+
+            logger.info(f"[Azure QnA] All {len(chunks)} chunks added successfully")
+            return {"ok": True, "status": "added", "chunks": len(chunks)}
+
+    except requests.exceptions.RequestException as req_err:
+        logger.error(f"[Azure QnA] Request exception: {req_err}")
+        return {"error": f"Request failed: {req_err}"}
+    except Exception as exc:
+        logger.exception(f"[Azure QnA] Unexpected error: {exc}")
+        return {"error": f"Add QnA failed: {type(exc).__name__}: {exc}"}
 
 
 def _wait_for_operation(project_name: str, operation_url: str, max_wait: int = 60) -> Dict[str, Any]:
