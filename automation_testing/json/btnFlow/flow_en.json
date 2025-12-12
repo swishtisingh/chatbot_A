@@ -1,0 +1,706 @@
+[
+  {
+    "category": "Time/Absence",
+    "sub_category": "Smart Life",
+    "questions": [
+      {
+        "question": "How to access Smart Life?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>To access to Smart Life, please click on</p>\n<a href=\"https://sa.wims.jp/pq6fQJ/WM01S001Init.do?LOCALE=en&TERMINAL=pc\n\">Smart Life (Time & Attendance)</a>\n<a href=\"https://sa.wims.jp/pq6fQJ/WM01S001Init.do?LOCALE=en&TERMINAL=sp\n\">Smart Life for Smart phones</a>\n</p>"
+      },
+      {
+        "question": "How do I record my work time attendance in Smart Life system?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please refer to <a href=\"https://social.intra.corpintra.net/docs/DOC-55737\" target=\"_blank\"> User Manual </a> on how to use Smart Life time & attendance system.</p>"
+      },
+      {
+        "question": "Login/ logout time problem in Smart Life; sometimes PC log-in/log -out time is not displayed, or  is displayed as 06:00. What does this mean?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please click the date or info icon to confirm the error details. When you select \"Other\" as a reason, you will need to describe it in details with more than 6 letters. </p>\n</p>"
+      },
+      {
+        "question": "How to apply for late night work (after 22:00), working on holiday, taking paid leave in Smart Life system?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please apply for Work/Leave request via Smart Life for working late night, working on/flexible holiday, taking paid leave. <a href=\"https://social.cloud.tbintra.net/docs/DOC-55737\" target=\"_blank\">SmartLife Manual</a></p>\n</p>"
+      },
+      {
+        "question": "How to cancel my labor application in Smart Life?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Labour application even after approval by the supervisor, the application can be withdrawn if the supervisor sends it back.<br />\nYou do not need to withdraw a labor request that has been automatically approved, as long as the work status has been entered correctly.<br />\nLabor applications are not required for direct employees.<br />\n&nbsp;</p>\n</p>"
+      },
+      {
+        "question": "How can I handle errors in Smart Life?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p><br />\nYou can check the details of the error by clicking on the date.<br />\nIf the attendance display is yellow and the text is blue, it will be a notification. So, please check the instructions and take appropriate action. However, daily and monthly approvals are possible even in this state.<br />\nIf the attendance display is yellow and the text is red, it is an error, and you need to check the details of the error and resolve it. Approval cannot be performed until the error is resolved.</p>\n<p>In addition, you might refer the <a href=\"https://social.intra.corpintra.net/docs/DOC-57042\" target=\"_blank\"> Smart Life FAQ </a>. If you cannot solve the problem, please contact<a href=\"mailto:mftbc_hr_service.desk@daimlertruck.com\">HR Service Desk </a>(Phone number: ex.21-7779 (or 044-330-7779); writing your employee number and the error screen shot.</p>\n</p>"
+      },
+      {
+        "question": "How to use Work Time Card system?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Double-click the icon named “Work time card system” on your PC desktop and press “Start work” when you start remote, press “End work” when your work end.</p>"
+      },
+      {
+        "question": "I received a reminder mail for daily input and approval of Smart Life of my previous staff member. How can I stop from receiving this kind of mails?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>It may be because you have not cancelled your delegate input status for the staff member. Click<strong> <a href=\"https://social.intra.corpintra.net/docs/DOC-55737\">here</a></strong> and then refer to \"Delegate Input and Approval\". If you have any question, please contact HR Service Desk by phone at 21-7779 (044-330-7779) or by<strong> <a href=\"mailto:mftbc_hr_service.desk@daimlertruck.com\n\">mail</a>.</strong></p>\n</p>"
+      },
+      {
+        "question": "I will not be able to give daily/monthly approval  in time for the deadline of monthly approval . What shall I do?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>If you are away from office and cannot give approval, you may set a delegate who gives approval on your behalf. Please click <a href=\"https://social.intra.corpintra.net/docs/DOC-55737\">here</a> and refer to \"Delegate Input and Approval\". The delegate should be a L5 or higher to give both daily and monthly approval.</p>\n</p>"
+      },
+      {
+        "question": "I am trying to give daily/monthly approval for  my staff members, but I cannot. What should I do?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please check if the approval requests by your staff members have been completed.&nbsp; In case the □ on the far left in the approval page (either daily or monthly) is half transparent, it shows the staff member has not submitted (saved) the data, so you cannot approve. Please ask the staff member to submit the timesheet.</p>\n</p>"
+      },
+      {
+        "question": "To whom should I contact about my inquiry about Smart Life?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>If you have other inquiries about Smart Life, contact HR Service Desk by <a href=\"mailto:mftbc_hr_service.desk@daimlertruck.com\">mail</a>.</p>\n\n<p>When you send a mail, please include your name and employee number. If your inquiry is about your staff member, please include the person's name and employee number (if you know it).</p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Time/Absence",
+    "sub_category": "Mobile Work 2.0",
+    "questions": [
+      {
+        "question": "Tell me about Work at Home (Work from Home/ Home Office).",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>MFTBC, with employee satisfaction in mind, established the \"Work at Home\" policy in January 2014. It is an initiative to primarily promote ‘Work-Life balance’ and provide flexibility and support to our employees during various life events (e.g. childcare and nursing care).\n<a href=\"https://social.intra.corpintra.net/docs/DOC-98396\" target=\"_blank\"> Work at Home Guideline </a>\n<br> Also, MFTBC has introduced the new workstyle \"Mobile Work Effectiveness 2.0 \" effective from January 1, 2021. Please refer <a href=\"https://social.cloud.tbintra.net/docs/DOC-359706\" target=\"_blank\"> Work at Home Guideline </a> here for detailed explanation. \n</p>"
+      },
+      {
+        "question": "I would like to know more about Mobile Work 2.0.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please <a href=\"https://social.intra.corpintra.net/docs/DOC-359706\" target=\"_blank\"> here </a> for general information. Also, in this page you'll find Mobile Work Q&As.</p>"
+      },
+      {
+        "question": "Currently it is set as more than 3 days of mobile work and average 2 days per week at office. After corona settles down, will 100% mobile still be available of course depending on departments needs?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>This is a permanent measure and it allows 100% mobile work now and also after the Corona settles down. However, a monthly Team Day is recommended.</p>"
+      },
+      {
+        "question": "What’s the Mobile Work time entry process in Smart Life?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Indirect employees are required to record start/ finish working time by using &ldquo;Work time card System&rdquo; on the PC desktop. In Smart Life, please select proper &ldquo;Work status&rdquo;. &quot;Office&quot; or &quot;Mobile&quot; will be checked automatically based on &ldquo;Day Shift&rdquo; or &ldquo;Mobile Work&rdquo; status. Then specify your working hours manually if necessary. Finally click on &ldquo;Submit (daily)&rdquo; button.&nbsp;</p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Time/Absence",
+    "sub_category": "Leave Application",
+    "questions": [
+      {
+        "question": "What is the procedure in the MFTBC when I give birth to a child?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>When you are expecting a baby, register your maternity leave in Fuso Oracle HCM. For Child Care leave including Maternity Leave, click</p>\n</p>"
+      },
+      {
+        "question": "What is Child Care Leave (Maternity/ Paternity/ Parental/ Childbirth Leave)?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Having children is an exciting time that comes with a lot of new responsibilities. That is why employees have the possibility to reduce their working hours or go on childcare leave. <a href=\"https://social.cloud.tbintra.net/docs/DOC-60641\" target=\"_blank\">About Childcare Leave</a></p>\n</p>"
+      },
+      {
+        "question": "I want to know how to take/ apply for childcare leave?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>If you would like to use the childcare leave, please submit <a href=\"https://social.intra.corpintra.net/docs/DOC-60641\" target=\"_blank\"> Childcare leave request form </a>, at least six weeks before your start date of leave. You need to submit it to your HR Business Partner via your supervisor. Doctor’s certificate or a copy of maternity record book (front page and page with scheduled delivery date) is also needed. \n<br>\nPlease apply for commuting allowance cancellation from <a href=\"https://commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\" target=\"_blank\">Commuting Allowance system</a> before taking maternity leave.</p>"
+      },
+      {
+        "question": "I want to issue Childcare leave / reinstatement certificate.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please fill out the application form for <a href=\"https://social.cloud.tbintra.net/docs/DOC-65432\" target=\"_blank\"> Certificate issuance request </a> and submit it to <a href=\"mailto:fuso@oshrs.com\"> OS HRS Japan </a> or call 044-330-7770 (Extension: 21-7770) and follow the automatic instructions.</p>\n</p>"
+      },
+      {
+        "question": "Which document should I submit to whom when I come back to work after childcare leave?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>When you are returning from maternity leave or childcare leave, please submit an <a href=\"https://social.intra.corpintra.net/docs/DOC-60641\" target=\"_blank\"> Application for return to work after Child care leave </a> to your HR Business Partner. You can find this application form in the \"APPLICATION FORM\" part.\nChoose between childcare work and regular work, depending on your situation.\n<br>\nPlease apply for commuting allowance from <a href=\"https://commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\" target=\"_blank\">Commuting Allowance system</a> when you are returning from maternity leave.</p>"
+      },
+      {
+        "question": "I would like to know about Fuso Kindergarten",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Fuso Kindergarten is a facility established aiming for a comfortable working environment. Please use it by all means. To learn more about FUSO Kindergarten, please refer to the Fuso Kindergarten guide  <a href=\"https://social.intra.corpintra.net/docs/DOC-52135\" target=\"_blank\"> Click Here </a> </p>"
+      },
+      {
+        "question": "How can I take child nursing & family nursing leave by hour.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please be informed the change in MFTBC child nursing and family nursing care holiday in accordance with the revision of the related Law, which came into effect on January 1, 2021. <br>Employees with flextime (FT) eligibility will be allowed to take such holidays on a hourly basis in addition to a day and a half day basis. <br>There is no change in the number of days that can be taken annually. <br>Employees without flextime eligibility will be out of scope for this change as they are engaged in work that is difficult to take the same holiday on a hourly basis.However, such employees can still take the holidays on a day and a half day basis.<br>For more details about this change, please refer <a href=\"https://social.intra.corpintra.net/docs/DOC-362883\" target=\" blank\"> here</a>.　</p>"
+      },
+      {
+        "question": "Tell me about Nursing Care Leave.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>In case a family member or relative requires nursing care, employees have the possibility to go on <a href=\"https://social.intra.corpintra.net/docs/DOC-55499\" target=\"_blank\"> Nursing care leave </a></p>\n</p>"
+      },
+      {
+        "question": "I want to know about sick, nursing care paid leave.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>About sick/nursing care paid leave (1) Employee can take a sick/nursing care leave for illnesses or injuries outside of work, and for nursing care. (2) You can save up to 4 days per year (max 40 days) from the number of remaining days of annual paid leave which was granted 2 years ago and not carried over in this year. (3) You can take sick leave in half-day unit (4) When you take a leave of absence for 7 days or more consecutively, a doctor & rsquo;s certificate and &ldquo; Application for Personal illness/Injury Leave&rdquo; are required. <a href=\"https://social.intra.corpintra.net/docs/DOC-81043\" target=\"_blank\"> Rules of Employment Annex </a> <a href=\"https://social.intra.corpintra.net/docs/DOC-65700\" target=\"_blank\"> Injury and Sickness Leave </a></p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Time/Absence",
+    "sub_category": "Holiday Information",
+    "questions": [
+      {
+        "question": "I want to know about Annual Holidays & Company Calendar .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please refer to the link for <a href=\"https://social.intra.corpintra.net/docs/DOC-62372\" target=\"_blank\"> Annual holidays </a></p>\n<br>Please refer to \"working day\" to find out HQ, production & RSC calendar.\n</p>"
+      },
+      {
+        "question": "What is flexible holiday (flexible calendar)?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>It means that you can shift holidays (national holiday, golden week holiday, year-end holiday, summer holiday but NOT Saturdays and Sundays) flexibly to your working environment or lifestyle within the same year. Make the most of this system to fulfill a good and quality time. <a href=\"https://social.intra.corpintra.net/docs/DOC-62372\" target=\"_blank\"> Flexible Holiday </a></p>\n</p>"
+      },
+      {
+        "question": "I want to know about paid leave (Paid holiday, Vacation) guideline / application .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please refer to the article 36 of <a href=\"https://social.intra.corpintra.net/docs/DOC-81043\" target=\"_blank\"> MFTBC Labor Regulations </a> for the paid leave guideline.<br>\nTo take paid leave, please apply via <a href=\"https://sa.wims.jp/pq6fQJ/WM01S001Init.do?LOCALE=en&TERMINAL=pc\n\" target=\"_blank\"> Smart Life </a>.</p>"
+      },
+      {
+        "question": "I want to know/check how many paid holidays I have at moment .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>You can check the number of paid leave and the remaining paid leave days on the <a href=\"https://sa.wims.jp/pq6fQJ/WM01S001Init.do?LOCALE=en&TERMINAL=pc\n\" target=\"_blank\"> Smart Life </a>.</p>\n</p>"
+      },
+      {
+        "question": "What is the five compulsory paid holidays in MFTBC?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>To continue to&nbsp;fulfill the new Labor Law requirement, all employees (Excluding L1) who are eligible to 10 paid holidays or above in a calendar year&nbsp;are required to take minimum 5 days of paid holidays per calendar year.&nbsp;At least 3 days have to be taken until end of August.</p>\n\n<p>In case of any questions, please contact your<a href=\"https://social.intra.corpintra.net/docs/DOC-129627\"target=\"blank\">HR business partners</a>.</p>\n</p>"
+      },
+      {
+        "question": "What kind of paid leaves are available for employee? (Transfer, marriage, childbirth, condolence leave, nursing leave, care leave, special leave for judges and volunteer leave) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>HR Policy Article 37 Employees may take the following leave: However, wages shall be determined separately.\n<br>\n(1) When change of residence is required due to transfer\nA. With dependents: within 5 days\nB. Single: within 3 days\n<br>\n(2) Marriage\nA. When the person gets married: within 5 days\nB. When the child gets married: within 1 day\n<br>\n(3) When your wife gives a birth: within 2 days\n<br>\n(4) Condolence\nA. When you are subject to mourning of a first-degree blood relative (e.g. parents, child): within 7 days\nB. When you are subject to mourning of a second-degree blood relative (e.g. grandparents, grandchildren or siblings) or a first-degree blood relative who has lived together (e.g. a spouse of your child, a parent of your spouse): within 5days\nC. When you are subject to mourning of a first-degree blood relative who was not living together or a second-degree blood relative who was living together (e.g. a spouse of your grandchild, a brother or sister of your spouse): within 3 days\nD. Our company accepted that it is necessary to make a considerable effort in the mourning of a relative such as an uncle/aunt who has supported you on behalf of your parents due to their untimely death, or a relative such as a niece/nephew who is currently under your protection : within 3 days\n<br>\n(5) Nursing leave\nWhen nursing a sick or injured child who is up to the sixth grade of elementary school (including when the child receives a vaccination or medical checkup).\nIn one year (according to the calendar year), if there is one child, within 5 days, and if there are two or more children, within10 days can be acquired in half-day units. Handling for half-day acquisition is equivalent to handling half-day leave.\n<br>\n(6) Nursing care leave\nWhen taking care of a family member who needs care.\nIn one year (according to the calendar year), if there is one family member within 5 days, and if there are two or more family members within10 days can be acquired in half-day units. Handling for half-day acquisition is equivalent to handling half-day leave.\n<br>\n(7) Special leave for judges\nWhen an employee appears as a judge candidate, judge or supplementary judge in court, or any other equivalent: within the required number of days limit\n<br>\n(8) Volunteer leave\nParticipating in activities recruited, supported, or recommended by social welfare councils, public interest corporations, etc., or activities approved by the company\nOnce a year (according to calendar year), within 10 days</p>"
+      },
+      {
+        "question": "I want to know about bereavement leave.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>(1) When one's spouse, parent or a child passes away, he/she may take up to 7 days of bereavement leave.  (2) In the case of a grandparent or a grandson/granddaughter, or in the case of one's child's spouse or brother/sister of one's spouse, he/she may take up to 5 days of leave. (3) In the case of a relative with whom MFTBC admit the person has a strong relations, one may take up to 3 days of leave. (from Chapter 4 of Labor Regulations)</p>"
+      },
+      {
+        "question": "I want to know the procedures when my family member passed away.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For Compassion and Condolence Benefits, click  <a href=\"https://social.intra.corpintra.net/docs/DOC-62946\" target=\"_blank\"> here</a>. You can find application forms (only in Japanese) in \"APPLICATION FORMS\" section.\n<br>For the Labor Regulations, click <a href=\"https://social.intra.corpintra.net/docs/DOC-68945\" target=\"_blank\"> here </a> to access to \"Rules of employment for mftbc- permanent employees\".</p>"
+      },
+      {
+        "question": "What is the menstrual leave?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>When a female employee for whom work during menstrual periods would be especially difficult has requested leave, she will be exempted from work on days of said menstrual period. \n<br>1) The salary will not be deducted within 3 days. \n<br>2) The salary will be deducted beyond 3 days without doctor medical certificate. \n<br><a href=\"https://social.intra.corpintra.net/docs/DOC-81043\" target=\"_blank\"> MFTBC Labor Regulations </a></p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Time/Absence",
+    "sub_category": "Labor Regulations",
+    "questions": [
+      {
+        "question": "MFTBC Labor Regulations Where can I find Fuso regulations (HR Policies)?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>On MFTBC Labor Regulations page we provide you with the most important rules and regulations that set forth matters of employment by the company based on the governance of laws and company regulations. <a href=\"https://social.intra.corpintra.net/docs/DOC-81043\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "Tell me about Working Hours (Overtime, Flex time, Front loading)",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>The details of the working hours, overtime and flextime are regulated in the ‘Rules of Employment’ on the Labour Regulations Page. <a href=\"https://social.intra.corpintra.net/docs/DOC-81043\" target=\"_blank\"> MFTBC Labor Regulations</a>.</p>\n</p>"
+      },
+      {
+        "question": "What is 36 Agreement?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>If an Employer has entered into a written agreement either with a labor union organized by a majority of the Workers at the workplace or with a person representing a majority of the workers and has notified the relevant government agency of such agreement, the Employer may extend the Working Hours or have Workers work on Days Off in accordance with the provisions of said agreement; provided, however, that the extension of Working Hours for belowground labor and other work particularly harmful to health as stipulated by Ordinance of the Ministry of Health, Labour and Welfare shall not exceed 2 hours per day. (Article 36 of the Labour Standards Act): <a href=\"https://social.intra.corpintra.net/docs/DOC-56501\" target=\"_blank\"> Click Here </a> and refer to \"Further information section\".</p>"
+      }
+    ]
+  },
+  {
+    "category": "Personal Data Management",
+    "sub_category": "Marriage",
+    "questions": [
+      {
+        "question": "I got married (divorced). What kind of procedure is necessary?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>(1) Change the marital status in OSHRS ESS .\n(2) If the address changes, change the address in OSHRS ESS .\n(3) If your spouse will (not) be your dependent, please apply in OSHRS ESS .\n<br>Please refer to <a href=\"https://social.intra.corpintra.net/docs/DOC-65433\" target=\"_blank\"> Personal Data Administration </a> to find detailed explanation.\n\nPlease submit “Notification of Change of Health Insurance Dependent” and “Notification of National Pension No. 3”. (Supporting documents vary depending on the situation.) Please check the list of required documents in <a href=\"https://social.intra.corpintra.net/docs/DOC-61118\" target=\"_blank\"> Health insurance </a>)</p>"
+      },
+      {
+        "question": "I got married. Any special paid leave will be given?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Within 5 days of paid leave is granted for your marriage on top of the annual leave.</p>\n</p>"
+      },
+      {
+        "question": "Changing Personal Information (Name, Home address, Dependent information, Marriage situation) via OSHRS ESS .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>If any of your personal information changes, you can change your personal data via OSHRS ESS . To learn more about modifying your personal information (via OSHRS ESS ), please <a href=\"https://social.intra.corpintra.net/docs/DOC-65433\" target=\"_blank\"> Click Here </a> and refer to \"Further information\" section.</p>"
+      },
+      {
+        "question": "I got married and want to continue to use my maiden name at work. How can I register it?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>When you want to continue to use your maiden name, you are required to register it electronically or by submitting an application form through your supervisor. For details, click <a href=\"  https://social.intra.corpintra.net/docs/DOC-65435\" target=\" blank\"> here</a> and refer to Guide. </p>"
+      },
+      {
+        "question": "I want to add / remove my dependent for family/child allowances and taxation.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>1) Please change the status in OSHRS ESS via “Changes in Dependents under Regulations and Tax Law”. <a href=\"https://social.intra.corpintra.net/docs/DOC-65433\" target=\"_blank\"> Personal Data Administration </a>\n<br>\n2) Please submit a “Notification of Change of Health Insurance Dependent” to HR service desk. Documents to be attached vary depending on the situation. Please check the required documents list. <a href=\"https://social.intra.corpintra.net/docs/DOC-61118\" target=\"_blank\"> Health insurance </a></p>"
+      },
+      {
+        "question": "What should I do after I moved to a new place or relocated and changed home address?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>For those who relocated or changed address,<br />\n1) Please change your address first on OSHRS ESS. <a href=\"https://social.cloud.tbintra.net/docs/DOC-65433\" target=\"_blank\">Personal Data Administration</a></p>\n\n<p>2) Please submit &#39;Change in Address&#39; form to the Health Insurance Association. For the form click <a href=\"https://www.js-kenpo.jp/member/application/move.html#cat02Application01\" target=\"_blank\">here</a>.(Japanese only)&nbsp;<br />\n3) As for Pension Insurance (including the case where spouse is under insured pension No.3 of National Pension system), it is not necessary to register the address change when Basic Pension Number is linked with Personal Number (My &nbsp;number). If you need to register address change, click <a href=\"https://social.cloud.tbintra.net/docs/DOC-54486\" target=\"_blank\">here</a>. (Japanese only)&nbsp;<br />\n4) For those receiving commuting subsidies, please also make the necessary changes on&nbsp;the <a href=\"https://commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\" target=\"_blank\">Commuting Allowance system&nbsp;</a><br />\n5) If you have a DC Corporate Card, please also submit a change in address form.&nbsp;<a href=\"https://social.cloud.tbintra.net/docs/DOC-60647\" target=\"_blank\"> Coporate Card</a><br />\n6) If you are receiving housing subsidies, please also submit a new application to update the address. <a href=\"https://social.intra.corpintra.net/docs/DOC-62731\" target=\"_blank\">Housing subsidy</a></p>\n</p>"
+      },
+      {
+        "question": "Tell me about housing subsidy for Newlywed employees.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Housing Subsidy for Newlywed \n<br>1) Object Employees (Employees who fulfill all of the following requirements) ・Employees has to be married for less than 5 years ・Employee is living in an accommodation which is rented by him/herself ・Employee is the head of the household or provides main income ・Employee is less than 40 years old \n<br>2) Amount of Subsidy* ・Area A : 50,000Yen/month ・Area B : 26,000Yen/month ・Area C : 16,000Yen/month 3) \n<br>3) Term of Payment: Up to 5 years 4) Payday: Monthly salary payday *Area Classification (=Area where the employee is renting accommodation) ・Area A Tokyo(23 Districts) , Yokohama , Kawasaki , Osaka ・Area B Areas defined by government ordinance excluding A ・Area C All areas excluding A and B \n<br>Please submit the housing allowance application for newly married with a copy of housing contract and a documents that shows the date of marriage. <a href=\"https://social.intra.corpintra.net/docs/DOC-62731\" target=\"_blank\"> Application forms </a></p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Personal Data Management",
+    "sub_category": "Newborn Baby",
+    "questions": [
+      {
+        "question": "What is the procedure in the MFTBC when I give birth?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>When you are expecting a baby, register your maternity leave in Fuso Oracle HCM. For Child Care leave including Maternity Leave, click</p>\n</p>"
+      },
+      {
+        "question": "What is Child Care Leave (Maternity / Paternity / Parental / Childbirth Leave)?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Having children is an exciting time that comes with a lot of new responsibilities. That is why employees have the possibility to reduce their working hours or go on childcare leave. <a href=\"https://social.cloud.tbintra.net/docs/DOC-60641\" target=\"_blank\">About Childcare Leave</a></p>\n</p>"
+      },
+      {
+        "question": "How many days do I get for parental leave?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>At the time of delivery of ones spouse, two days of leave can be taken. In addition, Child Care Leave  may be taken. For details, click <a href=\"https://social.intra.corpintra.net/docs/DOC-60641\">here</a></p>\n</p>"
+      },
+      {
+        "question": "What should I do when I have a newborn baby?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Congratulations!<br> First of all, please add your newborn child's information on<a href=\"https://mftbc-ess.oshrs.com/default.aspx\" target=\"_blank\"> OS HRS ESS </a> and refer to\n<a href=\"https://social.intra.corpintra.net/docs/DOC-65433\" target=\"_blank\"> Personal Data Administration </a> for more detailed information.\n<br>\nThen, please submit a copy of both sides of the \"Changes in Household Dependencies Form\" as well as a copy of either the \"Certificate of Birth\" or \"Mother and Child Health Handbook\" to the HR Service Desk.  Please also submit an income statement for your spouse if they are not considered as your dependency.\n<br> Also, you may refer to \n<a href=\"https://social.intra.corpintra.net/docs/DOC-60641\" target=\"_blank\"> Child care leave </a> page for more information.</p>"
+      },
+      {
+        "question": "I would like to know lump sum payment for the birth of a child .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Concerning the lump sum pay for the birth of a child, please see the Homepage of Automobile Health Insurance Association. Please click <a href=\"https://www.js-kenpo.jp/member/benefit/baby_a.html\" target=\" blank\"> here</a>. (Japanese only)</p>"
+      },
+      {
+        "question": "How many days do I get for paternity leave ?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>At the time of delivery of ones spouse, two days of leave can be taken. In addition, Child Care Leave  may be taken. For details, click <a href=\"https://social.intra.corpintra.net/docs/DOC-60641\">here</a></p>\n</p>"
+      },
+      {
+        "question": "I want to add / remove my dependent for family/child allowances and taxation .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>1) Please change the status in OSHRS ESS via “Changes in Dependents under Regulations and Tax Law”. <a href=\"https://social.intra.corpintra.net/docs/DOC-65433\" target=\"_blank\"> Personal Data Administration </a>\n<br>\n2) Please submit a “Notification of Change of Health Insurance Dependent” to HR service desk. Documents to be attached vary depending on the situation. Please check the required documents list. <a href=\"https://social.intra.corpintra.net/docs/DOC-61118\" target=\"_blank\"> Health insurance </a></p>"
+      },
+      {
+        "question": "I want to know the amount of child allowance.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Concerning Child Allowance, click <a href=\"https://social.intra.corpintra.net/docs/DOC-290335\" target=\"_blank\"> here</a>. </p>"
+      },
+      {
+        "question": "Which document should I submit to whom when I come back to work after childcare leave?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>When you are returning from maternity leave or childcare leave, please submit an <a href=\"https://social.intra.corpintra.net/docs/DOC-60641\" target=\"_blank\"> Application for return to work after Child care leave </a> to your HR Business Partner. You can find this application form in the \"APPLICATION FORM\" part.\nChoose between childcare work and regular work, depending on your situation.\n<br>\nPlease apply for commuting allowance from <a href=\"https://commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\" target=\"_blank\">Commuting Allowance system</a> when you are returning from maternity leave.</p>"
+      },
+      {
+        "question": "I would like to know about Fuso Kindergarten.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Fuso Kindergarten is a facility established aiming for a comfortable working environment. Please use it by all means. To learn more about FUSO Kindergarten, please refer to the Fuso Kindergarten guide  <a href=\"https://social.intra.corpintra.net/docs/DOC-52135\" target=\"_blank\"> Click Here </a> </p>"
+      },
+      {
+        "question": "How can I take child nursing & family nursing leave by hour?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please be informed the change in MFTBC child nursing and family nursing care holiday in accordance with the revision of the related Law, which came into effect on January 1, 2021. <br>Employees with flextime (FT) eligibility will be allowed to take such holidays on a hourly basis in addition to a day and a half day basis. <br>There is no change in the number of days that can be taken annually. <br>Employees without flextime eligibility will be out of scope for this change as they are engaged in work that is difficult to take the same holiday on a hourly basis.However, such employees can still take the holidays on a day and a half day basis.<br>For more details about this change, please refer <a href=\"https://social.intra.corpintra.net/docs/DOC-362883\" target=\" blank\"> here</a>.　</p>"
+      }
+    ]
+  },
+  {
+    "category": "Personal Data Management",
+    "sub_category": "Moving",
+    "questions": [
+      {
+        "question": "What should I do after I moved to a new place or relocated and changed home address?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>For those who relocated or changed address,<br />\n1) Please change your address first on OSHRS ESS. <a href=\"https://social.cloud.tbintra.net/docs/DOC-65433\" target=\"_blank\">Personal Data Administration</a></p>\n\n<p>2) Please submit &#39;Change in Address&#39; form to the Health Insurance Association. For the form click <a href=\"https://www.js-kenpo.jp/member/application/move.html#cat02Application01\" target=\"_blank\">here</a>.(Japanese only)&nbsp;<br />\n3) As for Pension Insurance (including the case where spouse is under insured pension No.3 of National Pension system), it is not necessary to register the address change when Basic Pension Number is linked with Personal Number (My &nbsp;number). If you need to register address change, click <a href=\"https://social.cloud.tbintra.net/docs/DOC-54486\" target=\"_blank\">here</a>. (Japanese only)&nbsp;<br />\n4) For those receiving commuting subsidies, please also make the necessary changes on&nbsp;the <a href=\"https://commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\" target=\"_blank\">Commuting Allowance system&nbsp;</a><br />\n5) If you have a DC Corporate Card, please also submit a change in address form.&nbsp;<a href=\"https://social.cloud.tbintra.net/docs/DOC-60647\" target=\"_blank\"> Coporate Card</a><br />\n6) If you are receiving housing subsidies, please also submit a new application to update the address. <a href=\"https://social.intra.corpintra.net/docs/DOC-62731\" target=\"_blank\">Housing subsidy</a></p>\n</p>"
+      },
+      {
+        "question": "I recently moved and I need to update my commutation cos t.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>1. Change your address within the personal information page on <a href=\"https://mftbc-ess.oshrs.com/default.aspx\">OSHRS ESS</a> System. Also, you might refer to<a href=\"https://social.intra.corpintra.net/docs/DOC-65433\">Personal Data Administration</a> page for more information.<br />\n2. Change the commuting allowance on the<a href=\"http://commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\">Commuting Allowance System</a>. Also, you might refer to<a href=\"https://social.intra.corpintra.net/docs/DOC-294717\">Commuting Allowance</a> page for more information.</p>\n</p>"
+      },
+      {
+        "question": "Tell me about Housing subsidy (House allowance) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>To support employees to find adequate housing, a housing subsidy is provided to certain employee groups.\nPlease check the documents provided <a href=\"https://social.intra.corpintra.net/docs/DOC-294686\" target=\"_blank\"> Here [Revised in April 2020]</a> for more details, relevant processes, documents and application forms.</p>"
+      },
+      {
+        "question": "What is the Property Formation Saving Plans and Special Housing Loan?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>As an employee of MFTBC you can select and receive the property formation savings plans and special housing loan interest rates. <a href=\"https://social.intra.corpintra.net/docs/DOC-62944\" target=\"_blank\"> Click Here </a></p>\n</p>"
+      },
+      {
+        "question": "How can I apply for my separable allowance?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>For the documents to submit at the time of business transfer, click <a href=\"https://social.cloud.tbintra.net/docs/DOC-294687\" target=\"_blank\">here</a> and then&nbsp;Application forms for relocation expenses, housing subsidy, etc.&nbsp;</p>\n</p>"
+      },
+      {
+        "question": "What is the relocation, address change, transfer -related procedures?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>On this page you can find all the necessary information, forms and procedures regarding relocation and change of address. <a href=\"https://social.cloud.tbintra.net/docs/DOC-294687\" target=\"_blank\"> Click Here </a></p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Personal Data Management",
+    "sub_category": "Retirement",
+    "questions": [
+      {
+        "question": "I would like to know about Company Pension Plan (Defined Contribution ).",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>To learn more about how pension works at MFTBC, please <a href=\"https://social.intra.corpintra.net/docs/DOC-97370\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "I want to know about mandatory retirement.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>The mandatory retirement age shall be the age of 60 and an employee shall retire at the end of the\nmonth when he/she turns 60 years. However, if the employee wishes for employment continuation after the\nretirement age of 60 for the tasks/working pattern proposed by the company, while it is cleared that he/she\nis not subject of disciplinary dismissal or if there is no other reason for dismissal and the company determined that there is no problem for further employment as said employee is physically and mentally healthy, he/she\nbased on the Labor-Management Agreement pursuant to the Article 9 Item 2 of the Law Concerning\nStabilization of Employment of Older Persons prior to revision, shall be allowed to continue to work until either\nthe end of the month he/she turns 65 years old if all of the following given criteria apply or until the end of the\nmonth he/she turns the applicable age based on the standard for employment continuation if any of the\ncriteria is not met. (Clause 81, MFTBC Labor Regulations).For details, click <a href=\"https://social.intra.corpintra.net/docs/DOC-68945\"> Rules of Employment MFTBC</a>.\n</p>"
+      },
+      {
+        "question": "Age associate advance (post -retirement re -employment).",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p><a href=\"https://social.intra.corpintra.net/docs/DOC-230047\" target=\"_blank\">エイジ・アソシエイトアドバンス</a>(2013年4月以降高年齢者再雇用制度) 取扱 (Japanese only)</p>\n</p>"
+      },
+      {
+        "question": "Retirement and  Offboarding (Resignation / Quit) Process.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>On this page you can find all the relevant information for when your time of employment with MFTBC comes to an end. Due to retirement or a change in your career please click<a href=\"https://social.intra.corpintra.net/docs/DOC-65437\" target=\"_blank\"> here </a>.</p>\n</p>"
+      },
+      {
+        "question": "Soon after my resignation, I would like to apply for an unemployment allowance.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>The company will issue a separation notice, please fill out a <a href=\"https://social.intra.corpintra.net/docs/DOC-65437\" target=\"_blank\"> Request for a Letter of Resignation </a> and submit to HR Service Desk.</p>"
+      }
+    ]
+  },
+  {
+    "category": "Compensations/ Benefits",
+    "sub_category": "Compensation",
+    "questions": [
+      {
+        "question": "How to access OS HRS?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>To access to OS HRS, please click on</p><a href=\"https://mftbc-ess.oshrs.com/default.aspx\">OS HRS Employee Self Service</a></p>\n</p>"
+      },
+      {
+        "question": "I would like to have access to OSHRS ESS user Manual.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>For the manual of Cytric Expense, click <a href=\"https://social.cloud.tbintra.net/docs/DOC-260466\" target=\"_blank\"> here</a>.</p>\n</p>"
+      },
+      {
+        "question": "I want to see my pay slip .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please download previous pay slips from OS HRS ESS.\n<br><a href=\"https://mftbc-ess.oshrs.com/default.aspx\" target=\"_blank\"> OS HRS ESS </a></p>"
+      },
+      {
+        "question": "How to change my payroll account information (2nd payroll account, account holder name) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>You can change the bank account information for monthly salary / bonus / expenses via <a href=\"https://mftbc-ess.oshrs.com/default.aspx\" target=\"_blank\"> OS HRS ESS </a>.\n<br>\n*Please be cautious and carefully check all updated information. Should you input the wrong information of bank account, your salary pay-out will be delayed.\n<br>\nIf you require to change the bank account holder name, please contact <a href=\"mailto:fuso@oshrs.com\"> OS HRS Japan </a> for further assistance.</p>"
+      },
+      {
+        "question": "I want to access to my previous pay slips .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please download previous pay slips from OS HRS ESS.\n<br><a href=\"https://mftbc-ess.oshrs.com/default.aspx\" target=\"_blank\"> OS HRS ESS </a></p>"
+      },
+      {
+        "question": "I want to get my withholding slip .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>You can access to your Withholding Slip via <a href=\"https://mftbc-ess.oshrs.com/default.aspx\" target=\"_blank\"> OS HRS ESS </a></p>"
+      },
+      {
+        "question": "I need a company stamp on my withholding sl ip.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please fill out the request form: <a href=\"https://social.cloud.tbintra.net/docs/DOC-65432\" target=\"_blank\"> Certificate issuance request </a> and submit it to <a href=\"mailto:fuso@oshrs.com\"> OS HRS Japan </a> or call 044-330-7770 (Extension: 21-7770) and follow the automatic instructions.</p>\n</p>"
+      },
+      {
+        "question": "MFTBC Labor Regulations Where can I find Fuso regulations (HR Policies)?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>On MFTBC Labor Regulations page we provide you with the most important rules and regulations that set forth matters of employment by the company based on the governance of laws and company regulations. <a href=\"https://social.intra.corpintra.net/docs/DOC-81043\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "Will the pension deposit be refunded if I quit MFTBC?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>If you are a non-Japanese and leave Japan after off-boarding,  you may claim Lump-Sum Withdrawal Payments. For details, click <a href=\"https://www.nenkin.go.jp/international/japanese-system/withdrawalpayment/index.html\" target=\"_blank\"> here</a>.</p>"
+      },
+      {
+        "question": "I want to know about Defined Contribution Pension.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Concerning Deined Contribution Pension, click <a href=\"https://social.intra.corpintra.net/docs/DOC-97370\" target=\"_blank\"> here</a>.</p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Compensations/ Benefits",
+    "sub_category": "Allowances",
+    "questions": [
+      {
+        "question": "Apply for Housing allowance for Transferees to different locations .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please submit an <a href=\"https://social.intra.corpintra.net/docs/DOC-294687\" target=\"_blank\"> Application form for Housing allowance for Transferees </a> with copies of the residential lease contract and the initial cost statement.\nIf you are receiving housing allowance now, please also submit an application form for termination of the current housing allowance.</p>"
+      },
+      {
+        "question": "Housing Subsidy for Newlywed .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Housing Subsidy for Newlywed 1) Object Employees (Employees who fulfill all of the following requirements) ・Employees has to be married for less than 5 years ・Employee is living in an accommodation which is rented by him/herself ・Employee is the head of the household or provides main income ・Employee is less than 40 years old 2) Amount of Subsidy* ・Area A : 50,000Yen/month ・Area B : 26,000Yen/month ・Area C : 16,000Yen/month 3) Term of Payment: Up to 5 years 4) Payday: Monthly salary payday *Area Classification (=Area where the employee is renting accommodation) ・Area A Tokyo(23 Districts) , Yokohama , Kawasaki , Osaka ・Area B Areas defined by government ordinance excluding A ・Area C All areas excluding A and B Please submit the housing allowance application for newly married; with a copy of housing contract and a documents that shows the date of marriage. <a href=\"https://social.intra.corpintra.net/docs/DOC-62731\" target=\"_blank\"> Application forms </a></p>\n</p>"
+      },
+      {
+        "question": "Housing Subsidy for Sin gles.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Housing Subsidy for Newlywed 1) Object Employees (Employees who fulfill all of the following requirements) ・Employees has to be married for less than 5 years ・Employee is living in an accommodation which is rented by him/herself ・Employee is the head of the household or provides main income ・Employee is less than 40 years old 2) Amount of Subsidy* ・Area A : 50,000Yen/month ・Area B : 26,000Yen/month ・Area C : 16,000Yen/month 3) Term of Payment: Up to 5 years 4) Payday: Monthly salary payday *Area Classification (=Area where the employee is renting accommodation) ・Area A Tokyo(23 Districts) , Yokohama , Kawasaki , Osaka ・Area B Areas defined by government ordinance excluding A ・Area C All areas excluding A and B Please submit the housing allowance application for newly married; with a copy of housing contract and a documents that shows the date of marriage. <a href=\"https://social.intra.corpintra.net/docs/DOC-62731\" target=\"_blank\"> Application forms </a></p>\n</p>"
+      },
+      {
+        "question": "I want to add / remove my dependent for family/child allowances and taxation .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>1) Please change the status in OSHRS ESS via “Changes in Dependents under Regulations and Tax Law”. <a href=\"https://social.intra.corpintra.net/docs/DOC-65433\" target=\"_blank\"> Personal Data Administration </a>\n<br>\n2) Please submit a “Notification of Change of Health Insurance Dependent” to HR service desk. Documents to be attached vary depending on the situation. Please check the required documents list. <a href=\"https://social.intra.corpintra.net/docs/DOC-61118\" target=\"_blank\"> Health insurance </a></p>"
+      },
+      {
+        "question": "How can I apply for Child Allowance?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>In case your child is eligible for child allowance, register him/her in <a href=\"https://mftbc-ess.oshrs.com\" target=\"_blank\">OS HRS ESS</a> in dependent tab.</p>"
+      },
+      {
+        "question": "Commuting Allowance (fee, cost) What are the rules for applying for commuting allowance?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For the regulation of commuting cost subsidy, please click <a href=\"https://social.intra.corpintra.net/docs/DOC-60646\" target=\" blank\"> here</a>.</p>"
+      }
+    ]
+  },
+  {
+    "category": "Compensations/ Benefits",
+    "sub_category": "Commuting Allowance",
+    "questions": [
+      {
+        "question": "Commuting Allowance (fee, cost) What are the rules for applying for commuting allowance ?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For the regulation of commuting cost subsidy, please click <a href=\"https://social.intra.corpintra.net/docs/DOC-60646\" target=\" blank\"> here</a>.</p>"
+      },
+      {
+        "question": "I recently moved and I need to update my commutation cost.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Firstly, please update your address in <a href=\"mftbc-ess.oshrs.com\">OS HRS ESS</a>. After the new address is reflected in Oracle and <a href=\"commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\">Communing Allowance</a> system, please register your new commuting route. If you are not sure how to update your address in OS HRS ESS, Please click <a href=\"https://social.cloud.tbintra.net/docs/DOC-431849\">here</a>."
+      },
+      {
+        "question": "I need to change my commutation route or the distance .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please apply for a change on the Commuting Allowance system. <br> <a href=\"https://social.intra.corpintra.net/docs/DOC-294717\" target=\"_blank\"> Commuting Allowance </a></p>"
+      },
+      {
+        "question": "Tell me about Car and Bicycle / Motorcycle Parking lot",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>At the locations K1, Nakatsu, Atsugi and Kitsuregawa parking lots are provided for cars and for bicycles. If you wish to park your bicycle or car there, please fill in the <a href=\"https://social.cloud.tbintra.net/docs/DOC-298575\" target=\"_blank\">Application Form </a>and submit it to the NKS (Nippon Kanzai).<br />\nApplication form submission destination: Nippon Kanzai Co., Ltd. (NKS Tel:044-331-3773)</p>\n</p>"
+      },
+      {
+        "question": "How/where to update my commuting vehicle information?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>From the<a href=\"https://commute.jpadc.corpintra.net/mftbc/control/cm00/oidc_login\"> commuting allowance system</a>, you can register a change in vehicle information and apply to register the change. You may refer to<a href=\"https://social.intra.corpintra.net/docs/DOC-294717\" target=\"_blank\">Commuting Allowance</a>page for more information.</p>\n\n<p>Please follow these steps on Commuting Allowance System: Commuter; Application / Inquiry; Current application status screen (select one of the options detailed on the screen); Apply the changes in vehicle information on the [Change of Vehicle Information] screen.</p>\n\n<p>It is mandatory to attach a driver's license, vehicle inspection certificate, both sides of voluntary insurance (including unlimited&nbsp;coverage for personal and property damage) or a certificate of insurance coverage.<br /></p>\n</p>"
+      },
+      {
+        "question": "I want to use a highway for commuting.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>You will be applicable to use highway with the following conditions; 1. If it is difficult to move or commute by regular means of transportation after personnel changes or temporary dispatched to the other location. 2. If the commuting distance (one-way) is 50 kilometers or more, and the commuting time (one-way) is approximately 2 hours or more, and if it can be shorten less than 1 hour and half by using highway.&nbsp;<a href=\"https://social.cloud.tbintra.net/docs/DOC-294717\">Commuting Allowance</a></p>\n</p>"
+      },
+      {
+        "question": "Can I commute by Shinkansen?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>The allowance for Shinkansen fares for commuting is severely limited. For more detailed information please contact HR service desk.</p>\n</p>"
+      },
+      {
+        "question": "Where can I find the schedule of the commuting bus (shuttle bus)?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please refer to the Shuttle Bus Schedule on the DTA One Apps or refer to the HR intranet link. Click <a href=\"https://social.cloud.tbintra.net/docs/DOC-65497\">Here</a></p>\n</p>"
+      },
+      {
+        "question": "I was injured while commuting, would that be compensated by the company insurance?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Injuries during commuting are called commuting accidents. As with occupational accidents, the Labor Standards Inspection Office will determine whether commuting accidents are recognized. Please contact our health and safety representative. At the same time, in case of a traffic accident, notify the police yourself. Health &amp; Safety: Tsuji Mgr.: 21-7371 Miyagi: 21-7381 Kase: 22-3176&nbsp;</p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Compensations/ Benefits",
+    "sub_category": "Social Insurance",
+    "questions": [
+      {
+        "question": "I would like to know about health insurance .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>As an employee of MFTBC you are eligible for the Employees’ Health Insurance System. It is a system to support you in a situation of deficiency such as illness or injury, when you receive medical treatment due to illness or injury and cannot work , when you are having a child, in case of death. Employees can register their dependents such as spouses or children so that they will also be covered by the health insurance benefits.\n<br>For more information on health insurances, please refer to the <a href=\"https://social.intra.corpintra.net/docs/DOC-61118\" target=\"_blank\"> Link </a> for guidance, application form and other general information.\nAlso, you may refer to <a href=\"http://www.js-kenpo.jp/\" target=\"_blank\"> Health Insurance Association (Japanese only) </a></p>"
+      },
+      {
+        "question": "Employment insurance .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Created for the purpose of stabilizing and promoting the employment of employees. It is paired with the Workers’ Accident Compensation Insurance and referred to collectively as Labour Insurance. It is managed by “Hello Work”.\n<br>“Hello Work” is the Japanese government’s Employment Service Center that manages unemployment insurance benefits, maintains an extensive database of recent job offers and provides job-matching programs to the unemployed.\n<br>“Hello Work” will also provide benefits when on maternity leave, child care leave or nursing care leave. Since a lot of documentation with and via the employer is required for this, please plan ahead and check the documents provided <a href=\"https://social.intra.corpintra.net/docs/DOC-60538\" target=\"_blank\"> Here </a>. Some documents are available only in Japanese. </p>"
+      },
+      {
+        "question": "I want to know about Company Pension Plan (Defined Contriution) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>About pension insurance (pension plan), please click <a href=\"https://social.intra.corpintra.net/docs/DOC-59741\" target=\" blank\"> here</a>.</p>"
+      },
+      {
+        "question": "I want to know about FUSO Welfare Program (Cafeteria Plan, Relo club) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>The employee welfare club's program (cafeteria plan) allows employees to select and use various benefits according to and fitting their lifestyle within the range of points that are annually awarded. In addition, privileges such as discounts may be received as a member and by simply presenting the membership card.\n<br>\nTo learn more about FUSO Welfare program (including the cafeteria plan), please <a href=\"https://social.intra.corpintra.net/docs/DOC-62945\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "Where can I apply for the cafeteria plan of Welfare or Relo club?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For the employee welfare club's program or cafeteria plan, click <a href=\"https://social.intra.corpintra.net/docs/DOC-62945\" target=\"_blank\"> here</a>.</p>"
+      },
+      {
+        "question": "I want to know the procedures when my family member passed away.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For Compassion and Condolence Benefits, click  <a href=\"https://social.intra.corpintra.net/docs/DOC-62946\" target=\"_blank\"> here</a>. You can find application forms (only in Japanese) in \"APPLICATION FORMS\" section.\n<br>For the Labor Regulations, click <a href=\"https://social.intra.corpintra.net/docs/DOC-68945\" target=\"_blank\"> here </a> to access to \"Rules of employment for mftbc- permanent employees\".</p>"
+      },
+      {
+        "question": "What is the Property Formation Saving Plans and Special Housing Loan?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>As an employee of MFTBC you can select and receive the property formation savings plans and special housing loan interest rates. <a href=\"https://social.intra.corpintra.net/docs/DOC-62944\" target=\"_blank\"> Click Here </a></p>\n</p>"
+      },
+      {
+        "question": "Special offer for employees buying Mercedes, Mitsubishi, Nissan Cars.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>MFTBC employees are applicable to receive a special offer for purchasing MB car, Mitsubishi car and Nissan car. <a href=\"https://social.cloud.tbintra.net/docs/DOC-55892\" target=\"_blank\"> Car sales for employees </a></p>"
+      }
+    ]
+  },
+  {
+    "category": "Compensations/ Benefits",
+    "sub_category": "Health & Safety",
+    "questions": [
+      {
+        "question": "What is MFTBC guideline on the safety precautious measures during COVID -19 pandemic?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Click  <a href=\"https://social.intra.corpintra.net/docs/DOC-314935\" target=\"_blank\"> here</a>.</p>"
+      },
+      {
+        "question": "Health Services at HCC .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>To learn more about the health services offered at MFTBC's Healthcare Center (HCC), please <a href=\"https://social.intra.corpintra.net/docs/DOC-52221\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "Mental Health External Counseling .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>The mental and physical health and wellbeing of all our employees and the maintenance of a good work-life-balance is important.\n\nCounselors are available anywhere in Japan and counseling service is free for 5 sessions relating to the same issue. Since privacy is strictly protected, please use this counseling service with confidence.  Also your family can use this service. You can find more examples what the EAP can be used for as well as contacts and other information, in the attachments provided <a href=\"https://social.intra.corpintra.net/docs/DOC-58241\" target=\"_blank\"> Here </a></p>"
+      },
+      {
+        "question": "What is health check requirements.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>To learn about health check requirements at MFTBC, please <a href=\"https://social.intra.corpintra.net/docs/DOC-56849\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "I'd like to get permission for visitors to enter K1 plant.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>There are no prohibited items other than dangerous items, but photography is prohibited within the premises. </p>\n</p>"
+      },
+      {
+        "question": "Safety Clothes.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>To ensure safety in your daily work, safety clothes are available\nPlease check the documents provided <a href=\"https://social.intra.corpintra.net/docs/DOC-58120\" target=\"_blank\"> Here </a> for more details, relevant processes, documents and application forms.</p>"
+      },
+      {
+        "question": "How do I request to reissue my employee ID card?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>To request an employee ID card re-issuance due to lost or damage, please refer to the <a href=\"https://social.intra.corpintra.net/docs/DOC-65434\" target=\"_blank\"> application form </a> from \"Further Information\" section. Then submit the necessary documents to HR service desk . </p>"
+      }
+    ]
+  },
+  {
+    "category": "Evaluation/ Development",
+    "sub_category": "Goal & Evaluation",
+    "questions": [
+      {
+        "question": "I want to know about Staff Goal setting (Target setting, Performance, Competency evaluation, Feedback, Promotion, Compensation review, Salary review) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>About general information about Staff Compensation using Fuso Oracle HCM, click <a href=\"https://social.intra.corpintra.net/docs/DOC-93188\" target=\" blank\"> here </a>.<br />\nAbout goal setting, refer to <a href=\"https://social.intra.corpintra.net/docs/DOC-93188\" target=\"blank\">the Fuso Oracle HCM User Guide </a> on the social intranet.<br />\nIf you have any questions or receiving error message, please contact <a href=\"mailto:mftbc_hr_service.desk@daimlertruck.com\"> HR Service Desk</a> for further assistance.</p>\n</p>"
+      },
+      {
+        "question": "How to access Oracle HCM?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>To access to Fuso Oracle HCM, please click on<br />\n<a href=\"https://eiug.fa.ap1.oraclecloud.com/fscmUI/faces/FuseWelcome\" target=\"_blank\">Fuso Oracle HCM HR management</a></p>\n</p>"
+      },
+      {
+        "question": "Tell me about management compensation (L4/L5) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Management compensation is comprised of 3 elements &ndash; Benefits/Allowances, Variable Compensation, and Fixed Compensation. MFTBC&rsquo;s management compensation follows the local standards and has been improved dramatically to attract personnel cross-industry and retain high-performers. Benefits/Allowances Company Pension (DC), Late Night Overtime Premiums Variable Compensation Performance-Based Bonus (Summer/Winter) Fixed Compensation Base Salary</p>\n</p>"
+      },
+      {
+        "question": "Where to set goals/target for L4s?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please set from MyContribution of Impulse. Please note that L5 and staff use different system to set their target L5 uses the LEAD, and the staff uses the Fuso Oracle HCM system, so please create PDF from MyContribution share with the subordinates. Impulse: <a href=\"https://social.intra.corpintra.net/docs/DOC-123961\" target=\"_blank\"> Impulse </a></p>\n</p>"
+      },
+      {
+        "question": "How can I log in to Lead?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Click <a href=\"https://social.intra.corpintra.net/docs/DOC-123748\" target=\"_blank\"> here</a> and then the link to LEAD-IT in the important link section.</p>"
+      },
+      {
+        "question": "I want to log in to Impulse.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For detailed information about Impulse, click <a href=\"https://social.intra.corpintra.net/docs/DOC-123748\" target=\"_blank\"> here</a> and then \"Important Links\".</p>"
+      },
+      {
+        "question": "What is the assessment center in MFTBC?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p><a href=\"https://social.intra.corpintra.net/docs/DOC-123748\" target=\"_blank\">Here </a> you can find information on Performance Management for L4s and above, LEAD (Leadership Evaluation and Development for L5 and staff), as well as the Assessment Center for PV44 & PV45 in MFTBC.</p>\n</p>"
+      },
+      {
+        "question": "Tell me about executive compensation (L1/L2/L3).",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Executive compensation is comprised of 3 elements &ndash; Benefits/Allowances, Variable Compensation, and Fixed Compensation. MFTBC&rsquo;s executive compensation follows the global Daimler standards and aims to attract and retain high-performers. Company performance has a great impact on the executive compensation. Benefits/Allowances Company Pension (DC), Company Car Variable Compensation Long-Term: Performance Phantom Share Plan (PPSP), Short-Term: Daimler Company Bonus Fixed Compensation Base Salary</p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Evaluation/ Development",
+    "sub_category": "Development Opportunities",
+    "questions": [
+      {
+        "question": "How does HR help talented people in finding the right path to develop their careers? There should be personalized development plans besides regular training for employees.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>MFTBC has introduced a talent management system as a part of the LEAD potential evaluation round to support an early and sustainable leadership development process for future managers. In addition, the Expert position/level is newly introduced to staff level as a way to support multiple career paths for employees. Supervisors should create and track individual development plans jointly with their employees to support their active development and future career advancement. Managers can give feedback and manage competencies to be developed via the Fuso Oracle HCM performance appraisal for staff. <a href=\"https://social.intra.corpintra.net/docs/DOC-123748\" target=\"_blank\"> Development </a></p>\n</p>"
+      },
+      {
+        "question": "I want to know the training courses provided by MFTBC.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Concerning the trainings offered by MFTBC, please click <a href=\"https://social.intra.corpintra.net/docs/DOC-285266\" target-\"_blank\"> here</a>.</p>"
+      },
+      {
+        "question": "How can I register to E -train?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>E-train is not available anymore. For MFTBC HR Trainings, please click <a href=\"https://social.cloud.tbintra.net/docs/DOC-285266\">here</a>.</p>\n</p>"
+      },
+      {
+        "question": "I am interested in Japanese language training (study Japanese, Japanese lesson). how can I apply for ?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>New Japanese Language Class has been commenced. Please contact the Training Partner in your department. Additionally, if there are more detailed questions, please click <a href=\"mailto:mftbc_hr_development@daimlertruck.com.\">here</a> to reach out to HR Development team. &nbsp; &nbsp;&nbsp;</p>\n</p>"
+      },
+      {
+        "question": "I'd like to know how to apply for an internal hiring / exchange (other positions within/outside of Fuso) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Are you looking for a change or opportunity to grow? There are many within Daimler. Please click <a href=\"https://social.intra.corpintra.net/docs/DOC-53208\" target=\"_blank\"> Internal Opportunities </a>for more information. <br />\nIn case of facing any error message in the application process, please contact the person in charge via <a href=\"mailto:ivonne.i.sato@daimlertruck.com\" target=\"_blank\">email </a><br />\nFor further following up about the applied position, please contact HR BP of the department you have applied for <br />\nFor the HRBP contact list, please click <a href=\"https://social.cloud.tbintra.net/docs/DOC-464660\" target=\"_blank\">here </a> <br />\n\n</p>\n</p>"
+      },
+      {
+        "question": "I'd like to know how to post an internal hiring.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Once the application form and the job description is created and approved in the Internal Hiring (Internal Job Posting) on the <a href=\"https://conf.apac.sp.wp.corpintra.net/sites/04761/SitePages/DaimlerHome.aspx\" target=\"_blank\"> SharePoint site </a>, HR Business Partner will process the internal job posting.</p>\n\n<p><a href=\"https://social.intra.corpintra.net/docs/DOC-53208\" target=\"_blank\">Internal Opportunities </a></p>\n\n<p><a href=\"https://social.cloud.tbintra.net/external-link.jspa?url=https%3A%2F%2Fconf.apac.sp.wp.corpintra.net%2Fsites%2F04761%2FSitePages%2FDaimlerHome.aspx\" target=\"_blank\">SharePoint User Manual </a></p>\n</p>"
+      },
+      {
+        "question": "How can I make a reservation of factory tour?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For internal employee plant tour, click <a href=\"https://social.intra.corpintra.net/docs/DOC-151125\" target=\"_blank\">here</a>.</p>"
+      }
+    ]
+  },
+  {
+    "category": "Evaluation/ Development",
+    "sub_category": "Hiring",
+    "questions": [
+      {
+        "question": "What is HR Recruiting (HR Marketing)?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>HR Marketing promotes MFTBC to a wide range of candidates, from new graduates to mid-career, Daimler expatriates and students who are interested in an internship. Please visit here for HR Recruiting-related information: <a href=\"https://social.intra.corpintra.net/docs/DOC-51046\" target=\"_blank\"> Click Here </a></p>\n</p>"
+      },
+      {
+        "question": "I would like to know how to hire a new staff member.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>HR Marketing  and Recruiting supports staffing positions and promotes MFTBC to a wide audience of candidates, from new graduates to mid-career, Daimler expatriates and students who are interested in an internship. Please visit here to learn more about external recruiting <a href=\"https://social.intra.corpintra.net/docs/DOC-24707\" target=\"_blank\"> Click Here </a></p>\n</p>"
+      },
+      {
+        "question": "I'd like to know how to post an internal hiring .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Once the application form and the job description is created and approved in the Internal Hiring (Internal Job Posting) on the <a href=\"https://conf.apac.sp.wp.corpintra.net/sites/04761/SitePages/DaimlerHome.aspx\" target=\"_blank\"> SharePoint site </a>, HR Business Partner will process the internal job posting.</p>\n\n<p><a href=\"https://social.intra.corpintra.net/docs/DOC-53208\" target=\"_blank\">Internal Opportunities </a></p>\n\n<p><a href=\"https://social.cloud.tbintra.net/external-link.jspa?url=https%3A%2F%2Fconf.apac.sp.wp.corpintra.net%2Fsites%2F04761%2FSitePages%2FDaimlerHome.aspx\" target=\"_blank\">SharePoint User Manual </a></p>\n</p>"
+      },
+      {
+        "question": "Employee Referral Program I would like to recommend someone to the company, what should I do?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>We are always looking for new talented professionals to join our company!\nDo you have an acquaintance, friend, or maybe a classmate that would be interested in working with us? If so, please do not hesitate to introduce him or her to us. To know more about our employee referral program, please visit: \n<a href=\"https://social.intra.corpintra.net/docs/DOC-53207\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "What is the internship Policy ?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>MFTBC offers full time and part time internships, giving students opportunities for their professional development and, at the same time, sustaining MFTBC&#39;s ongoing success by ensuring a highly trained and motivated future workforce. For more details on internship policies, please <a href=\"https://social.intra.corpintra.net/docs/DOC-53281\" target=\"_blank\"> Click Here </a></p>\n</p>"
+      },
+      {
+        "question": "How to app ly for a security card for external workforces such as agency contractors, service providers, interns to enter into company locations?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please fill out the <a href=\"https://social.intra.corpintra.net/docs/DOC-58119\" target=\"_blank\"> Security card Request </a> form and submit to NKS</p>"
+      },
+      {
+        "question": "What's tips and overview for Managers (Welcome package) for Onboarding?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p> For a comprehensive overview of the most important information to support the on-boarding of new employees, <a href=\"https://social.intra.corpintra.net/docs/DOC-90643\" target=\"_blank\"> Click Here </a></p>\n</p>"
+      },
+      {
+        "question": "What's onboarding process for newcomers?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Welcome to Mitsubishi Fuso Truck and Bus Corporation! On <a href=\"https://social.intra.corpintra.net/docs/DOC-50252\" target=\"_blank\"> this page </a> we are providing you with a comprehensive overview of the most important information to support your onboarding.</p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Business Trip",
+    "sub_category": "Travel Policy",
+    "questions": [
+      {
+        "question": "What is the domestic / international business travel policy? (Travel Policy, Travel Booking, Expense Reimbursement).",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>A Business Trip is a business-related absence from the regular place of employment to another city. Rules and regulations regarding approval of business trips and reimbursement of travel costs can all be found in our MFTBC Travel Policy Japan. <a href=\"https://social.intra.corpintra.net/docs/DOC-97508\" target=\"_blank\"> Business Travel Booking &amp; Expense </a></p>\n</p>"
+      },
+      {
+        "question": "How is the security handled during a business trip in places that are not deemed secure?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please refer to the travel policy [6. Safety Information] under the <a href=\"https://social.intra.corpintra.net/docs/DOC-97508\" target=\"_blank\"> Link </a></p>"
+      },
+      {
+        "question": "What should I enter the time & attendance during a business trip?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>It differs if it is weekends or holidays. Please follow the instruction below:\n<br>\n(1) Business trip on weekdays\n<br>\nA. When travel time + working time is less than the scheduled working hours (8 hours).\nSince it is assumed that you have worked for 8 hours, select the work status as International Business Trip or Domestic Business Trip and enter the scheduled start and end times.\nHowever, if you have used flextime, select the work status as \"Day Shift\" and enter the actual start / end time.\n<br>\nB. When travel time + working time exceeded the scheduled working hours (8 hours).\nPlease count the time over 8 hours as overtime (Please enter the start time at regular time)\n<br>\nC. Only Travel time ( less than the scheduled working hours(8 hours)).\nPlease select the work status as International Business Trip or Domestic Business Trip and input the travel time.\n<br>\nD. Only Travel time (more than 8 hours)\nPlease select the work status as International Business Trip or Domestic Business Trip and input 8 hours (scheduled working hours).\n<br>\n(2) Business trip on holidays\n<br>\nA. If you have working hours, select the work status as \"International Business Trip during Holiday\" or \"Domestic Business Trip during Holiday\" and the actual start and end time.\n<br>\nB. If you do not have working hours (only move), only select the work status as \"Holiday\". (It will not be overtime)</p>"
+      }
+    ]
+  },
+  {
+    "category": "Business Trip",
+    "sub_category": "Booking",
+    "questions": [
+      {
+        "question": "How to access Cytric?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>To access to Cytric, please click on</p>\n<p><a href=\"https://apac.amadeus.cytric.net/svc/SAML2/cWS/pre/AUTH?clientId=SAMLDAIMLERJP\">International Travel Booking; Travel Expense Tool (Cytric)</a></p>\n</p>"
+      },
+      {
+        "question": "How to access BTOS?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>To access to BTOS, please click on<br />\n<a href=\"https://btos.htb-bcdtravel.co.jp\">Domestic Travel Booking Tool (BTOS)</a></p>\n</p>"
+      },
+      {
+        "question": "I want to book for the air tickets of a business trip .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>For international business trip use Cytric, and for domestic business trip use BTOS. For more detailed information and systems, user manual please click <a href=\"https://social.intra.corpintra.net/docs/DOC-97508\" target=\"_blank\"> here</a> and refer to \"Online booking related manuals\"</p>\n</p>"
+      },
+      {
+        "question": "Tell me the location of Domestic Travel Booking: BTOS User Manual.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p> <a href=\"https://social.cloud.tbintra.net/docs/DOC-261616\" target=\"_blank\"> Domestic Travel Booking: BTOS User Manual </a> <br />\nCompany ID: M1920 <br />\n<a href=\"https://btos.htb-bcdtravel.co.jp/\" target=\"_blank\"> Domestic Travel Booking Tool (BTOS) </a>\n</p>\n</p>"
+      },
+      {
+        "question": "Tell me the BCD Japan contact information.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>For BCD Japan contact information, please refer below information.</p>\n\n<p>※If you make a reservation by phone, you will need to pay an additional administration fee.</p>\n\n<ol>\n\t<li>BCD Japan Domestic Travel Reservations: 03-6262-8261 <a href=\"mailto:dmsrsv@bcdtraveljp.com\">MAIL</a></li>\n\t<li>BCD Japan International Travel Reservations: 03-3537-9730 <a href=\"mailto:intrsv@bcdtraveljp.com\">MAIL</a></li>\n</ol>\n\n<p>For inquiries about BTOS, please contact BTOS supportdesk by <a href=\"mailto:BTOS.supportdesk@bcdtraveljp.com\">MAIL</a> or call (03-6262-8263).</p>\n\n<p>&nbsp;</p>\n</p>"
+      }
+    ]
+  },
+  {
+    "category": "Business Trip",
+    "sub_category": "Expense Claim",
+    "questions": [
+      {
+        "question": "How to access Cytric Expense?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>To access to Cytric expense, please click on</p>\n<p><a href=\"https://apac.amadeus.cytric.net/svc/SAML2/cWS/pre/AUTH?clientId=SAMLDAIMLERJP\"target=\"_blank\">International Travel Booking &amp; Travel Expense Tool (cytric)&nbsp;</a></p>\n</p>"
+      },
+      {
+        "question": "Tell me how to settle travel expenses when I go international business trip. I don't know how to type on the system.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please refer to the video on Social Intranet about settling international travel expenses.  <a href=\"https://social.intra.corpintra.net/docs/DOC-110746\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "Tell me how to settle travel expenses when I go on domestic business trip using flight. I don't know how to type on the system.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please refer to the video manual on Social Intranet about settling domestic travel expenses by flight. <a href=\"https://social.intra.corpintra.net/docs/DOC-110747\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "Tell me about usage of private car for business purposes (mainly for domestic sales) .",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>For the use of privately owned cars for company use, please click<a href=\"https://social.intra.corpintra.net/docs/DOC-228418\" target=\"_blank\"> 私有車借上取扱 (Japanese only) </a></p>"
+      },
+      {
+        "question": "There was an error while I was settling my travel expenses. What should I do?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Please refer to the error handling video manual on Social Intranet if there are errors regarding Cytric. <a href=\"https://social.intra.corpintra.net/docs/DOC-110748\" target=\"_blank\"> Click Here </a></p>"
+      },
+      {
+        "question": "How to settle the expenses which cannot be reimbursed as travel expenses but I paid during my business trip ?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>The costs for meetings, the copy fee for materials, the entrance fee to facilities, or the fee for entertainment during your business trip must be processed in cbFC system. If any of these costs are included in the receipt for your accommodation, please copy the receipt and attach as an evidence for cbFC&nbsp;processes separately.</p>\n</p>"
+      },
+      {
+        "question": "How can I apply for my daily allowance while on business trip?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Please refer to<a href=\"https://social.intra.corpintra.net/docs/DOC-110742\" target=\"_blank\">Cytric Expense User Manual </a> for further information.</p>\n</p>"
+      },
+      {
+        "question": "What's my cost center for business trip expense reimbursement?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Cost Center of the 'bumon' you belong to is automatically reflected in your Cytric Expense page as you create a travel expense application. You may also check the code by clicking <a href=\"https://social.intra.corpintra.net/docs/DOC-123058\" target=\"_blank\"> here</a> and then 'Bumon Codes' (only in Japanese).</p>"
+      },
+      {
+        "question": "To which office should I send the application form for Cytric Expense/reimbursement of business trip expenses?",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p>Send the application in Cytric Expense together with the original receipts for any expenses other than public transportation means to HR Service Desk at K1.</p>"
+      },
+      {
+        "question": "What is the expense settlement process for canceled business trip in Cytric Expense.",
+        "answer": "<b>Q) {{input.text}}</b><p></p><p><p>Traveler is required to create an expense statement for canceled trip after ticket issuance; (full or partial) refund in Cytric Expense by selecting all the necessary data (booking and payment tiles).<br />\nPlease note that payment data will be appeared in Cytric (flight ticket; Service fees [refund] ) about 1-2 month after trip cancelation.<br />\nFor more detailed information, please refer to Cytric Expense <a href=\"https://social.intra.corpintra.net/docs/DOC-260466\">user manual</a>.</p>\n</p>"
+      }
+    ]
+  }
+]
