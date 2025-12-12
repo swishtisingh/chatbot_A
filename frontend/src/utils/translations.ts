@@ -233,7 +233,7 @@ export const translations = {
     editQnaPair: "Edit QnA",
     addQnaPair: "Add QnA",
     addQuestionVariation: "Add a question variation...",
-    add: "Add",
+    add: "+ Add more",
     enterAnswerHtmlSupported: "Enter the answer...",
     htmlFormattingSupported: "HTML formatting is supported. Use <br> for line breaks, <b> for bold, etc.",
     saveChanges: "Save Changes",
