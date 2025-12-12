@@ -45,17 +45,27 @@ async def export_sessions_to_csv(
         lang=lang,
     )
 
-    lang_norm = (lang or "en").strip().lower()
-    name_parts = ["sessions"]
-    if lang_norm in {"ja", "jp", "en"}:
-        name_parts.append(lang_norm)
-    if user_id:
-        name_parts.append(slugify_filename(user_id, "user"))
-    if from_date:
-        name_parts.append(f"from_{from_date.isoformat()}")
-    if to_date:
-        name_parts.append(f"to_{to_date.isoformat()}")
-    safe_name = slugify_filename("_".join(name_parts), "sessions_export") + ".xlsx"
+    lang_norm = (lang or "").strip().lower()
+    lang_filter = lang_norm in {"ja", "jp", "en"}
+    has_filter = any([
+        user_id,
+        lang_filter and lang_norm not in {"", "all"},
+        from_date,
+        to_date,
+    ])
+    if not has_filter:
+        safe_name = "all_chats.xlsx"
+    else:
+        name_parts = ["chats"]
+        if lang_filter:
+            name_parts.append(lang_norm)
+        if user_id:
+            name_parts.append(slugify_filename(user_id, "user"))
+        if from_date:
+            name_parts.append(f"from_{from_date.isoformat()}")
+        if to_date:
+            name_parts.append(f"to_{to_date.isoformat()}")
+        safe_name = slugify_filename("_".join(name_parts), "chats_export") + ".xlsx"
 
     return Response(
         content=xlsx_data,
@@ -67,9 +77,10 @@ async def export_sessions_to_csv(
 @router.get("/admin/export_messages")
 async def export_messages_to_csv(session_id: str, lang: str | None = Query(None, description="en | ja"), _: str = Depends(admin_guard)):
     xlsx_data, title = export_all_messages(session_id, lang=lang)
-    lang_norm = (lang or "en").strip().lower()
-    safe_title = slugify_filename(title, "conversation")
-    name_parts = [safe_title]
+    lang_norm = (lang or "").strip().lower()
+    trimmed_title = (title or "").strip()[:20] or "conversation"
+    safe_title = slugify_filename(trimmed_title, "conversation")
+    name_parts = ["export_conversations", safe_title]
     if lang_norm in {"ja", "jp", "en"}:
         name_parts.append(lang_norm)
     safe_name = "_".join(name_parts) + ".xlsx"
@@ -104,17 +115,27 @@ async def export_failed_sessions_to_csv(
         lang=lang,
     )
 
-    lang_norm = (lang or "en").strip().lower()
-    name_parts = ["failed_sessions"]
-    if lang_norm in {"ja", "jp", "en"}:
-        name_parts.append(lang_norm)
-    if user_id:
-        name_parts.append(slugify_filename(user_id, "user"))
-    if from_date:
-        name_parts.append(f"from_{from_date.isoformat()}")
-    if to_date:
-        name_parts.append(f"to_{to_date.isoformat()}")
-    safe_name = slugify_filename("_".join(name_parts), "failed_sessions_export") + ".xlsx"
+    lang_norm = (lang or "").strip().lower()
+    lang_filter = lang_norm in {"ja", "jp", "en"}
+    has_filter = any([
+        user_id,
+        lang_filter and lang_norm not in {"", "all"},
+        from_date,
+        to_date,
+    ])
+    if not has_filter:
+        safe_name = "failed_chats.xlsx"
+    else:
+        name_parts = ["failed_sessions"]
+        if lang_filter:
+            name_parts.append(lang_norm)
+        if user_id:
+            name_parts.append(slugify_filename(user_id, "user"))
+        if from_date:
+            name_parts.append(f"from_{from_date.isoformat()}")
+        if to_date:
+            name_parts.append(f"to_{to_date.isoformat()}")
+        safe_name = slugify_filename("_".join(name_parts), "failed_sessions_export") + ".xlsx"
 
     return Response(
         content=xlsx_data,
@@ -147,17 +168,27 @@ async def export_failed_messages_to_csv(
         lang=lang,
     )
 
-    lang_norm = (lang or "en").strip().lower()
-    name_parts = ["failed_messages"]
-    if lang_norm in {"ja", "jp", "en"}:
-        name_parts.append(lang_norm)
-    if user_id:
-        name_parts.append(slugify_filename(user_id, "user"))
-    if from_date:
-        name_parts.append(f"from_{from_date.isoformat()}")
-    if to_date:
-        name_parts.append(f"to_{to_date.isoformat()}")
-    safe_name = slugify_filename("_".join(name_parts), "failed_messages_export") + ".xlsx"
+    lang_norm = (lang or "").strip().lower()
+    lang_filter = lang_norm in {"ja", "jp", "en"}
+    has_filter = any([
+        user_id,
+        lang_filter and lang_norm not in {"", "all"},
+        from_date,
+        to_date,
+    ])
+    if not has_filter:
+        safe_name = "failed_conversations.xlsx"
+    else:
+        name_parts = ["failed_conversations"]
+        if lang_filter:
+            name_parts.append(lang_norm)
+        if user_id:
+            name_parts.append(slugify_filename(user_id, "user"))
+        if from_date:
+            name_parts.append(f"from_{from_date.isoformat()}")
+        if to_date:
+            name_parts.append(f"to_{to_date.isoformat()}")
+        safe_name = slugify_filename("_".join(name_parts), "failed_conversations_export") + ".xlsx"
 
     return Response(
         content=xlsx_data,
@@ -172,13 +203,15 @@ async def export_failed_messages_by_session(
     lang: str | None = Query(None, description="en | ja | all"),
     _: str = Depends(admin_guard),
 ):
-    xlsx_data = export_failed_messages_for_session(session_id=session_id, lang=lang)
+    xlsx_data, title = export_failed_messages_for_session(session_id=session_id, lang=lang)
 
-    lang_norm = (lang or "en").strip().lower()
-    name_parts = ["failed_messages", session_id]
+    lang_norm = (lang or "").strip().lower()
+    trimmed_title = (title or "").strip()[:20] or "conversation"
+    safe_title = slugify_filename(trimmed_title, "failed_conversation")
+    name_parts = ["export_failed_conversation", safe_title]
     if lang_norm in {"ja", "jp", "en"}:
         name_parts.append(lang_norm)
-    safe_name = slugify_filename("_".join(name_parts), "failed_messages_export") + ".xlsx"
+    safe_name = "_".join(name_parts) + ".xlsx"
 
     return Response(
         content=xlsx_data,

@@ -161,6 +161,14 @@ def export_all_sessions(
             SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
             FROM feedback f
             GROUP BY f.session_id
+        ),
+        fail_cte AS (
+            SELECT
+                m.session_id,
+                COUNT(*) AS failed_message_count
+            FROM messages m
+            WHERE COALESCE(m.is_failed, 0) <> 0
+            GROUP BY m.session_id
         )
     """
 
@@ -203,9 +211,11 @@ def export_all_sessions(
         la.title,
         DATE(la.last_activity) AS session_date,
         COALESCE(fb.positive_feedback, 0) AS positive_feedback,
-        COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        COALESCE(fb.negative_feedback, 0) AS negative_feedback,
+        COALESCE(fc.failed_message_count, 0) AS failed_message_count
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
+        LEFT JOIN fail_cte fc ON fc.session_id = la.session_id
         {final_where_sql}
         ORDER BY la.last_activity DESC
     """)
@@ -223,8 +233,8 @@ def export_all_sessions(
     number_fmt = wb.add_format({"border": 1, "valign": "top"})
 
     headers_map = {
-        "en": ["Chat Title", "Date", "Positive Ratings", "Negative Ratings"],
-        "ja": ["チャットタイトル", "日付", "ポジティブ評価", "ネガティブ評価"],
+        "en": ["Chat Title", "Date", "Positive Ratings", "Negative Ratings", "Failed Conversations"],
+        "ja": ["チャットタイトル", "日付", "ポジティブ評価", "ネガティブ評価", "失敗した会話数"],
     }
     lang_key = "ja" if lang_norm in {"ja", "jp"} else "en"
     headers = headers_map.get(lang_key, headers_map["en"])
@@ -233,7 +243,7 @@ def export_all_sessions(
 
     ws.set_column(0, 0, 60)
     ws.set_column(1, 1, 12)
-    ws.set_column(2, 3, 18)
+    ws.set_column(2, 4, 18)
 
     row_idx = 1
     for row in rows:
@@ -257,8 +267,10 @@ def export_all_sessions(
 
         positive = int(row.get("positive_feedback") or 0)
         negative = int(row.get("negative_feedback") or 0)
+        failed = int(row.get("failed_message_count") or 0)
         ws.write_number(row_idx, 2, positive, number_fmt)
         ws.write_number(row_idx, 3, negative, number_fmt)
+        ws.write_number(row_idx, 4, failed, number_fmt)
         row_idx += 1
 
     wb.close()
@@ -497,7 +509,7 @@ def export_failed_messages_for_session(
     session_id: str,
     *,
     lang: str | None = None,
-) -> bytes:
+) -> tuple[bytes, str]:
     """
     Return an Excel export of failed bot messages for a single session.
     Columns: Chat Title, DateTime (UTC), Lang, User Message, Failed Answer
@@ -576,7 +588,10 @@ def export_failed_messages_for_session(
 
     wb.close()
     buf.seek(0)
-    return buf.getvalue()
+    title = ""
+    if rows:
+        title = (rows[0].get("title") or "").strip()
+    return buf.getvalue(), title
 class _LinkToMarkdownParser(HTMLParser):
     """Translate anchor tags into Markdown links while leaving other markup intact."""
 

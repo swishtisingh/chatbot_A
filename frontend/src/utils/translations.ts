@@ -170,7 +170,7 @@ export const translations = {
     exportFailedSessions: "Export Failed Chats",
     exportFailedMessages: "Export Failed Conversations",
     exportAllMessages: "Export All Conversations",
-    failedMessages: "Failed Messages",
+    failedMessages: "Failed Conversations",
 
     // Conversation Detail
     conversation: "Conversation",
