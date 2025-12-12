@@ -47,6 +47,14 @@ def get_paginated_all_chats(
             SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
             FROM feedback f
             GROUP BY f.session_id
+        ),
+        fail_cte AS (
+            SELECT
+            m.session_id,
+            COUNT(*) AS failed_message_count
+            FROM messages m
+            WHERE COALESCE(m.is_failed, 0) <> 0
+            GROUP BY m.session_id
         )
     """
 
@@ -92,8 +100,11 @@ def get_paginated_all_chats(
         DATE(la.last_activity) AS session_date,
         COALESCE(fb.positive_feedback, 0) AS positive_feedback,
         COALESCE(fb.negative_feedback, 0) AS negative_feedback
+        ,
+        COALESCE(fc.failed_message_count, 0) AS failed_message_count
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
+        LEFT JOIN fail_cte fc ON fc.session_id = la.session_id
         {outer_where}
         ORDER BY la.last_activity DESC
         LIMIT :limit OFFSET :offset
@@ -254,7 +265,318 @@ def export_all_sessions(
     buf.seek(0)
     return buf.getvalue()
 
+def export_failed_sessions(
+    *,
+    user_id: str | None = None,
+    from_dt: datetime | None = None,
+    to_dt: datetime | None = None,
+    lang: str | None = None,
+) -> bytes:
+    """
+    Return an Excel export of sessions that contain failed bot messages.
+    Columns: Chat Title, Date, Failed Messages
+    """
+    base_cte = """
+        WITH last_act AS (
+            SELECT
+            s.session_id,
+            s.title,
+            s.user_id AS owner_user_id,
+            COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+            FROM sessions s
+            LEFT JOIN messages m ON m.session_id = s.session_id
+            {where_sessions}
+            GROUP BY s.session_id, s.title, s.user_id
+        ),
+        fail_cte AS (
+            SELECT
+                m.session_id,
+                COUNT(*) AS failed_message_count
+            FROM messages m
+            WHERE COALESCE(m.is_failed, 0) <> 0
+            GROUP BY m.session_id
+        )
+    """
 
+    where_sessions: list[str] = []
+    where_final = [
+        "NULLIF(TRIM(la.title), '') IS NOT NULL",
+        "la.title <> 'New chat'",
+        "COALESCE(fc.failed_message_count, 0) > 0",
+    ]
+    params: Dict[str, Any] = {}
+
+    if user_id:
+        where_sessions.append("s.user_id = :uid")
+        params["uid"] = user_id
+
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"ja", "jp", "en"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        where_sessions.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        params["lang"] = lang_value
+
+    if from_dt:
+        where_final.append("la.last_activity >= :from_dt")
+        params["from_dt"] = from_dt
+    if to_dt:
+        where_final.append("la.last_activity < :to_dt")
+        params["to_dt"] = to_dt
+
+    where_sessions_sql = ""
+    if where_sessions:
+        where_sessions_sql = "WHERE " + " AND ".join(where_sessions)
+
+    final_where_sql = ""
+    if where_final:
+        final_where_sql = "WHERE " + " AND ".join(where_final)
+
+    sql = text(f"""
+        {base_cte.format(where_sessions=where_sessions_sql)}
+        SELECT
+            la.session_id,
+            la.title,
+            DATE(la.last_activity) AS session_date,
+            COALESCE(fc.failed_message_count, 0) AS failed_message_count
+        FROM last_act la
+        LEFT JOIN fail_cte fc ON fc.session_id = la.session_id
+        {final_where_sql}
+        ORDER BY la.last_activity DESC
+    """)
+
+    with ENGINE.begin() as conn:
+        rows = conn.execute(sql, params).mappings().all()
+
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Failed Chats")
+
+    header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
+    text_fmt = wb.add_format({"border": 1, "valign": "top"})
+    date_fmt = wb.add_format({"border": 1, "num_format": "dd/mm/yyyy", "valign": "top"})
+    number_fmt = wb.add_format({"border": 1, "valign": "top"})
+
+    headers = ["Chat Title", "Date", "Failed Messages"]
+    for col, header in enumerate(headers):
+        ws.write(0, col, header, header_fmt)
+
+    ws.set_column(0, 0, 60)
+    ws.set_column(1, 1, 12)
+    ws.set_column(2, 2, 18)
+
+    row_idx = 1
+    for row in rows:
+        title = (row.get("title") or "").strip()
+        if not title:
+            continue
+        ws.write(row_idx, 0, title, text_fmt)
+
+        session_date = row.get("session_date")
+        if isinstance(session_date, datetime):
+            date_value = session_date.date()
+        elif isinstance(session_date, date):
+            date_value = session_date
+        else:
+            date_value = None
+
+        if date_value:
+            ws.write_datetime(row_idx, 1, datetime.combine(date_value, datetime.min.time()), date_fmt)
+        else:
+            ws.write(row_idx, 1, "", date_fmt)
+
+        ws.write_number(row_idx, 2, int(row.get("failed_message_count") or 0), number_fmt)
+        row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def export_failed_messages_all(
+    *,
+    user_id: str | None = None,
+    from_dt: datetime | None = None,
+    to_dt: datetime | None = None,
+    lang: str | None = None,
+) -> bytes:
+    """
+    Return an Excel export of all failed bot messages (is_failed != 0), with filters.
+    Columns: Chat Title, Session ID, Message ID, DateTime (UTC), Lang, Message Text
+    """
+    where_clauses = ["COALESCE(m.is_failed, 0) <> 0", "m.role = 'bot'"]
+    params: Dict[str, Any] = {}
+
+    if user_id:
+        where_clauses.append("s.user_id = :uid")
+        params["uid"] = user_id
+
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"ja", "jp", "en"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        where_clauses.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        params["lang"] = lang_value
+
+    if from_dt:
+        where_clauses.append("m.created_utc >= :from_dt")
+        params["from_dt"] = from_dt
+    if to_dt:
+        where_clauses.append("m.created_utc < :to_dt")
+        params["to_dt"] = to_dt
+
+    where_sql = ""
+    if where_clauses:
+        where_sql = "WHERE " + " AND ".join(where_clauses)
+
+    sql = text(f"""
+        SELECT
+            s.title,
+            COALESCE(s.lang, '') AS lang,
+            m.message_text,
+            m.created_utc,
+            (
+                SELECT m2.message_text
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND m2.created_utc <= m.created_utc
+                ORDER BY m2.created_utc DESC
+                LIMIT 1
+            ) AS user_message
+        FROM messages m
+        JOIN sessions s ON s.session_id = m.session_id
+        {where_sql}
+        ORDER BY m.created_utc DESC
+    """)
+
+    with ENGINE.begin() as conn:
+        rows = conn.execute(sql, params).mappings().all()
+
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Failed Messages")
+
+    header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
+    text_fmt = wb.add_format({"border": 1, "valign": "top"})
+    date_fmt = wb.add_format({"border": 1, "num_format": "yyyy-mm-dd hh:mm:ss", "valign": "top"})
+
+    headers = ["Chat Title", "DateTime (UTC)", "Lang", "User Message", "Failed Answer"]
+    for col, header in enumerate(headers):
+        ws.write(0, col, header, header_fmt)
+
+    ws.set_column(0, 0, 60)
+    ws.set_column(1, 1, 22)
+    ws.set_column(2, 2, 8)
+    ws.set_column(3, 4, 80)
+
+    row_idx = 1
+    for row in rows:
+        title = (row.get("title") or "").strip()
+        lang_val = (row.get("lang") or "").strip()
+        message_text = _html_to_excel_text(row.get("message_text") or "")
+        user_message = _html_to_excel_text(row.get("user_message") or "")
+
+        ws.write(row_idx, 0, title, text_fmt)
+
+        created = row.get("created_utc")
+        if isinstance(created, datetime):
+            ws.write_datetime(row_idx, 1, created, date_fmt)
+        else:
+            ws.write(row_idx, 1, "", text_fmt)
+
+        ws.write(row_idx, 2, lang_val, text_fmt)
+        ws.write(row_idx, 3, user_message, text_fmt)
+        ws.write(row_idx, 4, message_text, text_fmt)
+        row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def export_failed_messages_for_session(
+    session_id: str,
+    *,
+    lang: str | None = None,
+) -> bytes:
+    """
+    Return an Excel export of failed bot messages for a single session.
+    Columns: Chat Title, DateTime (UTC), Lang, User Message, Failed Answer
+    """
+    where_clauses = ["COALESCE(m.is_failed, 0) <> 0", "m.role = 'bot'", "m.session_id = :sid"]
+    params: Dict[str, Any] = {"sid": session_id}
+
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"ja", "jp", "en"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        where_clauses.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        params["lang"] = lang_value
+
+    where_sql = "WHERE " + " AND ".join(where_clauses)
+
+    sql = text(f"""
+        SELECT
+            s.title,
+            COALESCE(s.lang, '') AS lang,
+            m.message_text,
+            m.created_utc,
+            (
+                SELECT m2.message_text
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND m2.created_utc <= m.created_utc
+                ORDER BY m2.created_utc DESC
+                LIMIT 1
+            ) AS user_message
+        FROM messages m
+        JOIN sessions s ON s.session_id = m.session_id
+        {where_sql}
+        ORDER BY m.created_utc DESC
+    """)
+
+    with ENGINE.begin() as conn:
+        rows = conn.execute(sql, params).mappings().all()
+
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Failed Messages")
+
+    header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
+    text_fmt = wb.add_format({"border": 1, "valign": "top"})
+    date_fmt = wb.add_format({"border": 1, "num_format": "yyyy-mm-dd hh:mm:ss", "valign": "top"})
+
+    headers = ["Chat Title", "DateTime (UTC)", "Lang", "User Message", "Failed Answer"]
+    for col, header in enumerate(headers):
+        ws.write(0, col, header, header_fmt)
+
+    ws.set_column(0, 0, 60)
+    ws.set_column(1, 1, 22)
+    ws.set_column(2, 2, 8)
+    ws.set_column(3, 4, 80)
+
+    row_idx = 1
+    for row in rows:
+        title = (row.get("title") or "").strip()
+        lang_val = (row.get("lang") or "").strip()
+        message_text = _html_to_excel_text(row.get("message_text") or "")
+        user_message = _html_to_excel_text(row.get("user_message") or "")
+
+        ws.write(row_idx, 0, title, text_fmt)
+
+        created = row.get("created_utc")
+        if isinstance(created, datetime):
+            ws.write_datetime(row_idx, 1, created, date_fmt)
+        else:
+            ws.write(row_idx, 1, "", text_fmt)
+
+        ws.write(row_idx, 2, lang_val, text_fmt)
+        ws.write(row_idx, 3, user_message, text_fmt)
+        ws.write(row_idx, 4, message_text, text_fmt)
+        row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue()
 class _LinkToMarkdownParser(HTMLParser):
     """Translate anchor tags into Markdown links while leaving other markup intact."""
 

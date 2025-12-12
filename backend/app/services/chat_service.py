@@ -49,10 +49,7 @@ FALLBACK_PHRASES_EN = [
 ]
 
 FALLBACK_PHRASES_JA = [
-    "fallback_jp_phrase_1",
-    "fallback_jp_phrase_2",
-    "fallback_jp_phrase_3",
-    "fallback_jp_phrase_4",
+    "質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください",
 ]
 
 CONFIDENCE_THRESHOLD_FAILED = 0.5
@@ -73,6 +70,13 @@ def _is_fallback_answer(answer: str, confidence: float) -> bool:
         if phrase in answer:
             return True
     return False
+
+
+def _fallback_text(lang: Optional[str]) -> str:
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"ja", "jp", "ja-jp"}:
+        return "質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください"
+    return "I'm sorry I could not understand. Please rephrase your question or type in a keyword and select from the suggestions."
 
 
 
@@ -262,12 +266,12 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
     is_failed_response = _is_fallback_answer(formatted_answer, conf) or (conf < CQA_MIN_CONFIDENCE)
 
     if conf < CQA_MIN_CONFIDENCE:
-        formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
+        formatted_answer = _fallback_text(response_lang)
         answer_html = render_answer_html(formatted_answer)
         is_pipeline_fallback = True
 
     if not formatted_answer:
-        formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
+        formatted_answer = _fallback_text(response_lang)
         answer_html = render_answer_html(formatted_answer)
         answer_source = answer_source or "rag_v2"
         is_pipeline_fallback = True
