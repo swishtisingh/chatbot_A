@@ -1,9 +1,55 @@
 import os, requests, time, re, logging, base64
 from typing import Any, Dict, List, Optional
+from functools import lru_cache
+
+# In-memory cache for QnAs
+_qna_cache = {}
+_cache_timestamp = {}
+CACHE_TTL = 300  # 5 minutes
 
 
 class QnAError(RuntimeError):
     pass
+
+
+def _get_cached_qna(project_name: str, qna_id: int) -> Optional[Dict]:
+    """Get QnA from cache (0ms if cached)"""
+    key = f"{project_name}:{qna_id}"
+    if key in _qna_cache:
+        if time.time() - _cache_timestamp.get(key, 0) < CACHE_TTL:
+            return _qna_cache[key]
+        else:
+            del _qna_cache[key]
+            _cache_timestamp.pop(key, None)
+    return None
+
+
+def _cache_qna(project_name: str, qna: Dict):
+    """Cache a single QnA"""
+    qna_id = qna.get('id')
+    if qna_id:
+        key = f"{project_name}:{qna_id}"
+        _qna_cache[key] = qna
+        _cache_timestamp[key] = time.time()
+
+
+def _cache_all_qnas(project_name: str, qnas: List[Dict]):
+    """Cache all QnAs from list"""
+    for qna in qnas:
+        _cache_qna(project_name, qna)
+
+
+def _invalidate_cache(project_name: str, qna_id: Optional[int] = None):
+    """Invalidate cache after modifications"""
+    if qna_id:
+        key = f"{project_name}:{qna_id}"
+        _qna_cache.pop(key, None)
+        _cache_timestamp.pop(key, None)
+    else:
+        keys_to_delete = [k for k in _qna_cache.keys() if k.startswith(f"{project_name}:")]
+        for k in keys_to_delete:
+            del _qna_cache[k]
+            _cache_timestamp.pop(k, None)
 
 
 def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
@@ -236,7 +282,7 @@ def list_qnas(project_name: str, source: Optional[str] = None, top: int = 100, s
         logger.info(f"[Azure QnA] Listing QnAs: GET {url}")
         logger.info(f"[Azure QnA] Params: {params}")
 
-        resp = requests.get(url, headers=headers, params=params, timeout=30.0)
+        resp = requests.get(url, headers=headers, params=params, timeout=10.0)
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code == 200:
@@ -288,28 +334,36 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
     logger = logging.getLogger(__name__)
 
     try:
-        # First, fetch the existing QnA to get its full structure
-        logger.info(f"[Azure QnA] Fetching existing QnA: qna_id={qna_id}")
-        list_result = list_qnas(project_name, top=10000, skip=0)
-
-        if "error" in list_result:
-            return {"error": f"Failed to fetch QnA for update: {list_result['error']}"}
-
-        all_qnas = list_result.get("value", [])
-        existing_qna = None
-
         # Convert qna_id to int for comparison (Azure API uses integer IDs)
         try:
             qna_id_int = int(qna_id)
         except (ValueError, TypeError):
             return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
 
-        # Find the QnA by ID
-        for qna in all_qnas:
-            if qna.get("id") == qna_id_int:
-                existing_qna = qna
-                logger.info(f"[Azure QnA] Found QnA: id={qna_id_int}")
-                break
+        # Try cache first (0ms)
+        existing_qna = _get_cached_qna(project_name, qna_id_int)
+
+        if existing_qna:
+            logger.info(f"[Azure QnA] Cache HIT for QnA {qna_id_int}")
+        else:
+            # Cache miss - fetch from Azure
+            logger.info(f"[Azure QnA] Cache MISS - Fetching all QnAs from Azure")
+            list_result = list_qnas(project_name, top=10000, skip=0)
+
+            if "error" in list_result:
+                return {"error": f"Failed to fetch QnA for update: {list_result['error']}"}
+
+            all_qnas = list_result.get("value", [])
+
+            # Cache all QnAs for future requests
+            _cache_all_qnas(project_name, all_qnas)
+
+            # Find the QnA by ID
+            for qna in all_qnas:
+                if qna.get("id") == qna_id_int:
+                    existing_qna = qna
+                    logger.info(f"[Azure QnA] Found QnA: id={qna_id_int}")
+                    break
 
         if not existing_qna:
             logger.error(f"[Azure QnA] QnA with id {qna_id_int} not found in project {project_name}")
@@ -357,18 +411,25 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         logger.info(f"[Azure QnA] Updating QnA: PATCH {url}")
         logger.info(f"[Azure QnA] Payload: {payload}")
 
-        resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+        resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=10.0)
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 202):
+            # Invalidate cache for this QnA
+            _invalidate_cache(project_name, qna_id_int)
+
             # Check for operation-location header
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
-                logger.info(f"[Azure QnA] Async operation started: {operation_location}")
-                # Wait for operation to complete
-                result = _wait_for_operation(project_name, operation_location)
-                return result
+                logger.info(f"[Azure QnA] Async update operation started")
+                # Don't wait - return immediately
+                return {
+                    "ok": True,
+                    "status": "updated",
+                    "async": True,
+                    "operation_location": operation_location
+                }
             else:
                 # Sync operation
                 return {"ok": True, "status": "updated"}
@@ -405,24 +466,28 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
         except (ValueError, TypeError):
             return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
 
-        # Delete using JSON Patch format with "delete" operation
-        # PATCH {endpoint}/language/query-knowledgebases/projects/{project}/qnas?api-version=2021-10-01
-        # Request body: [{"op": "delete", "value": {"id": <id>, "source": "<source>"}}]
+        # Try cache first (0ms)
+        existing_qna = _get_cached_qna(project_name, qna_id_int)
 
-        # First, get the existing QnA to retrieve its source
-        logger.info(f"[Azure QnA] Fetching QnA to delete: qna_id={qna_id_int}")
-        list_result = list_qnas(project_name, top=10000, skip=0)
+        if existing_qna:
+            logger.info(f"[Azure QnA] Cache HIT for QnA {qna_id_int}")
+        else:
+            # Cache miss - fetch from Azure
+            logger.info(f"[Azure QnA] Cache MISS - Fetching QnA to delete: qna_id={qna_id_int}")
+            list_result = list_qnas(project_name, top=10000, skip=0)
 
-        if "error" in list_result:
-            return {"error": f"Failed to fetch QnA for deletion: {list_result['error']}"}
+            if "error" in list_result:
+                return {"error": f"Failed to fetch QnA for deletion: {list_result['error']}"}
 
-        all_qnas = list_result.get("value", [])
-        existing_qna = None
+            all_qnas = list_result.get("value", [])
 
-        for qna in all_qnas:
-            if qna.get("id") == qna_id_int:
-                existing_qna = qna
-                break
+            # Cache all QnAs for future requests
+            _cache_all_qnas(project_name, all_qnas)
+
+            for qna in all_qnas:
+                if qna.get("id") == qna_id_int:
+                    existing_qna = qna
+                    break
 
         if not existing_qna:
             return {"error": f"QnA with id {qna_id_int} not found in project {project_name}"}
@@ -444,17 +509,25 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
         logger.info(f"[Azure QnA] Deleting QnA: PATCH {url}")
         logger.info(f"[Azure QnA] Payload: {payload}")
 
-        resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+        resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=10.0)
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 202, 204):
+            # Invalidate cache for this QnA
+            _invalidate_cache(project_name, qna_id_int)
+
             # Check for operation-location header
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
-                logger.info(f"[Azure QnA] Async operation started: {operation_location}")
-                result = _wait_for_operation(project_name, operation_location)
-                return result
+                logger.info(f"[Azure QnA] Async delete operation started")
+                # Don't wait - return immediately
+                return {
+                    "ok": True,
+                    "status": "deleted",
+                    "async": True,
+                    "operation_location": operation_location
+                }
             else:
                 return {"ok": True, "status": "deleted"}
 
@@ -549,17 +622,21 @@ def add_qna(
 
             logger.info(f"[Azure QnA] Adding QnA: {len(truncated_questions)} questions, answer: {len(encoded_answer)} chars")
 
-            resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+            resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=10.0)
             logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
             if resp.status_code in (200, 202):
                 operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
                 if operation_location:
-                    result = _wait_for_operation(project_name, operation_location)
-                    if result.get("ok"):
-                        logger.info(f"[Azure QnA] QnA added successfully")
-                    return result
+                    # Don't wait for operation - return immediately
+                    logger.info(f"[Azure QnA] QnA add operation started (async)")
+                    return {
+                        "ok": True,
+                        "status": "added",
+                        "async": True,
+                        "operation_location": operation_location
+                    }
                 else:
                     logger.info(f"[Azure QnA] QnA added successfully (sync)")
                     return {"ok": True, "status": "added"}
@@ -601,7 +678,7 @@ def add_qna(
 
                 logger.info(f"[Azure QnA] Adding chunk {chunk_index + 1}/{len(chunks)}")
 
-                resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=30.0)
+                resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=10.0)
 
                 if resp.status_code not in (200, 202):
                     error_text = resp.text[:1000] if resp.text else "No error details"
@@ -610,13 +687,12 @@ def add_qna(
 
                 operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
+                # Don't wait - continue to next chunk immediately
                 if operation_location:
-                    result = _wait_for_operation(project_name, operation_location)
-                    if "error" in result:
-                        return result
+                    logger.info(f"[Azure QnA] Chunk {chunk_index + 1} operation started (async)")
 
-            logger.info(f"[Azure QnA] All {len(chunks)} chunks added successfully")
-            return {"ok": True, "status": "added", "chunks": len(chunks)}
+            logger.info(f"[Azure QnA] All {len(chunks)} chunks submitted successfully")
+            return {"ok": True, "status": "added", "chunks": len(chunks), "async": True}
 
     except requests.exceptions.RequestException as req_err:
         logger.error(f"[Azure QnA] Request exception: {req_err}")
@@ -737,7 +813,7 @@ def create_project(
         logger.info(f"[Azure QnA] Creating project: {project_name}")
         logger.info(f"[Azure QnA] Config: {project_config}")
 
-        resp = requests.put(url, headers=headers, json=project_config, params=params, timeout=30.0)
+        resp = requests.put(url, headers=headers, json=project_config, params=params, timeout=10.0)
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 201):
@@ -799,7 +875,7 @@ def deploy_project(
 
         logger.info(f"[Azure QnA] Deploying project '{project_name}' to '{deployment_name}'")
 
-        resp = requests.put(url, headers=headers, params=params, timeout=120.0)
+        resp = requests.put(url, headers=headers, params=params, timeout=10.0)
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 201, 202):
@@ -807,12 +883,15 @@ def deploy_project(
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
-                logger.info(f"[Azure QnA] Async deployment started: {operation_location}")
-                # Wait for deployment to complete (may take a while)
-                result = _wait_for_operation(project_name, operation_location, max_wait=180)
-                if result.get("ok"):
-                    logger.info(f"[Azure QnA] Project deployed successfully to '{deployment_name}'")
-                return result
+                logger.info(f"[Azure QnA] Async deployment started")
+                # Don't wait - return immediately
+                return {
+                    "ok": True,
+                    "status": "deployed",
+                    "async": True,
+                    "deployment_name": deployment_name,
+                    "operation_location": operation_location
+                }
             else:
                 # Sync deployment completed
                 logger.info(f"[Azure QnA] Project deployed successfully to '{deployment_name}' (sync)")
@@ -864,7 +943,7 @@ def get_project_details(project_name: str) -> Dict[str, Any]:
 
         logger.info(f"[Azure QnA] Getting project details: {project_name}")
 
-        resp = requests.get(url, headers=headers, params=params, timeout=30.0)
+        resp = requests.get(url, headers=headers, params=params, timeout=10.0)
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code == 200:
