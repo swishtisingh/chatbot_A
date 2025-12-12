@@ -80,7 +80,7 @@ async def export_messages_to_csv(session_id: str, lang: str | None = Query(None,
     lang_norm = (lang or "").strip().lower()
     trimmed_title = (title or "").strip()[:20] or "conversation"
     safe_title = slugify_filename(trimmed_title, "conversation")
-    name_parts = ["export_conversations", safe_title]
+    name_parts = ["conversations", safe_title]
     if lang_norm in {"ja", "jp", "en"}:
         name_parts.append(lang_norm)
     safe_name = "_".join(name_parts) + ".xlsx"
@@ -208,7 +208,7 @@ async def export_failed_messages_by_session(
     lang_norm = (lang or "").strip().lower()
     trimmed_title = (title or "").strip()[:20] or "conversation"
     safe_title = slugify_filename(trimmed_title, "failed_conversation")
-    name_parts = ["export_failed_conversation", safe_title]
+    name_parts = ["failed_conversation", safe_title]
     if lang_norm in {"ja", "jp", "en"}:
         name_parts.append(lang_norm)
     safe_name = "_".join(name_parts) + ".xlsx"

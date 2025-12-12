@@ -130,7 +130,6 @@ def get_paginated_all_chats(
         "data": rows,
     }
 
-
 def export_all_sessions(
     *,
     user_id: str | None = None,
@@ -139,85 +138,55 @@ def export_all_sessions(
     lang: str | None = None,
 ) -> bytes:
     """
-    Return an Excel (xlsx) export of sessions matching the Conversations table.
-    Columns: Chat Title, Date, Positive Ratings, Negative Ratings
+    Export failed conversations with one row per failed bot message.
+    Columns: Chat Title, DateTime (UTC), Lang, User Message, Failed Answer
     """
-    base_cte = """
-        WITH last_act AS (
-            SELECT
-            s.session_id,
-            s.title,
-            s.user_id AS owner_user_id,
-            COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
-            FROM sessions s
-            LEFT JOIN messages m ON m.session_id = s.session_id
-            {where_sessions}
-            GROUP BY s.session_id, s.title, s.user_id
-        ),
-        fb AS (
-            SELECT
-            f.session_id,
-            SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
-            SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
-            FROM feedback f
-            GROUP BY f.session_id
-        ),
-        fail_cte AS (
-            SELECT
-                m.session_id,
-                COUNT(*) AS failed_message_count
-            FROM messages m
-            WHERE COALESCE(m.is_failed, 0) <> 0
-            GROUP BY m.session_id
-        )
-    """
-
-    where_sessions = []
-    where_final = [
-        "NULLIF(TRIM(la.title), '') IS NOT NULL",
-        "la.title <> 'New chat'",
+    where_clauses: list[str] = [
+        "NULLIF(TRIM(s.title), '') IS NOT NULL",
+        "s.title <> 'New chat'",
+        "m.role = 'bot'",
+        "COALESCE(m.is_failed, 0) <> 0",
     ]
     params: Dict[str, Any] = {}
 
     if user_id:
-        where_sessions.append("s.user_id = :uid")
+        where_clauses.append("s.user_id = :uid")
         params["uid"] = user_id
 
     lang_norm = (lang or "").strip().lower()
     if lang_norm in {"ja", "jp", "en"}:
         lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
-        where_sessions.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        where_clauses.append("LOWER(COALESCE(s.lang, '')) = :lang")
         params["lang"] = lang_value
 
     if from_dt:
-        where_final.append("la.last_activity >= :from_dt")
+        where_clauses.append("m.created_utc >= :from_dt")
         params["from_dt"] = from_dt
     if to_dt:
-        where_final.append("la.last_activity < :to_dt")
+        where_clauses.append("m.created_utc < :to_dt")
         params["to_dt"] = to_dt
 
-    where_sessions_sql = ""
-    if where_sessions:
-        where_sessions_sql = "WHERE " + " AND ".join(where_sessions)
-
-    final_where_sql = ""
-    if where_final:
-        final_where_sql = "WHERE " + " AND ".join(where_final)
+    where_sql = "WHERE " + " AND ".join(where_clauses)
 
     sql = text(f"""
-        {base_cte.format(where_sessions=where_sessions_sql)}
         SELECT
-        la.session_id,
-        la.title,
-        DATE(la.last_activity) AS session_date,
-        COALESCE(fb.positive_feedback, 0) AS positive_feedback,
-        COALESCE(fb.negative_feedback, 0) AS negative_feedback,
-        COALESCE(fc.failed_message_count, 0) AS failed_message_count
-        FROM last_act la
-        LEFT JOIN fb ON fb.session_id = la.session_id
-        LEFT JOIN fail_cte fc ON fc.session_id = la.session_id
-        {final_where_sql}
-        ORDER BY la.last_activity DESC
+            s.title,
+            COALESCE(s.lang, '') AS lang,
+            m.created_utc,
+            m.message_text AS bot_message,
+            (
+                SELECT m2.message_text
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND m2.created_utc <= m.created_utc
+                ORDER BY m2.created_utc DESC
+                LIMIT 1
+            ) AS user_message
+        FROM messages m
+        JOIN sessions s ON s.session_id = m.session_id
+        {where_sql}
+        ORDER BY m.created_utc DESC, m.id DESC
     """)
 
     with ENGINE.begin() as conn:
@@ -227,55 +196,59 @@ def export_all_sessions(
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
     ws = wb.add_worksheet("Chats")
 
-    header_fmt = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1, "align": "center", "valign": "vcenter"})
-    text_fmt = wb.add_format({"border": 1, "valign": "top"})
-    date_fmt = wb.add_format({"border": 1, "num_format": "dd/mm/yyyy", "valign": "top"})
-    number_fmt = wb.add_format({"border": 1, "valign": "top"})
+    header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
+    text_fmt = wb.add_format({"border": 1, "valign": "top", "text_wrap": True})
+    date_fmt = wb.add_format({"border": 1, "num_format": "yyyy-mm-dd hh:mm:ss", "valign": "top"})
+    center_fmt = wb.add_format({"border": 1, "valign": "top", "align": "center"})
 
-    headers_map = {
-        "en": ["Chat Title", "Date", "Positive Ratings", "Negative Ratings", "Failed Conversations"],
-        "ja": ["チャットタイトル", "日付", "ポジティブ評価", "ネガティブ評価", "失敗した会話数"],
-    }
-    lang_key = "ja" if lang_norm in {"ja", "jp"} else "en"
-    headers = headers_map.get(lang_key, headers_map["en"])
+    headers = [
+        "Chat Title",
+        "DateTime (UTC)",
+        "Lang",
+        "User Message",
+        "Failed Answer",
+    ]
     for col, header in enumerate(headers):
         ws.write(0, col, header, header_fmt)
 
     ws.set_column(0, 0, 60)
-    ws.set_column(1, 1, 12)
-    ws.set_column(2, 4, 18)
+    ws.set_column(1, 1, 22)
+    ws.set_column(2, 2, 8)
+    ws.set_column(3, 3, 80)
+    ws.set_column(4, 4, 80)
+
+    def _clean_msg(raw_value: str | None) -> str:
+        msg = _html_to_excel_text(raw_value or "")
+        msg = msg.strip()
+        if msg.startswith("- "):
+            msg = msg[2:].lstrip()
+        msg = re.sub(r"\s+", " ", msg)
+        return msg
 
     row_idx = 1
     for row in rows:
-        title = (row.get("title") or "").strip()
-        if not title:
+        bot_msg = _clean_msg(row.get("bot_message"))
+        user_msg = _clean_msg(row.get("user_message"))
+        if not bot_msg:
             continue
-        ws.write(row_idx, 0, title, text_fmt)
 
-        session_date = row.get("session_date")
-        if isinstance(session_date, datetime):
-            date_value = session_date.date()
-        elif isinstance(session_date, date):
-            date_value = session_date
+        ws.write(row_idx, 0, (row.get("title") or "").strip(), text_fmt)
+
+        created = row.get("created_utc")
+        if isinstance(created, datetime):
+            ws.write_datetime(row_idx, 1, created, date_fmt)
         else:
-            date_value = None
+            ws.write(row_idx, 1, created or "", text_fmt)
 
-        if date_value:
-            ws.write_datetime(row_idx, 1, datetime.combine(date_value, datetime.min.time()), date_fmt)
-        else:
-            ws.write(row_idx, 1, "", date_fmt)
-
-        positive = int(row.get("positive_feedback") or 0)
-        negative = int(row.get("negative_feedback") or 0)
-        failed = int(row.get("failed_message_count") or 0)
-        ws.write_number(row_idx, 2, positive, number_fmt)
-        ws.write_number(row_idx, 3, negative, number_fmt)
-        ws.write_number(row_idx, 4, failed, number_fmt)
+        ws.write(row_idx, 2, (row.get("lang") or "").strip(), center_fmt)
+        ws.write(row_idx, 3, user_msg, text_fmt)
+        ws.write(row_idx, 4, bot_msg, text_fmt)
         row_idx += 1
 
     wb.close()
     buf.seek(0)
     return buf.getvalue()
+
 
 def export_failed_sessions(
     *,
@@ -356,8 +329,69 @@ def export_failed_sessions(
         ORDER BY la.last_activity DESC
     """)
 
+    fail_where: list[str] = ["COALESCE(m.is_failed, 0) <> 0", "m.role = 'bot'"]
+    fail_params: Dict[str, Any] = {}
+
+    if user_id:
+        fail_where.append("s.user_id = :uid")
+        fail_params["uid"] = user_id
+
+    if lang_norm in {"ja", "jp", "en"}:
+        fail_where.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        fail_params["lang"] = params.get("lang")
+
+    if from_dt:
+        fail_where.append("m.created_utc >= :from_dt")
+        fail_params["from_dt"] = from_dt
+    if to_dt:
+        fail_where.append("m.created_utc < :to_dt")
+        fail_params["to_dt"] = to_dt
+
+    fail_where_sql = " WHERE " + " AND ".join(fail_where) if fail_where else ""
+
+    fail_sql = text(f"""
+        SELECT
+            m.session_id,
+            (
+                SELECT m2.message_text
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND m2.created_utc <= m.created_utc
+                ORDER BY m2.created_utc DESC
+                LIMIT 1
+            ) AS user_message
+        FROM messages m
+        JOIN sessions s ON s.session_id = m.session_id
+        {fail_where_sql}
+    """)
+
     with ENGINE.begin() as conn:
         rows = conn.execute(sql, params).mappings().all()
+        failed_rows = conn.execute(fail_sql, fail_params).mappings().all()
+
+    failed_by_session: Dict[str, list[str]] = {}
+    for frow in failed_rows:
+        sid = frow.get("session_id")
+        if not sid:
+            continue
+        user_msg_raw = frow.get("user_message") or ""
+        user_msg = _html_to_excel_text(user_msg_raw)
+        if not user_msg:
+            continue
+        failed_by_session.setdefault(sid, []).append(user_msg)
+        failed_rows = conn.execute(fail_sql, fail_params).mappings().all()
+
+    failed_by_session: Dict[str, list[str]] = {}
+    for frow in failed_rows:
+        sid = frow.get("session_id")
+        if not sid:
+            continue
+        user_msg_raw = frow.get("user_message") or ""
+        user_msg = _html_to_excel_text(user_msg_raw)
+        if not user_msg:
+            continue
+        failed_by_session.setdefault(sid, []).append(user_msg)
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
