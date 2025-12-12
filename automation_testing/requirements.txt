@@ -1,0 +1,11 @@
+# HR Chatbot Automation Testing - Python Dependencies
+
+# Web automation
+selenium
+
+# Excel file generation
+openpyxl
+Pillow
+
+# Additional utilities
+webdriver-manager
