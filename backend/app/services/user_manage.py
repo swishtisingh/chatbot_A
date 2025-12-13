@@ -359,9 +359,10 @@ async def export_failed_sessions(
     lang: str | None = None,
 ) -> bytes:
     """
-    Return an Excel export of all failed bot messages across sessions.
-    Format matches export_failed_messages_by_session but adds Chat Title as the first column.
+    Export every failed bot message (is_failed=1) with its immediate previous user prompt.
+    Always emits a user row followed by the failed bot row (one pair per failure).
     """
+    # Build filters
     where_clauses = [
         "COALESCE(m.is_failed, 0) <> 0",
         "m.role = 'bot'",
@@ -380,61 +381,95 @@ async def export_failed_sessions(
         where_clauses.append("s.user_id = :uid")
         params["uid"] = user_id
 
+    date_filter_msg = ""
     if from_dt:
         where_clauses.append("m.created_utc >= :from_dt")
         params["from_dt"] = from_dt
+        date_filter_msg += " AND m2.created_utc >= :from_dt"
     if to_dt:
         where_clauses.append("m.created_utc < :to_dt")
         params["to_dt"] = to_dt
+        date_filter_msg += " AND m2.created_utc < :to_dt"
 
     where_sql = "WHERE " + " AND ".join(where_clauses)
 
-    # Optimized query using window functions to eliminate correlated subqueries
+    # Order sessions the same way as allchats: most recent activity first
     sql = text(f"""
-        WITH user_messages_latest AS (
+        WITH last_act AS (
             SELECT
-                m2.session_id,
-                m2.message_text,
-                m2.message_html,
-                m2.created_utc,
-                ROW_NUMBER() OVER (
-                    PARTITION BY m2.session_id
-                    ORDER BY m2.created_utc DESC
-                ) AS rn
-            FROM messages m2
-            WHERE m2.role = 'user'
-        ),
-        user_info AS (
-            SELECT DISTINCT
-                s.user_id,
-                pm.name
+                s.session_id,
+                s.title,
+                s.lang,
+                COALESCE(
+                    (
+                        SELECT MAX(m2.created_utc)
+                        FROM messages m2
+                        WHERE m2.session_id = s.session_id
+                        {date_filter_msg}
+                    ),
+                    s.started_utc
+                ) AS last_activity
             FROM sessions s
-            LEFT JOIN project_members pm ON pm.chat_user_id = s.user_id
+        ),
+        fail_sessions AS (
+            SELECT
+                la.session_id,
+                la.title,
+                la.lang,
+                la.last_activity,
+                ROW_NUMBER() OVER (ORDER BY la.last_activity DESC) AS session_rank
+            FROM last_act la
+            WHERE EXISTS (
+                SELECT 1 FROM messages m
+                WHERE m.session_id = la.session_id
+                  AND m.role = 'bot'
+                  AND COALESCE(m.is_failed, 0) <> 0
+                  {('AND m.created_utc >= :from_dt' if from_dt else '')}
+                  {('AND m.created_utc < :to_dt' if to_dt else '')}
+            )
         )
         SELECT
-            s.title,
-            COALESCE(s.lang, '') AS lang,
+            fs.title,
+            COALESCE(fs.lang, '') AS lang,
             m.message_text AS bot_message,
             m.message_html AS bot_html,
             m.created_utc,
-            ui.name AS user_name,
-            um.message_text AS user_message,
-            um.message_html AS user_html
+            fs.session_rank,
+            (
+                SELECT pm.name
+                FROM project_members pm
+                WHERE pm.chat_user_id = s.user_id
+                LIMIT 1
+            ) AS user_name,
+            (
+                SELECT m2.message_text
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND (m2.created_utc < m.created_utc OR (m2.created_utc = m.created_utc AND m2.id < m.id))
+                  {date_filter_msg}
+                ORDER BY m2.created_utc DESC, m2.id DESC
+                LIMIT 1
+            ) AS user_message,
+            (
+                SELECT m2.message_html
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND (m2.created_utc < m.created_utc OR (m2.created_utc = m.created_utc AND m2.id < m.id))
+                  {date_filter_msg}
+                ORDER BY m2.created_utc DESC, m2.id DESC
+                LIMIT 1
+            ) AS user_html
         FROM messages m
         JOIN sessions s ON s.session_id = m.session_id
-        LEFT JOIN user_info ui ON ui.user_id = s.user_id
-        LEFT JOIN user_messages_latest um ON um.session_id = m.session_id
-            AND um.created_utc <= m.created_utc AND um.rn = 1
+        JOIN fail_sessions fs ON fs.session_id = m.session_id
         {where_sql}
-        ORDER BY m.created_utc DESC, m.id DESC
+        ORDER BY fs.session_rank ASC, m.created_utc ASC, m.id ASC
     """)
 
-    # Execute query asynchronously to avoid blocking event loop
-    loop = asyncio.get_running_loop()
-    def execute_query():
-        with ENGINE.begin() as conn:
-            return conn.execute(sql, params).mappings().all()
-    rows = await loop.run_in_executor(None, execute_query)
+    with ENGINE.begin() as conn:
+        rows = conn.execute(sql, params).mappings().all()
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
@@ -471,23 +506,23 @@ async def export_failed_sessions(
         bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
         user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
 
-        if user_body:
-            ws.write(row_idx, 0, title, user_fmt)
-            ws.write(row_idx, 1, display_name or "user", user_fmt)
-            if isinstance(created, datetime):
-                ws.write_datetime(row_idx, 2, created, date_fmt)
-            else:
-                ws.write(row_idx, 2, created or "", meta_fmt)
-            ws.write(row_idx, 3, lang_val, meta_fmt)
-            ws.write(row_idx, 4, user_body, user_fmt)
-            ws.write(row_idx, 5, "", meta_fmt)
-            ws.write(row_idx, 6, "", meta_fmt)
-            if user_links:
-                url, label = user_links[0]
-                ws.write_url(row_idx, 7, url, user_fmt, label or url)
-            else:
-                ws.write(row_idx, 7, "", user_fmt)
-            row_idx += 1
+        # Always write user row first (even if empty), then bot row
+        ws.write(row_idx, 0, title, user_fmt)
+        ws.write(row_idx, 1, display_name or "user", user_fmt)
+        if isinstance(created, datetime):
+            ws.write_datetime(row_idx, 2, created, date_fmt)
+        else:
+            ws.write(row_idx, 2, created or "", meta_fmt)
+        ws.write(row_idx, 3, lang_val, meta_fmt)
+        ws.write(row_idx, 4, user_body, user_fmt)
+        ws.write(row_idx, 5, "", meta_fmt)
+        ws.write(row_idx, 6, "", meta_fmt)
+        if user_links:
+            url, label = user_links[0]
+            ws.write_url(row_idx, 7, url, user_fmt, label or url)
+        else:
+            ws.write(row_idx, 7, "", user_fmt)
+        row_idx += 1
 
         ws.write(row_idx, 0, title, bot_fmt)
         ws.write(row_idx, 1, "bot", bot_fmt)
