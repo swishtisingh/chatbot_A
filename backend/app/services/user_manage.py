@@ -4,6 +4,8 @@ import csv
 import io
 import math
 import re
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from html import unescape
 from html.parser import HTMLParser
@@ -297,7 +299,7 @@ def export_all_sessions(
     return buf.getvalue()
 
 
-def export_failed_sessions(
+async def export_failed_sessions(
     *,
     user_id: str | None = None,
     from_dt: datetime | None = None,
@@ -396,37 +398,79 @@ def export_failed_sessions(
 
     fail_where_sql = " WHERE " + " AND ".join(fail_where) if fail_where else ""
 
+    # Optimized query using window function instead of correlated subquery
     fail_sql = text(f"""
+        WITH user_messages AS (
+            SELECT
+                m2.session_id,
+                m2.message_text,
+                m2.created_utc,
+                ROW_NUMBER() OVER (
+                    PARTITION BY m2.session_id
+                    ORDER BY m2.created_utc DESC
+                ) AS rn
+            FROM messages m2
+            WHERE m2.role = 'user'
+        ),
+        failed_messages AS (
+            SELECT DISTINCT
+                m.session_id,
+                m.created_utc
+            FROM messages m
+            JOIN sessions s ON s.session_id = m.session_id
+            {fail_where_sql}
+        )
         SELECT
-            m.session_id,
-            (
-                SELECT m2.message_text
-                FROM messages m2
-                WHERE m2.session_id = m.session_id
-                  AND m2.role = 'user'
-                  AND m2.created_utc <= m.created_utc
-                ORDER BY m2.created_utc DESC
-                LIMIT 1
-            ) AS user_message
-        FROM messages m
-        JOIN sessions s ON s.session_id = m.session_id
-        {fail_where_sql}
+            fm.session_id,
+            um.message_text AS user_message
+        FROM failed_messages fm
+        LEFT JOIN user_messages um ON um.session_id = fm.session_id AND um.rn = 1
     """)
 
-    with ENGINE.begin() as conn:
-        rows = conn.execute(sql, params).mappings().all()
-        failed_rows = conn.execute(fail_sql, fail_params).mappings().all()
+    # Execute both queries concurrently using thread pool
+    def execute_main_query():
+        with ENGINE.begin() as conn:
+            return conn.execute(sql, params).mappings().all()
 
+    def execute_failed_query():
+        with ENGINE.begin() as conn:
+            return conn.execute(fail_sql, fail_params).mappings().all()
+
+    # Run queries in parallel using asyncio
+    loop = asyncio.get_event_loop()
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        rows_future = loop.run_in_executor(executor, execute_main_query)
+        failed_rows_future = loop.run_in_executor(executor, execute_failed_query)
+
+        rows, failed_rows = await asyncio.gather(rows_future, failed_rows_future)
+
+    # Process failed messages in parallel batches
+    def process_failed_batch(batch):
+        result = {}
+        for frow in batch:
+            sid = frow.get("session_id")
+            if not sid:
+                continue
+            user_msg_raw = frow.get("user_message") or ""
+            user_msg = _html_to_excel_text(user_msg_raw)
+            if not user_msg:
+                continue
+            result.setdefault(sid, []).append(user_msg)
+        return result
+
+    # Split failed_rows into batches for parallel processing
+    batch_size = max(1, len(failed_rows) // 4) if failed_rows else 1
+    batches = [failed_rows[i:i + batch_size] for i in range(0, len(failed_rows), batch_size)]
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        batch_futures = [loop.run_in_executor(executor, process_failed_batch, batch) for batch in batches]
+        batch_results = await asyncio.gather(*batch_futures)
+
+    # Merge all batch results
     failed_by_session: Dict[str, list[str]] = {}
-    for frow in failed_rows:
-        sid = frow.get("session_id")
-        if not sid:
-            continue
-        user_msg_raw = frow.get("user_message") or ""
-        user_msg = _html_to_excel_text(user_msg_raw)
-        if not user_msg:
-            continue
-        failed_by_session.setdefault(sid, []).append(user_msg)
+    for batch_result in batch_results:
+        for sid, msgs in batch_result.items():
+            failed_by_session.setdefault(sid, []).extend(msgs)
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
@@ -473,7 +517,7 @@ def export_failed_sessions(
     return buf.getvalue()
 
 
-def export_failed_messages_all(
+async def export_failed_messages_all(
     *,
     user_id: str | None = None,
     from_dt: datetime | None = None,
@@ -508,20 +552,33 @@ def export_failed_messages_all(
     if where_clauses:
         where_sql = "WHERE " + " AND ".join(where_clauses)
 
+    # Optimized query using window function instead of correlated subquery
     sql = text(f"""
+        WITH user_messages_ranked AS (
+            SELECT
+                m2.session_id,
+                m2.message_id,
+                m2.message_text,
+                m2.created_utc,
+                ROW_NUMBER() OVER (
+                    PARTITION BY m2.session_id
+                    ORDER BY m2.created_utc DESC
+                ) AS rn
+            FROM messages m2
+            WHERE m2.role = 'user'
+        )
         SELECT
             s.title,
             COALESCE(s.lang, '') AS lang,
             m.message_text,
             m.created_utc,
-            (
-                SELECT m2.message_text
-                FROM messages m2
-                WHERE m2.session_id = m.session_id
-                  AND m2.role = 'user'
-                  AND m2.created_utc <= m.created_utc
-                ORDER BY m2.created_utc DESC
-                LIMIT 1
+            COALESCE(
+                (SELECT um.message_text
+                 FROM user_messages_ranked um
+                 WHERE um.session_id = m.session_id
+                   AND um.created_utc <= m.created_utc
+                   AND um.rn = 1),
+                ''
             ) AS user_message
         FROM messages m
         JOIN sessions s ON s.session_id = m.session_id
@@ -529,8 +586,52 @@ def export_failed_messages_all(
         ORDER BY m.created_utc DESC
     """)
 
-    with ENGINE.begin() as conn:
-        rows = conn.execute(sql, params).mappings().all()
+    # Execute query asynchronously
+    loop = asyncio.get_event_loop()
+
+    def execute_query():
+        with ENGINE.begin() as conn:
+            return conn.execute(sql, params).mappings().all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        rows = await loop.run_in_executor(executor, execute_query)
+
+    # Process rows in parallel batches for Excel generation
+    def process_row_batch(batch, start_idx):
+        results = []
+        for idx, row in enumerate(batch):
+            title = (row.get("title") or "").strip()
+            lang_val = (row.get("lang") or "").strip()
+            message_text = _html_to_excel_text(row.get("message_text") or "")
+            user_message = _html_to_excel_text(row.get("user_message") or "")
+            created = row.get("created_utc")
+
+            results.append({
+                'row_idx': start_idx + idx,
+                'title': title,
+                'lang_val': lang_val,
+                'message_text': message_text,
+                'user_message': user_message,
+                'created': created
+            })
+        return results
+
+    # Process in batches
+    batch_size = max(1, len(rows) // 4) if rows else 1
+    batches = [(rows[i:i + batch_size], i + 1) for i in range(0, len(rows), batch_size)]
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        batch_futures = [loop.run_in_executor(executor, process_row_batch, batch, start_idx)
+                        for batch, start_idx in batches]
+        processed_batches = await asyncio.gather(*batch_futures)
+
+    # Flatten results
+    processed_rows = []
+    for batch_result in processed_batches:
+        processed_rows.extend(batch_result)
+
+    # Sort by row_idx to maintain order
+    processed_rows.sort(key=lambda x: x['row_idx'])
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
@@ -549,25 +650,18 @@ def export_failed_messages_all(
     ws.set_column(2, 2, 8)
     ws.set_column(3, 4, 80)
 
-    row_idx = 1
-    for row in rows:
-        title = (row.get("title") or "").strip()
-        lang_val = (row.get("lang") or "").strip()
-        message_text = _html_to_excel_text(row.get("message_text") or "")
-        user_message = _html_to_excel_text(row.get("user_message") or "")
+    for prow in processed_rows:
+        row_idx = prow['row_idx']
+        ws.write(row_idx, 0, prow['title'], text_fmt)
 
-        ws.write(row_idx, 0, title, text_fmt)
-
-        created = row.get("created_utc")
-        if isinstance(created, datetime):
-            ws.write_datetime(row_idx, 1, created, date_fmt)
+        if isinstance(prow['created'], datetime):
+            ws.write_datetime(row_idx, 1, prow['created'], date_fmt)
         else:
             ws.write(row_idx, 1, "", text_fmt)
 
-        ws.write(row_idx, 2, lang_val, text_fmt)
-        ws.write(row_idx, 3, user_message, text_fmt)
-        ws.write(row_idx, 4, message_text, text_fmt)
-        row_idx += 1
+        ws.write(row_idx, 2, prow['lang_val'], text_fmt)
+        ws.write(row_idx, 3, prow['user_message'], text_fmt)
+        ws.write(row_idx, 4, prow['message_text'], text_fmt)
 
     wb.close()
     buf.seek(0)

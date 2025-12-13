@@ -7,7 +7,8 @@
       "Bash(python -c:*)",
       "WebSearch",
       "Bash(python test:*)",
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(python:*)"
     ],
     "deny": [],
     "ask": []
