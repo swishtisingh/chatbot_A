@@ -38,7 +38,7 @@ async def export_sessions_to_csv(
     from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
     to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
 
-    xlsx_data = export_all_sessions(
+    xlsx_data = await export_all_sessions(
         user_id=canon_uid,
         from_dt=from_dt,
         to_dt=to_dt,
