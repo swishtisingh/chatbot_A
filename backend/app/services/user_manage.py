@@ -436,36 +436,6 @@ async def export_failed_sessions(
             return conn.execute(sql, params).mappings().all()
     rows = await loop.run_in_executor(None, execute_query)
 
-    # Process rows in parallel but keep deterministic order via index
-    def _process(idx_row: tuple[int, dict]):
-        idx, row = idx_row
-        title = (row.get("title") or "").strip()
-        if not title:
-            return None
-        display_name = row.get("user_name") or ""
-        created = row.get("created_utc")
-        lang_val = _lang_label(row.get("lang"))
-        bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
-        user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
-        return {
-            "idx": idx,
-            "title": title,
-            "display_name": display_name,
-            "created": created,
-            "lang_val": lang_val,
-            "bot_body": bot_body,
-            "bot_links": bot_links,
-            "user_body": user_body,
-            "user_links": user_links,
-        }
-
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = [loop.run_in_executor(executor, _process, (idx, row)) for idx, row in enumerate(rows)]
-        processed = await asyncio.gather(*futures)
-
-    processed_rows = [r for r in processed if r is not None]
-    processed_rows.sort(key=lambda r: r["idx"])
-
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
     ws = wb.add_worksheet("Failed Messages")
@@ -490,15 +460,16 @@ async def export_failed_sessions(
     ws.set_column(7, 7, 60)
 
     row_idx = 1
-    for row in processed_rows:
-        title = row["title"]
-        display_name = row["display_name"]
-        created = row["created"]
-        lang_val = row["lang_val"]
-        bot_body = row["bot_body"]
-        bot_links = row["bot_links"]
-        user_body = row["user_body"]
-        user_links = row["user_links"]
+    for row in rows:
+        title = (row.get("title") or "").strip()
+        if not title:
+            continue
+
+        display_name = row.get("user_name") or ""
+        created = row.get("created_utc")
+        lang_val = _lang_label(row.get("lang"))
+        bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
+        user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
 
         if user_body:
             ws.write(row_idx, 0, title, user_fmt)
