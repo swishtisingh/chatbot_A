@@ -366,109 +366,145 @@ async def export_failed_sessions(
 ) -> bytes:
     """
     Export every failed bot message (is_failed=1) with its immediate previous user prompt.
-    Always emits a user row followed by the failed bot row (one pair per failure).
+    OPTIMIZED: Two-query approach - fast failed message fetch + batch user message lookup.
     """
-    # Build filters
-    where_clauses = [
-        "COALESCE(m.is_failed, 0) <> 0",
-        "m.role = 'bot'",
-        "NULLIF(TRIM(s.title), '') IS NOT NULL",
-        "s.title <> 'New chat'",
-    ]
     params: Dict[str, Any] = {}
 
-    lang_norm = (lang or "").strip().lower()
-    if lang_norm in {"ja", "jp", "en"}:
-        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
-        where_clauses.append("LOWER(COALESCE(s.lang, '')) = :lang")
-        params["lang"] = lang_value
-
-    if user_id:
-        where_clauses.append("s.user_id = :uid")
-        params["uid"] = user_id
-
-    date_filter_msg = ""
-    if from_dt:
-        where_clauses.append("m.created_utc >= :from_dt")
-        params["from_dt"] = from_dt
-        date_filter_msg += " AND m2.created_utc >= :from_dt"
-    if to_dt:
-        where_clauses.append("m.created_utc < :to_dt")
-        params["to_dt"] = to_dt
-        date_filter_msg += " AND m2.created_utc < :to_dt"
-
-    where_sql = "WHERE " + " AND ".join(where_clauses)
-
     # Build optional filters
+    lang_norm = (lang or "").strip().lower()
     lang_filter = f"AND LOWER(COALESCE(s.lang, '')) = :lang" if lang_norm in {"ja", "jp", "en"} else ""
     user_filter = "AND s.user_id = :uid" if user_id else ""
     from_filter = "AND m.created_utc >= :from_dt" if from_dt else ""
     to_filter = "AND m.created_utc < :to_dt" if to_dt else ""
 
-    # Optimized query: pre-filter failed messages, use joins instead of correlated subqueries
-    sql = text(f"""
-        WITH failed_msgs AS (
-            SELECT
-                m.session_id,
-                m.id AS msg_id,
-                m.message_text AS bot_message,
-                m.message_html AS bot_html,
-                m.created_utc,
-                s.title,
-                s.lang,
-                s.user_id
-            FROM messages m
-            INNER JOIN sessions s ON s.session_id = m.session_id
-            WHERE m.role = 'bot'
-              AND COALESCE(m.is_failed, 0) <> 0
-              AND NULLIF(TRIM(s.title), '') IS NOT NULL
-              AND s.title <> 'New chat'
-              {lang_filter}
-              {user_filter}
-              {from_filter}
-              {to_filter}
-            ORDER BY m.created_utc DESC
-            LIMIT {MAX_EXPORT_ROWS}
-        )
+    if lang_norm in {"ja", "jp", "en"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        params["lang"] = lang_value
+    if user_id:
+        params["uid"] = user_id
+    if from_dt:
+        params["from_dt"] = from_dt
+    if to_dt:
+        params["to_dt"] = to_dt
+
+    # STEP 1: Fast query to get failed messages (no correlated subqueries!)
+    failed_sql = text(f"""
         SELECT
-            fm.title,
-            COALESCE(fm.lang, '') AS lang,
-            fm.bot_message,
-            fm.bot_html,
-            fm.created_utc,
-            COALESCE(pm.name, fm.user_id) AS user_name,
-            (
-                SELECT m2.message_text
-                FROM messages m2
-                WHERE m2.session_id = fm.session_id
-                  AND m2.role = 'user'
-                  AND (m2.created_utc < fm.created_utc OR (m2.created_utc = fm.created_utc AND m2.id < fm.msg_id))
-                ORDER BY m2.created_utc DESC, m2.id DESC
-                LIMIT 1
-            ) AS user_message,
-            (
-                SELECT m2.message_html
-                FROM messages m2
-                WHERE m2.session_id = fm.session_id
-                  AND m2.role = 'user'
-                  AND (m2.created_utc < fm.created_utc OR (m2.created_utc = fm.created_utc AND m2.id < fm.msg_id))
-                ORDER BY m2.created_utc DESC, m2.id DESC
-                LIMIT 1
-            ) AS user_html
-        FROM failed_msgs fm
-        LEFT JOIN project_members pm ON pm.chat_user_id = fm.user_id
-        ORDER BY fm.created_utc DESC
+            m.session_id,
+            m.id AS msg_id,
+            m.message_text AS bot_message,
+            m.message_html AS bot_html,
+            m.created_utc,
+            s.title,
+            s.lang,
+            s.user_id,
+            pm.name AS user_name
+        FROM messages m
+        INNER JOIN sessions s ON s.session_id = m.session_id
+        LEFT JOIN project_members pm ON pm.chat_user_id = s.user_id
+        WHERE m.is_failed = 1
+          AND m.role = 'bot'
+          AND NULLIF(TRIM(s.title), '') IS NOT NULL
+          AND s.title <> 'New chat'
+          {lang_filter}
+          {user_filter}
+          {from_filter}
+          {to_filter}
+        ORDER BY m.created_utc DESC
+        LIMIT {MAX_EXPORT_ROWS}
     """)
 
-    # Execute query asynchronously to prevent blocking
+    # Execute query asynchronously
     loop = asyncio.get_event_loop()
 
-    def execute_query():
+    def execute_failed_query():
         with ENGINE.begin() as conn:
-            return conn.execute(sql, params).mappings().all()
+            return conn.execute(failed_sql, params).mappings().all()
 
     with ThreadPoolExecutor(max_workers=1) as executor:
-        rows = await loop.run_in_executor(executor, execute_query)
+        failed_rows = await loop.run_in_executor(executor, execute_failed_query)
+
+    if not failed_rows:
+        # No failed messages, return empty workbook
+        buf = io.BytesIO()
+        wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+        ws = wb.add_worksheet("Failed Messages")
+        ws.write(0, 0, "No failed messages found")
+        wb.close()
+        buf.seek(0)
+        return buf.getvalue()
+
+    # STEP 2: Batch fetch user messages for all sessions
+    # Build a map of (session_id, msg_id) -> (created_utc) for lookup
+    session_msg_map = {
+        (row["session_id"], row["msg_id"]): row["created_utc"]
+        for row in failed_rows
+    }
+
+    unique_sessions = list(set(row["session_id"] for row in failed_rows))
+
+    # Fetch all user messages for these sessions in one query
+    def execute_user_query():
+        with ENGINE.begin() as conn:
+            placeholders = ','.join([':sid' + str(i) for i in range(len(unique_sessions))])
+            user_params = {f'sid{i}': sid for i, sid in enumerate(unique_sessions)}
+
+            user_sql = text(f"""
+                SELECT
+                    session_id,
+                    id,
+                    created_utc,
+                    message_text,
+                    message_html
+                FROM messages
+                WHERE session_id IN ({placeholders})
+                  AND role = 'user'
+                ORDER BY session_id, created_utc DESC, id DESC
+            """)
+            return conn.execute(user_sql, user_params).mappings().all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        user_rows = await loop.run_in_executor(executor, execute_user_query)
+
+    # Build lookup dict: {session_id: [user messages sorted by time desc]}
+    user_msgs_by_session = {}
+    for row in user_rows:
+        sid = row["session_id"]
+        if sid not in user_msgs_by_session:
+            user_msgs_by_session[sid] = []
+        user_msgs_by_session[sid].append(row)
+
+    # STEP 3: Match each failed message with its previous user message
+    rows = []
+    for failed in failed_rows:
+        session_id = failed["session_id"]
+        msg_id = failed["msg_id"]
+        bot_created = failed["created_utc"]
+
+        # Find the most recent user message before this bot message
+        user_message = None
+        user_html = None
+
+        if session_id in user_msgs_by_session:
+            for umsg in user_msgs_by_session[session_id]:
+                # Check if user message is before bot message
+                if umsg["created_utc"] < bot_created or (
+                    umsg["created_utc"] == bot_created and umsg["id"] < msg_id
+                ):
+                    user_message = umsg["message_text"]
+                    user_html = umsg["message_html"]
+                    break
+
+        rows.append({
+            "title": failed["title"],
+            "lang": failed["lang"],
+            "bot_message": failed["bot_message"],
+            "bot_html": failed["bot_html"],
+            "created_utc": failed["created_utc"],
+            "user_name": failed["user_name"] or failed["user_id"],
+            "user_message": user_message,
+            "user_html": user_html,
+        })
 
     buf = io.BytesIO()
     # Use constant_memory mode for large datasets to reduce memory usage
