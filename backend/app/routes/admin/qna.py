@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from app.services.admin_service import admin_guard, super_guard
-from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project, _invalidate_cache
+from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 

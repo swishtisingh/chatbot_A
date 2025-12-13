@@ -66,7 +66,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument(
         "source",
         nargs="?",
-        default="/Users/abhishek/Desktop/HR-chatbot/automation_testing/Main_intents_en.json",
+        default="/Users/abhishek/Desktop/HR-chatbot/automation_testing/json/nonBtnFlow/chitchat.json",
         help="Path to the input JSON file (default: automation_testing/Main_intents_en.json)",
     )
     parser.add_argument(

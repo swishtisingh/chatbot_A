@@ -224,6 +224,63 @@ def create_app() -> FastAPI:
     app.include_router(admin_router)
 
     @app.on_event("startup")
+    def _ensure_indexes():
+        """Ensure performance indexes exist on startup."""
+        from sqlalchemy import text
+        from app.core.database import ENGINE
+
+        try:
+            with ENGINE.connect() as conn:
+                # Check if our indexes exist
+                check_sql = text("""
+                    SELECT COUNT(*) as cnt
+                    FROM information_schema.statistics
+                    WHERE table_schema = DATABASE()
+                      AND table_name = 'messages'
+                      AND index_name = 'idx_messages_session_created_desc'
+                """)
+                result = conn.execute(check_sql).fetchone()
+
+                if result and result[0] > 0:
+                    print("[startup] Performance indexes already exist, skipping")
+                    return
+
+                print("[startup] Creating performance indexes...")
+
+                # Create indexes one by one (safer than running whole file)
+                indexes = [
+                    "CREATE INDEX IF NOT EXISTS idx_messages_session_created_desc ON messages(session_id, created_utc DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_messages_session_role_created_desc ON messages(session_id, role, created_utc DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_messages_session_failed_created ON messages(session_id, is_failed, created_utc DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_feedback_session_rating ON feedback(session_id, rating)",
+                    "CREATE INDEX IF NOT EXISTS idx_messages_user_created_failed ON messages(user_id, created_utc DESC, is_failed)",
+                    "CREATE INDEX IF NOT EXISTS idx_sessions_lang ON sessions(lang)",
+                ]
+
+                for idx_sql in indexes:
+                    try:
+                        conn.execute(text(idx_sql))
+                        conn.commit()
+                    except Exception as e:
+                        print(f"[startup] Index creation warning: {e}")
+                        # Continue with other indexes even if one fails
+
+                # Analyze tables
+                try:
+                    conn.execute(text("ANALYZE TABLE messages"))
+                    conn.execute(text("ANALYZE TABLE feedback"))
+                    conn.execute(text("ANALYZE TABLE sessions"))
+                    conn.commit()
+                except Exception as e:
+                    print(f"[startup] ANALYZE warning: {e}")
+
+                print("[startup] Performance indexes created successfully")
+
+        except Exception as e:
+            print(f"[startup] Index creation error: {e}")
+            # Don't crash the app if index creation fails
+
+    @app.on_event("startup")
     def _load_suggest():
         try:
             if USE_QNA_SUGGEST:

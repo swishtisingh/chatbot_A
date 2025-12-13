@@ -8,7 +8,6 @@ import base64
 import json
 from pathlib import Path
 from typing import Iterable, List, Sequence
-
 import pandas as pd
 
 

@@ -35,7 +35,7 @@ class SuggestIndex:
     def __init__(self):
         self.q_by_lang: Dict[str, List[str]] = {"en": [], "ja": []}
         self.last_loaded_at: Dict[str, float] = {}
-        self.qna_signature: Dict[str, tuple[int, int]] = {}
+        self.qna_signature: Dict[str, tuple[int, int, int]] = {}  # (count, max_id, questions_hash)
 
 
     def load_tsv(self, path: str, lang: str):
@@ -78,10 +78,14 @@ class SuggestIndex:
                 if q_norm:
                     arr.append(q_norm)
 
-        new_sig = (len(ids), max(ids) if ids else 0)
-        existing_sig = self.qna_signature.get(lang)
-
+        # Sort and deduplicate
         arr = sorted(set(arr))[:MAX_ITEMS]
+
+        # Create signature: (count, max_id, hash of all questions)
+        # This ensures we detect both structural changes (add/delete) and content changes (edit)
+        questions_hash = hash(tuple(arr)) if arr else 0
+        new_sig = (len(ids), max(ids) if ids else 0, questions_hash)
+        existing_sig = self.qna_signature.get(lang)
 
         # Only replace cache if content signature changed; always bump timestamp
         if existing_sig != new_sig:

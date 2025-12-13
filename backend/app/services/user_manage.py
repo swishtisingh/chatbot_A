@@ -29,16 +29,23 @@ def get_paginated_all_chats(
     base_cte = """
         WITH last_act AS (
             SELECT
-            s.session_id,
-            s.title,
-            s.user_id AS owner_user_id,
-            s.lang,
-            COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+                s.session_id,
+                s.title,
+                s.user_id AS owner_user_id,
+                s.lang,
+                COALESCE(
+                    (
+                        SELECT m.created_utc
+                        FROM messages m
+                        WHERE m.session_id = s.session_id
+                        {date_filter_msg}
+                        ORDER BY m.created_utc DESC
+                        LIMIT 1
+                    ),
+                    s.started_utc
+                ) AS last_activity
             FROM sessions s
-            LEFT JOIN messages m
-            ON m.session_id = s.session_id
             {where_sid}
-            GROUP BY s.session_id, s.title, s.user_id, s.lang
         ),
         fb AS (
             SELECT
@@ -46,6 +53,11 @@ def get_paginated_all_chats(
             SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
             SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
             FROM feedback f
+            WHERE EXISTS (
+                SELECT 1 FROM sessions s
+                WHERE s.session_id = f.session_id
+                {where_sid_inner}
+            )
             GROUP BY f.session_id
         ),
         fail_cte AS (
@@ -54,6 +66,12 @@ def get_paginated_all_chats(
             COUNT(*) AS failed_message_count
             FROM messages m
             WHERE COALESCE(m.is_failed, 0) <> 0
+            {date_filter_fail}
+            AND EXISTS (
+                SELECT 1 FROM sessions s
+                WHERE s.session_id = m.session_id
+                {where_sid_inner}
+            )
             GROUP BY m.session_id
         )
     """
@@ -62,7 +80,7 @@ def get_paginated_all_chats(
     where_outer = [
         "NULLIF(TRIM(la.title), '') IS NOT NULL",
         "la.title <> 'New chat'",
-    ]      # filters applied after CTE (on last_activity)
+    ]
 
     params = {"limit": page_size, "offset": offset}
 
@@ -76,23 +94,41 @@ def get_paginated_all_chats(
         where_sub.append("LOWER(COALESCE(s.lang, '')) = :lang")
         params["lang"] = lang_value
 
+    # Build date filters for messages
+    date_filter_parts = []
     if from_dt:
-        where_outer.append("la.last_activity >= :from_dt")
+        date_filter_parts.append("AND m.created_utc >= :from_dt")
         params["from_dt"] = from_dt
     if to_dt:
-        where_outer.append("la.last_activity < :to_dt")
+        date_filter_parts.append("AND m.created_utc < :to_dt")
         params["to_dt"] = to_dt
 
+    date_filter_msg = " ".join(date_filter_parts)
+    date_filter_fail = " ".join(date_filter_parts)
+
+    # Still keep outer filter for last_activity in case no messages exist
+    if from_dt:
+        where_outer.append("la.last_activity >= :from_dt")
+    if to_dt:
+        where_outer.append("la.last_activity < :to_dt")
+
     where_sid = ""
+    where_sid_inner = ""
     if where_sub:
         where_sid = "WHERE " + " AND ".join(where_sub)
+        where_sid_inner = "AND " + " AND ".join(where_sub)
 
     outer_where = ""
     if where_outer:
         outer_where = "WHERE " + " AND ".join(where_outer)
 
     data_sql = text(f"""
-        {base_cte.format(where_sid=where_sid)}
+        {base_cte.format(
+            where_sid=where_sid,
+            where_sid_inner=where_sid_inner,
+            date_filter_msg=date_filter_msg,
+            date_filter_fail=date_filter_fail
+        )}
         SELECT
         la.session_id,
         la.title,
@@ -102,6 +138,7 @@ def get_paginated_all_chats(
         COALESCE(fb.negative_feedback, 0) AS negative_feedback
         ,
         COALESCE(fc.failed_message_count, 0) AS failed_message_count
+        , COUNT(*) OVER() AS total_count
         FROM last_act la
         LEFT JOIN fb ON fb.session_id = la.session_id
         LEFT JOIN fail_cte fc ON fc.session_id = la.session_id
@@ -110,16 +147,15 @@ def get_paginated_all_chats(
         LIMIT :limit OFFSET :offset
     """)
 
-    count_sql = text(f"""
-        {base_cte.format(where_sid=where_sid)}
-        SELECT COUNT(*) AS total
-        FROM last_act la
-        {outer_where}
-    """)
-
     with ENGINE.begin() as conn:
-        rows = conn.execute(data_sql, params).mappings().all()
-        total = conn.execute(count_sql, params).mappings().first()["total"]
+        result_rows = conn.execute(data_sql, params).mappings().all()
+
+    total = result_rows[0]["total_count"] if result_rows else 0
+    rows = []
+    for r in result_rows:
+        r_dict = dict(r)
+        r_dict.pop("total_count", None)
+        rows.append(r_dict)
 
     total_pages = math.ceil(total / page_size) if page_size else 1
     return {
@@ -169,18 +205,29 @@ def export_all_sessions(
     where_sql = "WHERE " + " AND ".join(where_clauses)
 
     sql = text(f"""
+        WITH ranked_user_msgs AS (
+            SELECT
+                m.session_id,
+                m.created_utc AS user_created_utc,
+                m.message_text AS user_message_text,
+                ROW_NUMBER() OVER (
+                    PARTITION BY m.session_id
+                    ORDER BY m.created_utc DESC
+                ) as msg_rank
+            FROM messages m
+            WHERE m.role = 'user'
+        )
         SELECT
             s.title,
             COALESCE(s.lang, '') AS lang,
             m.created_utc,
             m.message_text AS bot_message,
             (
-                SELECT m2.message_text
-                FROM messages m2
-                WHERE m2.session_id = m.session_id
-                  AND m2.role = 'user'
-                  AND m2.created_utc <= m.created_utc
-                ORDER BY m2.created_utc DESC
+                SELECT rum.user_message_text
+                FROM ranked_user_msgs rum
+                WHERE rum.session_id = m.session_id
+                  AND rum.user_created_utc <= m.created_utc
+                ORDER BY rum.user_created_utc DESC
                 LIMIT 1
             ) AS user_message
         FROM messages m
@@ -368,18 +415,6 @@ def export_failed_sessions(
 
     with ENGINE.begin() as conn:
         rows = conn.execute(sql, params).mappings().all()
-        failed_rows = conn.execute(fail_sql, fail_params).mappings().all()
-
-    failed_by_session: Dict[str, list[str]] = {}
-    for frow in failed_rows:
-        sid = frow.get("session_id")
-        if not sid:
-            continue
-        user_msg_raw = frow.get("user_message") or ""
-        user_msg = _html_to_excel_text(user_msg_raw)
-        if not user_msg:
-            continue
-        failed_by_session.setdefault(sid, []).append(user_msg)
         failed_rows = conn.execute(fail_sql, fail_params).mappings().all()
 
     failed_by_session: Dict[str, list[str]] = {}
