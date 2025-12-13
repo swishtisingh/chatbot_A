@@ -18,6 +18,7 @@ from app.core.database import ENGINE
 
 # Safety limits for export operations to prevent memory exhaustion
 MAX_EXPORT_ROWS = 50000  # Maximum rows to export in a single operation
+DB_QUERY_TIMEOUT = 120  # Database query timeout in seconds
 
 def _lang_label(raw: str | None) -> str:
     """Convert language code to label."""
@@ -398,80 +399,65 @@ async def export_failed_sessions(
 
     where_sql = "WHERE " + " AND ".join(where_clauses)
 
-    # Order sessions the same way as allchats: most recent activity first
+    # Build optional filters
+    lang_filter = f"AND LOWER(COALESCE(s.lang, '')) = :lang" if lang_norm in {"ja", "jp", "en"} else ""
+    user_filter = "AND s.user_id = :uid" if user_id else ""
+    from_filter = "AND m.created_utc >= :from_dt" if from_dt else ""
+    to_filter = "AND m.created_utc < :to_dt" if to_dt else ""
+
+    # Optimized query: pre-filter failed messages, use joins instead of correlated subqueries
     sql = text(f"""
-        WITH last_act AS (
+        WITH failed_msgs AS (
             SELECT
-                s.session_id,
+                m.session_id,
+                m.id AS msg_id,
+                m.message_text AS bot_message,
+                m.message_html AS bot_html,
+                m.created_utc,
                 s.title,
                 s.lang,
-                COALESCE(
-                    (
-                        SELECT MAX(m2.created_utc)
-                        FROM messages m2
-                        WHERE m2.session_id = s.session_id
-                        {date_filter_msg}
-                    ),
-                    s.started_utc
-                ) AS last_activity
-            FROM sessions s
-        ),
-        fail_sessions AS (
-            SELECT
-                la.session_id,
-                la.title,
-                la.lang,
-                la.last_activity,
-                ROW_NUMBER() OVER (ORDER BY la.last_activity DESC) AS session_rank
-            FROM last_act la
-            WHERE EXISTS (
-                SELECT 1 FROM messages m
-                WHERE m.session_id = la.session_id
-                  AND m.role = 'bot'
-                  AND COALESCE(m.is_failed, 0) <> 0
-                  {('AND m.created_utc >= :from_dt' if from_dt else '')}
-                  {('AND m.created_utc < :to_dt' if to_dt else '')}
-            )
+                s.user_id
+            FROM messages m
+            INNER JOIN sessions s ON s.session_id = m.session_id
+            WHERE m.role = 'bot'
+              AND COALESCE(m.is_failed, 0) <> 0
+              AND NULLIF(TRIM(s.title), '') IS NOT NULL
+              AND s.title <> 'New chat'
+              {lang_filter}
+              {user_filter}
+              {from_filter}
+              {to_filter}
+            ORDER BY m.created_utc DESC
+            LIMIT {MAX_EXPORT_ROWS}
         )
         SELECT
-            fs.title,
-            COALESCE(fs.lang, '') AS lang,
-            m.message_text AS bot_message,
-            m.message_html AS bot_html,
-            m.created_utc,
-            fs.session_rank,
-            (
-                SELECT pm.name
-                FROM project_members pm
-                WHERE pm.chat_user_id = s.user_id
-                LIMIT 1
-            ) AS user_name,
+            fm.title,
+            COALESCE(fm.lang, '') AS lang,
+            fm.bot_message,
+            fm.bot_html,
+            fm.created_utc,
+            COALESCE(pm.name, fm.user_id) AS user_name,
             (
                 SELECT m2.message_text
                 FROM messages m2
-                WHERE m2.session_id = m.session_id
+                WHERE m2.session_id = fm.session_id
                   AND m2.role = 'user'
-                  AND (m2.created_utc < m.created_utc OR (m2.created_utc = m.created_utc AND m2.id < m.id))
-                  {date_filter_msg}
+                  AND (m2.created_utc < fm.created_utc OR (m2.created_utc = fm.created_utc AND m2.id < fm.msg_id))
                 ORDER BY m2.created_utc DESC, m2.id DESC
                 LIMIT 1
             ) AS user_message,
             (
                 SELECT m2.message_html
                 FROM messages m2
-                WHERE m2.session_id = m.session_id
+                WHERE m2.session_id = fm.session_id
                   AND m2.role = 'user'
-                  AND (m2.created_utc < m.created_utc OR (m2.created_utc = m.created_utc AND m2.id < m.id))
-                  {date_filter_msg}
+                  AND (m2.created_utc < fm.created_utc OR (m2.created_utc = fm.created_utc AND m2.id < fm.msg_id))
                 ORDER BY m2.created_utc DESC, m2.id DESC
                 LIMIT 1
             ) AS user_html
-        FROM messages m
-        JOIN sessions s ON s.session_id = m.session_id
-        JOIN fail_sessions fs ON fs.session_id = m.session_id
-        {where_sql}
-        ORDER BY fs.session_rank ASC, m.created_utc ASC, m.id ASC
-        LIMIT {MAX_EXPORT_ROWS}
+        FROM failed_msgs fm
+        LEFT JOIN project_members pm ON pm.chat_user_id = fm.user_id
+        ORDER BY fm.created_utc DESC
     """)
 
     # Execute query asynchronously to prevent blocking

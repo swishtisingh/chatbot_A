@@ -255,6 +255,10 @@ def create_app() -> FastAPI:
                     "CREATE INDEX IF NOT EXISTS idx_feedback_session_rating ON feedback(session_id, rating)",
                     "CREATE INDEX IF NOT EXISTS idx_messages_user_created_failed ON messages(user_id, created_utc DESC, is_failed)",
                     "CREATE INDEX IF NOT EXISTS idx_sessions_lang ON sessions(lang)",
+                    # New optimized indexes for export operations
+                    "CREATE INDEX IF NOT EXISTS idx_messages_failed_role_created ON messages(is_failed, role, created_utc)",
+                    "CREATE INDEX IF NOT EXISTS idx_messages_session_role ON messages(session_id, role, created_utc, id)",
+                    "CREATE INDEX IF NOT EXISTS idx_sessions_title ON sessions(title, lang, user_id)",
                 ]
 
                 for idx_sql in indexes:
@@ -271,6 +275,7 @@ def create_app() -> FastAPI:
                     conn.execute(text("ANALYZE TABLE feedback"))
                     conn.execute(text("ANALYZE TABLE sessions"))
                     conn.commit()
+                    print("All Code Exectuted")
                 except Exception as e:
                     print(f"[startup] ANALYZE warning: {e}")
 
