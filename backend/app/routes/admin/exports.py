@@ -67,8 +67,9 @@ async def export_sessions_to_xlsx(
             name_parts.append(f"to_{to_date.isoformat()}")
         safe_name = slugify_filename("_".join(name_parts), "all_chats") + ".xlsx"
 
-    return Response(
-        content=xlsx_data,
+    buf = io.BytesIO(xlsx_data)
+    return StreamingResponse(
+        buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
@@ -78,14 +79,18 @@ async def export_sessions_to_xlsx(
 async def export_messages_to_xlsx(session_id: str, lang: str | None = Query(None, description="en | ja"), _: str = Depends(admin_guard)):
     xlsx_data, title = export_all_messages(session_id, lang=lang)
     lang_norm = (lang or "").strip().lower()
-    trimmed_title = (title or "").strip()[:20] or "conversation"
-    safe_title = slugify_filename(trimmed_title, "all_conversation")
-    name_parts = ["all_conversation", safe_title]
-    if lang_norm in {"ja", "jp", "en"}:
-        name_parts.append(lang_norm)
-    safe_name = "_".join(name_parts) + ".xlsx"
-    return Response(
-        content=xlsx_data,
+    trimmed_title = (title or "").strip()[:20]
+    if trimmed_title:
+        safe_title = slugify_filename(trimmed_title, "all_conversation")
+        name_parts = ["all_conversation", safe_title]
+        if lang_norm in {"ja", "jp", "en"}:
+            name_parts.append(lang_norm)
+        safe_name = "_".join(name_parts) + ".xlsx"
+    else:
+        safe_name = "all_conversation.xlsx"
+    buf = io.BytesIO(xlsx_data)
+    return StreamingResponse(
+        buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
     )
@@ -161,7 +166,7 @@ async def export_failed_messages_to_xlsx(
     from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
     to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
 
-    xlsx_data = await export_failed_messages_all(
+    xlsx_data = export_failed_sessions(
         user_id=canon_uid,
         from_dt=from_dt,
         to_dt=to_dt,
@@ -177,9 +182,9 @@ async def export_failed_messages_to_xlsx(
         to_date,
     ])
     if not has_filter:
-        safe_name = "failed_conversations.xlsx"
+        safe_name = "all_failed_chats_with_conversation.xlsx"
     else:
-        name_parts = ["failed_conversations"]
+        name_parts = ["all_failed_chats_with_conversation"]
         if lang_filter:
             name_parts.append(lang_norm)
         if user_id:
@@ -188,12 +193,13 @@ async def export_failed_messages_to_xlsx(
             name_parts.append(f"from_{from_date.isoformat()}")
         if to_date:
             name_parts.append(f"to_{to_date.isoformat()}")
-        safe_name = slugify_filename("_".join(name_parts), "failed_conversations_export") + ".xlsx"
+        safe_name = slugify_filename("_".join(name_parts), "all_failed_chats_with_conversation") + ".xlsx"
 
-    return Response(
-        content=xlsx_data,
+    buf = io.BytesIO(xlsx_data)
+    return StreamingResponse(
+        buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+        headers={"Content-Disposition": f'attachment; filename=\"{safe_name}\"'},
     )
 
 
@@ -206,12 +212,15 @@ async def export_failed_messages_by_session(
     xlsx_data, title = export_failed_messages_for_session(session_id=session_id, lang=lang)
 
     lang_norm = (lang or "").strip().lower()
-    trimmed_title = (title or "").strip()[:20] or "conversation"
-    safe_title = slugify_filename(trimmed_title, "failed_conversation")
-    name_parts = ["failed_conversation", safe_title]
-    if lang_norm in {"ja", "jp", "en"}:
-        name_parts.append(lang_norm)
-    safe_name = "_".join(name_parts) + ".xlsx"
+    trimmed_title = (title or "").strip()[:20]
+    if trimmed_title:
+        safe_title = slugify_filename(trimmed_title, "failed_conversation")
+        name_parts = ["failed_conversation", safe_title]
+        if lang_norm in {"ja", "jp", "en"}:
+            name_parts.append(lang_norm)
+        safe_name = "_".join(name_parts) + ".xlsx"
+    else:
+        safe_name = "failed_conversation.xlsx"
 
     return Response(
         content=xlsx_data,
