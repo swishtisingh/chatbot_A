@@ -1,55 +1,9 @@
 import os, requests, time, re, logging, base64
 from typing import Any, Dict, List, Optional
-from functools import lru_cache
-
-# In-memory cache for QnAs
-_qna_cache = {}
-_cache_timestamp = {}
-CACHE_TTL = 300  # 5 minutes
 
 
 class QnAError(RuntimeError):
     pass
-
-
-def _get_cached_qna(project_name: str, qna_id: int) -> Optional[Dict]:
-    """Get QnA from cache (0ms if cached)"""
-    key = f"{project_name}:{qna_id}"
-    if key in _qna_cache:
-        if time.time() - _cache_timestamp.get(key, 0) < CACHE_TTL:
-            return _qna_cache[key]
-        else:
-            del _qna_cache[key]
-            _cache_timestamp.pop(key, None)
-    return None
-
-
-def _cache_qna(project_name: str, qna: Dict):
-    """Cache a single QnA"""
-    qna_id = qna.get('id')
-    if qna_id:
-        key = f"{project_name}:{qna_id}"
-        _qna_cache[key] = qna
-        _cache_timestamp[key] = time.time()
-
-
-def _cache_all_qnas(project_name: str, qnas: List[Dict]):
-    """Cache all QnAs from list"""
-    for qna in qnas:
-        _cache_qna(project_name, qna)
-
-
-def _invalidate_cache(project_name: str, qna_id: Optional[int] = None):
-    """Invalidate cache after modifications"""
-    if qna_id:
-        key = f"{project_name}:{qna_id}"
-        _qna_cache.pop(key, None)
-        _cache_timestamp.pop(key, None)
-    else:
-        keys_to_delete = [k for k in _qna_cache.keys() if k.startswith(f"{project_name}:")]
-        for k in keys_to_delete:
-            del _qna_cache[k]
-            _cache_timestamp.pop(k, None)
 
 
 def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
@@ -345,32 +299,24 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
             logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: Invalid QnA ID")
             return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
 
-        # Try cache first (0ms)
-        existing_qna = _get_cached_qna(project_name, qna_id_int)
+        # Fetch existing QnA from Azure
+        logger.info(f"[Azure QnA] Fetching QnA {qna_id_int} for update")
+        list_result = list_qnas(project_name, top=10000, skip=0)
 
-        if existing_qna:
-            logger.info(f"[Azure QnA] Cache HIT for QnA {qna_id_int}")
-        else:
-            # Cache miss - fetch from Azure
-            logger.info(f"[Azure QnA] Cache MISS - Fetching all QnAs from Azure")
-            list_result = list_qnas(project_name, top=10000, skip=0)
+        if "error" in list_result:
+            elapsed_time = time.time() - start_time
+            logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: Failed to fetch QnA")
+            return {"error": f"Failed to fetch QnA for update: {list_result['error']}"}
 
-            if "error" in list_result:
-                elapsed_time = time.time() - start_time
-                logger.info(f"[Azure QnA] UPDATE API failed in {elapsed_time:.3f}s: Failed to fetch QnA")
-                return {"error": f"Failed to fetch QnA for update: {list_result['error']}"}
+        all_qnas = list_result.get("value", [])
 
-            all_qnas = list_result.get("value", [])
-
-            # Cache all QnAs for future requests
-            _cache_all_qnas(project_name, all_qnas)
-
-            # Find the QnA by ID
-            for qna in all_qnas:
-                if qna.get("id") == qna_id_int:
-                    existing_qna = qna
-                    logger.info(f"[Azure QnA] Found QnA: id={qna_id_int}")
-                    break
+        # Find the QnA by ID
+        existing_qna = None
+        for qna in all_qnas:
+            if qna.get("id") == qna_id_int:
+                existing_qna = qna
+                logger.info(f"[Azure QnA] Found QnA: id={qna_id_int}")
+                break
 
         if not existing_qna:
             elapsed_time = time.time() - start_time
@@ -429,23 +375,17 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 202):
-            # Invalidate entire project cache to ensure list_qnas returns fresh data
-            _invalidate_cache(project_name)
-
             elapsed_time = time.time() - start_time
             # Check for operation-location header
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
-                logger.info(f"[Azure QnA] Async update operation started")
+                logger.info(f"[Azure QnA] Async update operation started: {operation_location}")
+                # Wait for operation to complete
+                result = _wait_for_operation(project_name, operation_location)
+                elapsed_time = time.time() - start_time
                 logger.info(f"[Azure QnA] UPDATE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
-                # Don't wait - return immediately
-                return {
-                    "ok": True,
-                    "status": "updated",
-                    "async": True,
-                    "operation_location": operation_location
-                }
+                return result
             else:
                 # Sync operation
                 logger.info(f"[Azure QnA] UPDATE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
@@ -494,30 +434,23 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
             logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: Invalid QnA ID")
             return {"error": f"Invalid QnA ID: {qna_id}. ID must be a number."}
 
-        # Try cache first (0ms)
-        existing_qna = _get_cached_qna(project_name, qna_id_int)
+        # Fetch existing QnA from Azure
+        logger.info(f"[Azure QnA] Fetching QnA {qna_id_int} for deletion")
+        list_result = list_qnas(project_name, top=10000, skip=0)
 
-        if existing_qna:
-            logger.info(f"[Azure QnA] Cache HIT for QnA {qna_id_int}")
-        else:
-            # Cache miss - fetch from Azure
-            logger.info(f"[Azure QnA] Cache MISS - Fetching QnA to delete: qna_id={qna_id_int}")
-            list_result = list_qnas(project_name, top=10000, skip=0)
+        if "error" in list_result:
+            elapsed_time = time.time() - start_time
+            logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: Failed to fetch QnA")
+            return {"error": f"Failed to fetch QnA for deletion: {list_result['error']}"}
 
-            if "error" in list_result:
-                elapsed_time = time.time() - start_time
-                logger.info(f"[Azure QnA] DELETE API failed in {elapsed_time:.3f}s: Failed to fetch QnA")
-                return {"error": f"Failed to fetch QnA for deletion: {list_result['error']}"}
+        all_qnas = list_result.get("value", [])
 
-            all_qnas = list_result.get("value", [])
-
-            # Cache all QnAs for future requests
-            _cache_all_qnas(project_name, all_qnas)
-
-            for qna in all_qnas:
-                if qna.get("id") == qna_id_int:
-                    existing_qna = qna
-                    break
+        # Find the QnA by ID
+        existing_qna = None
+        for qna in all_qnas:
+            if qna.get("id") == qna_id_int:
+                existing_qna = qna
+                break
 
         if not existing_qna:
             elapsed_time = time.time() - start_time
@@ -545,23 +478,17 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 202, 204):
-            # Invalidate entire project cache to ensure list_qnas returns fresh data
-            _invalidate_cache(project_name)
-
             elapsed_time = time.time() - start_time
             # Check for operation-location header
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
-                logger.info(f"[Azure QnA] Async delete operation started")
+                logger.info(f"[Azure QnA] Async delete operation started: {operation_location}")
+                # Wait for operation to complete
+                result = _wait_for_operation(project_name, operation_location)
+                elapsed_time = time.time() - start_time
                 logger.info(f"[Azure QnA] DELETE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
-                # Don't wait - return immediately
-                return {
-                    "ok": True,
-                    "status": "deleted",
-                    "async": True,
-                    "operation_location": operation_location
-                }
+                return result
             else:
                 logger.info(f"[Azure QnA] DELETE API completed in {elapsed_time:.3f}s: qna_id={qna_id_int}, project={project_name}")
                 return {"ok": True, "status": "deleted"}
@@ -814,7 +741,7 @@ def _wait_for_operation(project_name: str, operation_url: str, max_wait: int = 6
     last_status = None
     
     while time.time() - start_time < max_wait:
-        resp = requests.get(operation_url, headers=headers, timeout=10.0)
+        resp = requests.get(operation_url, headers=headers, timeout=6.0)
 
         if resp.status_code == 200:
             result = resp.json()
