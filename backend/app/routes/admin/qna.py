@@ -4,11 +4,11 @@ import base64
 import logging
 import re
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from app.services.admin_service import admin_guard, super_guard
-from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project
+from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project, _invalidate_cache
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 
@@ -88,6 +88,7 @@ def get_qnas(
     skip: int = Query(0, ge=0, description="Skip results for pagination"),
     search: Optional[str] = Query(None, description="Search in questions and answers"),
     _: str = Depends(super_guard),
+    response: Response = Response(),
 ):
     """List QnA pairs from Azure QnA project with pagination and search."""
     
@@ -257,6 +258,12 @@ def get_qnas(
         
         logger.info(f"[Admin QnA] Total records: {total_count}, returning {len(paginated_qnas)} records (skip={skip}, top={top})")
         
+        # Set cache-control headers to prevent caching, especially important on dev
+        if response:
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        
         return {
             "value": paginated_qnas,
             "totalCount": total_count,
@@ -409,6 +416,10 @@ def remove_qna(
     
     try:
         result = delete_qna(project_name=project_name, qna_id=qna_id)
+        
+        # Force cache invalidation for the entire project to ensure fresh data on next GET
+        # This is done here as an extra safety measure in case the service layer didn't invalidate
+        _invalidate_cache(project_name)
         
         if "error" in result:
             error_msg = result.get("error", "Unknown error")

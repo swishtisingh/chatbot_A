@@ -243,7 +243,10 @@ export const translations = {
     questionsRequired: "At least one question is required",
     answerRequired: "Answer is required",
     invalidInput: "Invalid input. Please check your data and try again.",
-    validationError: "Validation error. Please ensure all fields are filled correctly."
+    validationError: "Validation error. Please ensure all fields are filled correctly.",
+    networkError: "Network connection error. Please check your internet connection and try again.",
+    connectionError: "Unable to connect to the server. Please check your internet connection.",
+    serviceUnavailable: "Service is temporarily unavailable. Please try again later."
 
   },
 
@@ -490,7 +493,10 @@ export const translations = {
     questionsRequired: "少なくとも1つの質問が必要です",
     answerRequired: "回答が必要です",
     invalidInput: "無効な入力です。データを確認してもう一度お試しください。",
-    validationError: "検証エラー。すべてのフィールドが正しく入力されていることを確認してください。"
+    validationError: "検証エラー。すべてのフィールドが正しく入力されていることを確認してください。",
+    networkError: "ネットワーク接続エラー。インターネット接続を確認してもう一度お試しください。",
+    connectionError: "サーバーに接続できません。インターネット接続を確認してください。",
+    serviceUnavailable: "サービスが一時的に利用できません。しばらくしてからもう一度お試しください。"
     
  
   }

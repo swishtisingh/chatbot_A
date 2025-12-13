@@ -621,26 +621,67 @@ export interface GetQnAsResponse {
   nextLink?: string;
 }
 
-export async function getQnAs(params: GetQnAsParams): Promise<GetQnAsResponse> {
-  const { language = 'en', source, top = 100, skip = 0, search, adminEmail } = params;
+export async function getQnAs(params: GetQnAsParams & { cacheBust?: boolean }): Promise<GetQnAsResponse> {
+  const { language = 'en', source, top = 100, skip = 0, search, adminEmail, cacheBust = false } = params;
   const sourceParam = source ? `&source=${encodeURIComponent(source)}` : '';
   const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
-  const url = `${API_BASE_URL}/admin/qna?language=${language}&top=${top}&skip=${skip}${sourceParam}${searchParam}`;
+  // Add cache-busting timestamp to prevent stale data, especially on dev
+  const cacheBustParam = cacheBust ? `&_t=${Date.now()}` : '';
+  const url = `${API_BASE_URL}/admin/qna?language=${language}&top=${top}&skip=${skip}${sourceParam}${searchParam}${cacheBustParam}`;
   
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'accept': 'application/json',
-      'x-admin-email': adminEmail,
-    },
-  });
-  
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ detail: `Failed to fetch QnAs: ${res.status}` }));
-    throw new Error(error.detail || `Failed to fetch QnAs: ${res.status}`);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'accept': 'application/json',
+        'x-admin-email': adminEmail,
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      },
+    });
+    
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ detail: `Failed to fetch QnAs: ${res.status}` }));
+      const errorDetail = error.detail || error.message || `Failed to fetch QnAs: ${res.status}`;
+      
+      // Check if error message contains network-related keywords
+      const errorLower = errorDetail.toLowerCase();
+      if (errorLower.includes('connection') || 
+          errorLower.includes('network') || 
+          errorLower.includes('failed to resolve') ||
+          errorLower.includes('getaddrinfo failed') ||
+          errorLower.includes('name resolution') ||
+          errorLower.includes('httpsconnectionpool') ||
+          errorLower.includes('max retries exceeded')) {
+        throw new Error('NETWORK_ERROR');
+      }
+      
+      throw new Error(errorDetail);
+    }
+    
+    return await res.json();
+  } catch (err: any) {
+    // Catch network errors from fetch itself (offline, DNS failure, etc.)
+    if (err instanceof TypeError && (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('Failed to fetch'))) {
+      throw new Error('NETWORK_ERROR');
+    }
+    // Check if error message contains network-related keywords
+    const errorMessage = err.message || err.toString() || '';
+    const errorLower = errorMessage.toLowerCase();
+    if (errorLower.includes('connection') || 
+        errorLower.includes('network') || 
+        errorLower.includes('failed to resolve') ||
+        errorLower.includes('getaddrinfo failed') ||
+        errorLower.includes('name resolution') ||
+        errorLower.includes('httpsconnectionpool') ||
+        errorLower.includes('max retries exceeded') ||
+        errorMessage === 'NETWORK_ERROR') {
+      throw new Error('NETWORK_ERROR');
+    }
+    // Re-throw other errors
+    throw err;
   }
-  
-  return await res.json();
 }
 
 export interface UpdateQnAParams {

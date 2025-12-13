@@ -429,8 +429,8 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 202):
-            # Invalidate cache for this QnA
-            _invalidate_cache(project_name, qna_id_int)
+            # Invalidate entire project cache to ensure list_qnas returns fresh data
+            _invalidate_cache(project_name)
 
             elapsed_time = time.time() - start_time
             # Check for operation-location header
@@ -545,8 +545,8 @@ def delete_qna(project_name: str, qna_id: str) -> Dict[str, Any]:
         logger.info(f"[Azure QnA] Response status: {resp.status_code}")
 
         if resp.status_code in (200, 202, 204):
-            # Invalidate cache for this QnA
-            _invalidate_cache(project_name, qna_id_int)
+            # Invalidate entire project cache to ensure list_qnas returns fresh data
+            _invalidate_cache(project_name)
 
             elapsed_time = time.time() - start_time
             # Check for operation-location header

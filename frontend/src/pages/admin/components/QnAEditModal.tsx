@@ -122,20 +122,20 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
   ];
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" style={{ overflow: 'visible' }}>
-      <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto" style={{ position: 'relative' }}>
-        <div className="flex items-start justify-between p-6 border-b border-gray-200">
-          <h2 className="text-xl font-semibold">{isEditMode ? t("editQnaPair") : t("addQnaPair")}</h2>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-3 sm:p-4" style={{ overflow: 'visible' }}>
+      <div className="bg-white rounded-lg max-w-4xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto" style={{ position: 'relative' }}>
+        <div className="flex items-start justify-between p-4 sm:p-6 border-b border-gray-200">
+          <h2 className="text-lg sm:text-xl font-semibold pr-2">{isEditMode ? t("editQnaPair") : t("addQnaPair")}</h2>
           <button
             onClick={onClose}
-            className="rounded-full p-2 hover:bg-gray-100 text-muted-foreground"
+            className="rounded-full p-1.5 sm:p-2 hover:bg-gray-100 text-muted-foreground flex-shrink-0"
             aria-label="Close"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               {t("questions")} <span className="text-red-500">*</span>
@@ -151,14 +151,14 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
                       updated[index] = e.target.value;
                       setQuestions(updated);
                     }}
-                    className="flex-1 rounded-md border border-gray-200 px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    className="flex-1 rounded-md border border-gray-200 px-2 sm:px-3 py-1.5 sm:py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                   <button
                     onClick={() => handleRemoveQuestion(index)}
-                    className="p-2 text-red-600 hover:bg-red-50 rounded-full"
+                    className="p-1.5 sm:p-2 text-red-600 hover:bg-red-50 rounded-full flex-shrink-0"
                     type="button"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
                 </div>
               ))}
@@ -174,11 +174,11 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
                     }
                   }}
                   placeholder={t("addQuestionVariation")}
-                  className="flex-1 rounded-md border border-gray-200 px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="flex-1 rounded-md border border-gray-200 px-2 sm:px-3 py-1.5 sm:py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                 />
                 <button
                   onClick={handleAddQuestion}
-                  className="px-4 py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95"
+                  className="px-3 sm:px-4 py-1.5 sm:py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95 text-sm whitespace-nowrap flex-shrink-0"
                   type="button"
                 >
                   {t("add")}
@@ -192,20 +192,21 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
               {t("answer")} <span className="text-red-500">*</span>
             </label>
             <div className="border border-gray-200 rounded-md bg-white" style={{ position: 'relative', overflow: 'visible' }}>
-              <ReactQuill
-                theme="snow"
-                value={answer}
-                onChange={setAnswer}
-                modules={quillModules}
-                formats={quillFormats}
-                placeholder={t("enterAnswerHtmlSupported")}
-                style={{ 
-                  height: '300px',
-                  display: 'flex',
-                  flexDirection: 'column'
-                }}
-                className="bg-white"
-              />
+              <div className="[&_.ql-container]:h-[250px] sm:[&_.ql-container]:h-[300px]">
+                <ReactQuill
+                  theme="snow"
+                  value={answer}
+                  onChange={setAnswer}
+                  modules={quillModules}
+                  formats={quillFormats}
+                  placeholder={t("enterAnswerHtmlSupported")}
+                  style={{ 
+                    display: 'flex',
+                    flexDirection: 'column'
+                  }}
+                  className="bg-white"
+                />
+              </div>
             </div>
             {/* <p className="mt-2 text-xs text-gray-500">
               {t("htmlFormattingSupported") || "You can format text, add links, and use rich text formatting. The content will be saved as HTML."}
@@ -213,10 +214,10 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 p-6 border-t border-gray-200">
+        <div className="flex flex-col sm:flex-row justify-end gap-2 sm:gap-3 p-4 sm:p-6 border-t border-gray-200">
           <button
             onClick={onClose}
-            className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+            className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 text-sm sm:text-base order-2 sm:order-1"
             disabled={saving}
           >
             {t("cancel")}
@@ -224,7 +225,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
           <button
             onClick={handleSave}
             disabled={saving || (questions.filter(q => q.trim().length > 0).length === 0 && !questionInput.trim()) || isHtmlEmpty(answer)}
-            className="px-4 py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base order-1 sm:order-2"
           >
             {saving ? t("saving") : t("saveChanges")}
           </button>

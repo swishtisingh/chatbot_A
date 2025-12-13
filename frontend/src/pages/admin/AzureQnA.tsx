@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiSearch } from "react-icons/fi";
 import { Pencil, Trash2, Plus } from "lucide-react";
@@ -42,6 +42,7 @@ const AzureQnA: React.FC = () => {
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const pageSize = 100;
+  const isManualUpdateRef = useRef(false); // Track if we're doing a manual update
 
   const adminEmail = getAdminEmail();
   const language = selectedLanguage === "Japanese" ? "ja" : "en";
@@ -51,6 +52,20 @@ const AzureQnA: React.FC = () => {
     if (!error) return defaultMessage;
     
     const errorMessage = error.message || error.toString() || "";
+    
+    // Check for network errors first
+    const errorLower = errorMessage.toLowerCase();
+    if (errorMessage === "NETWORK_ERROR" || 
+        errorLower.includes("network") || 
+        errorLower.includes("connection") ||
+        errorLower.includes("failed to resolve") ||
+        errorLower.includes("getaddrinfo failed") ||
+        errorLower.includes("name resolution") ||
+        errorLower.includes("httpsconnectionpool") ||
+        errorLower.includes("max retries exceeded") ||
+        errorLower.includes("urllib3.connection")) {
+      return t("networkError");
+    }
     
     // Check for common validation errors and provide user-friendly messages
     if (errorMessage.toLowerCase().includes("questions") && 
@@ -81,6 +96,11 @@ const AzureQnA: React.FC = () => {
 
   // Fetch QnAs when language or page changes
   useEffect(() => {
+    // Skip automatic fetch if we're in the middle of a manual update
+    if (isManualUpdateRef.current) {
+      isManualUpdateRef.current = false; // Reset the flag
+      return;
+    }
     fetchQnAs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language, page]);
@@ -96,7 +116,7 @@ const AzureQnA: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
-  const fetchQnAs = async () => {
+  const fetchQnAs = async (cacheBust: boolean = false) => {
     setLoading(true);
     setError(null);
     try {
@@ -107,13 +127,16 @@ const AzureQnA: React.FC = () => {
         skip,
         search: searchQuery.trim() || undefined,
         adminEmail,
+        cacheBust, // Pass cache-busting flag
       });
       setQnas(response.value || []);
       // Use totalCount from backend, which represents total records (not just current page)
       setTotalCount(response.totalCount || 0);
     } catch (err: any) {
-      setError(err.message || t("failedToLoadQnaPairs"));
-      setSnackbar({ open: true, message: err.message || t("failedToLoadQnaPairs"), variant: "error" });
+      // Use parseErrorMessage to get user-friendly error message
+      const errorMessage = parseErrorMessage(err, t("failedToLoadQnaPairs"));
+      setError(errorMessage);
+      setSnackbar({ open: true, message: errorMessage, variant: "error" });
     } finally {
       setLoading(false);
     }
@@ -143,9 +166,15 @@ const AzureQnA: React.FC = () => {
         setSnackbar({ open: true, message: t("qnaAddedSuccessfully"), variant: "success" });
         setIsEditModalOpen(false);
         setEditingQnA(null);
-        // Reset to first page after add
-        setPage(1);
-        await fetchQnAs();
+        // Wait a bit for Azure to process the add, then refetch with cache-busting
+        // This prevents race conditions where Azure hasn't finished processing yet
+        setTimeout(async () => {
+          // Set flag to prevent useEffect from interfering
+          isManualUpdateRef.current = true;
+          // Reset to first page after add
+          setPage(1);
+          await fetchQnAs(true); // Use cache-busting
+        }, 1000); // Increased delay for dev environment
       } catch (err: any) {
         const errorMessage = parseErrorMessage(err, t("failedToAddQna"));
         setSnackbar({ open: true, message: errorMessage, variant: "error" });
@@ -157,6 +186,8 @@ const AzureQnA: React.FC = () => {
 
     // Edit mode
     setLoading(true);
+    const originalQnaId = editingQnA.id;
+    const currentPageBeforeUpdate = page; // Store current page to preserve context
     try {
       await updateQnA({
         qnaId: editingQnA.id,
@@ -168,9 +199,65 @@ const AzureQnA: React.FC = () => {
       setSnackbar({ open: true, message: t("qnaUpdatedSuccessfully"), variant: "success" });
       setIsEditModalOpen(false);
       setEditingQnA(null);
-      // Reset to first page after edit
-      setPage(1);
-      await fetchQnAs();
+      
+      // Wait for Azure to process, then refresh current page with cache-busting
+      // This preserves the user's current view instead of resetting to page 1
+      const refreshCurrentPage = async (attempt: number = 1, maxAttempts: number = 3) => {
+        // Wait progressively longer on each retry (1500ms, 2000ms, 2500ms)
+        const delay = 1500 * attempt;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        
+        // Set flag to prevent useEffect from interfering
+        isManualUpdateRef.current = true;
+        
+        // Keep the current page instead of resetting to page 1
+        // This ensures the user sees the updated item in context
+        await fetchQnAs(true); // Use cache-busting to get fresh data
+        
+        // Verify the updated item exists in the current view
+        const currentResponse = await getQnAs({
+          language,
+          top: pageSize,
+          skip: (page - 1) * pageSize,
+          search: searchQuery.trim() || undefined,
+          adminEmail,
+          cacheBust: true,
+        });
+        
+        const itemFound = currentResponse.value?.some(qna => qna.id === originalQnaId);
+        
+        if (!itemFound && attempt < maxAttempts) {
+          // Item might be on a different page due to sorting, try to find it
+          const allDataResponse = await getQnAs({
+            language,
+            top: 10000,
+            skip: 0,
+            search: searchQuery.trim() || undefined,
+            adminEmail,
+            cacheBust: true,
+          });
+          
+          const allQnas = allDataResponse.value || [];
+          const itemIndex = allQnas.findIndex(qna => qna.id === originalQnaId);
+          
+          if (itemIndex !== -1) {
+            // Found the item, navigate to its page
+            const targetPage = Math.floor(itemIndex / pageSize) + 1;
+            isManualUpdateRef.current = true; // Prevent useEffect from interfering
+            setPage(targetPage);
+            await fetchQnAs(true);
+          } else {
+            // Item not found yet, retry
+            console.log(`[QnA Update] Item ${originalQnaId} not found, retrying (attempt ${attempt + 1}/${maxAttempts})`);
+            await refreshCurrentPage(attempt + 1, maxAttempts);
+          }
+        } else if (!itemFound) {
+          // Max attempts reached, stay on current page
+          console.warn(`[QnA Update] Item ${originalQnaId} not found after ${maxAttempts} attempts, staying on current page`);
+        }
+      };
+      
+      await refreshCurrentPage();
     } catch (err: any) {
       const errorMessage = parseErrorMessage(err, t("failedToUpdateQna"));
       setSnackbar({ open: true, message: errorMessage, variant: "error" });
@@ -182,6 +269,10 @@ const AzureQnA: React.FC = () => {
   const handleDelete = async (qnaId: string) => {
     setLoading(true);
     try {
+      // Optimistically remove the item from the list immediately
+      setQnas(prevQnas => prevQnas.filter(qna => qna.id !== qnaId));
+      setTotalCount(prevCount => Math.max(0, prevCount - 1));
+      
       await deleteQnA({
         qnaId,
         language,
@@ -189,12 +280,51 @@ const AzureQnA: React.FC = () => {
       });
       setSnackbar({ open: true, message: t("qnaDeletedSuccessfully"), variant: "success" });
       setDeleteConfirmId(null);
-      // Reset to first page after delete
-      setPage(1);
-      await fetchQnAs();
+      
+      // Retry logic: refetch with cache-busting multiple times to ensure deletion is reflected
+      // On dev, Azure processes faster but cache might be stale, so we retry with increasing delays
+      const retryFetch = async (attempt: number = 1, maxAttempts: number = 3) => {
+        // Wait progressively longer on each retry (1000ms, 1500ms, 2000ms)
+        const delay = 1000 * attempt;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        
+        // Set flag to prevent useEffect from interfering
+        isManualUpdateRef.current = true;
+        // Reset to first page after delete
+        setPage(1);
+        // Use cache-busting to ensure fresh data
+        await fetchQnAs(true);
+        
+        // After fetch, check if item still exists in the response
+        // We'll do one more verification fetch
+        const verifyResponse = await getQnAs({
+          language,
+          top: pageSize,
+          skip: 0,
+          search: searchQuery.trim() || undefined,
+          adminEmail,
+          cacheBust: true,
+        });
+        
+        const stillExists = verifyResponse.value?.some(qna => qna.id === qnaId);
+        
+        if (stillExists && attempt < maxAttempts) {
+          // Item still exists, retry
+          console.log(`[QnA Delete] Item ${qnaId} still exists, retrying (attempt ${attempt + 1}/${maxAttempts})`);
+          await retryFetch(attempt + 1, maxAttempts);
+        } else if (stillExists) {
+          // Max attempts reached, log warning but don't fail
+          console.warn(`[QnA Delete] Item ${qnaId} still appears after ${maxAttempts} attempts`);
+        }
+      };
+      
+      await retryFetch();
     } catch (err: any) {
+      // If delete fails, restore the item by refetching
       const errorMessage = parseErrorMessage(err, t("failedToDeleteQna"));
       setSnackbar({ open: true, message: errorMessage, variant: "error" });
+      // Refetch to restore correct state with cache-busting
+      await fetchQnAs(true);
     } finally {
       setLoading(false);
     }
@@ -204,11 +334,11 @@ const AzureQnA: React.FC = () => {
     {
       key: "questions",
       header: t("questions"),
-      width: "min-w-[300px]",
+      width: "min-w-[180px] sm:min-w-[220px] md:min-w-[280px]",
       render: (row: QnAPair) => (
         <div className="space-y-1">
           {row.questions.slice(0, 2).map((q, idx) => (
-            <div key={idx} className="text-sm text-gray-800">
+            <div key={idx} className="text-xs sm:text-xs md:text-sm text-gray-800 break-words">
               {q}
             </div>
           ))}
@@ -224,7 +354,7 @@ const AzureQnA: React.FC = () => {
     {
       key: "answer",
       header: t("answer"),
-      width: "min-w-[400px]",
+      width: "min-w-[200px] sm:min-w-[280px] md:min-w-[350px]",
       render: (row: QnAPair) => {
         const decodedAnswer = decodeHtml64(row.answer);
         const preview = decodedAnswer.length > 200 
@@ -232,7 +362,7 @@ const AzureQnA: React.FC = () => {
           : decodedAnswer;
         return (
           <div
-            className="text-sm text-gray-700 line-clamp-3"
+            className="text-xs sm:text-xs md:text-sm text-gray-700 line-clamp-3 break-words"
             dangerouslySetInnerHTML={{ __html: preview }}
           />
         );
@@ -251,23 +381,23 @@ const AzureQnA: React.FC = () => {
     {
       key: "action",
       header: t("actions"),
-      width: "min-w-[120px]",
+      width: "min-w-[90px] sm:min-w-[100px] md:min-w-[120px]",
       align: "text-right",
       render: (row: QnAPair) => (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1 sm:gap-1.5 md:gap-2">
           <button
             onClick={() => handleEdit(row)}
-            className="p-2 text-[#083F4B] hover:bg-gray-100 rounded-full transition-colors"
+            className="p-1.5 sm:p-1.5 md:p-2 text-[#083F4B] hover:bg-gray-100 rounded-full transition-colors"
             title={t("edit")}
           >
-            <Pencil className="w-4 h-4" />
+            <Pencil className="w-3.5 h-3.5 sm:w-3.5 md:w-4 md:h-4" />
           </button>
           <button
             onClick={() => setDeleteConfirmId(row.id)}
-            className="p-2 text-red-600 hover:bg-red-50 rounded-full transition-colors"
+            className="p-1.5 sm:p-1.5 md:p-2 text-red-600 hover:bg-red-50 rounded-full transition-colors"
             title={t("delete")}
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-3.5 h-3.5 sm:w-3.5 md:w-4 md:h-4" />
           </button>
         </div>
       ),
@@ -276,12 +406,12 @@ const AzureQnA: React.FC = () => {
   ];
 
   return (
-    <div className="p-6 h-full overflow-y-auto bg-white rounded-lg" style={{ scrollbarWidth: "none" }}>
+    <div className="p-3 sm:p-4 md:p-6 h-full overflow-y-auto bg-white rounded-lg" style={{ scrollbarWidth: "none" }}>
       <div className="rounded-2xl border border-gray-200 bg-white">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-5">
-          <h2 className="text-2xl font-semibold">{t("qnaManagement")}</h2>
-          <div className="flex items-center gap-3">
-            <div className="relative w-full sm:w-96">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-3 sm:px-4 md:px-6 py-4 sm:py-4 md:py-5">
+          <h2 className="text-xl sm:text-xl md:text-2xl font-semibold">{t("qnaManagement")}</h2>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full lg:w-auto">
+            <div className="relative w-full sm:flex-1 sm:max-w-[280px] md:max-w-[320px] lg:max-w-[380px]">
               <input
                 type="text"
                 placeholder={t("search")}
@@ -302,22 +432,23 @@ const AzureQnA: React.FC = () => {
                   setPage(1);
                   fetchQnAs();
                 }}
-                className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-[#083F4B] text-white hover:opacity-95"
+                className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-[#083F4B] text-white hover:opacity-95 flex-shrink-0"
               >
                 <FiSearch className="w-4 h-4" />
               </button>
             </div>
             <button
               onClick={handleAdd}
-              className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-5 py-2.5 text-sm hover:opacity-95"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-3 sm:px-4 md:px-5 py-2 sm:py-2 md:py-2.5 text-sm hover:opacity-95 whitespace-nowrap flex-shrink-0 w-full sm:w-auto"
             >
-              <Plus className="w-4 h-4" />
-              {t("addQnaPair")}
+              <Plus className="w-4 h-4 flex-shrink-0" />
+              <span className="hidden md:inline">{t("addQnaPair")}</span>
+              <span className="md:hidden">{t("add")}</span>
             </button>
           </div>
         </div>
 
-        {error && <div className="px-6 py-2 text-red-500 text-center">{error}</div>}
+        {error && <div className="px-3 sm:px-6 py-2 text-red-500 text-center text-sm sm:text-base">{error}</div>}
         <Snackbar
           open={snackbar.open}
           message={snackbar.message}
@@ -353,22 +484,22 @@ const AzureQnA: React.FC = () => {
       )}
 
       {deleteConfirmId && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-            <h3 className="text-lg font-semibold mb-4">{t("confirmDelete")}</h3>
-            <p className="text-gray-600 mb-6">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg p-4 sm:p-6 max-w-md w-full">
+            <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">{t("confirmDelete")}</h3>
+            <p className="text-sm sm:text-base text-gray-600 mb-4 sm:mb-6">
               {t("deleteQnaConfirm")}
             </p>
-            <div className="flex justify-end gap-3">
+            <div className="flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
               <button
                 onClick={() => setDeleteConfirmId(null)}
-                className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 text-sm sm:text-base order-2 sm:order-1"
               >
                 {t("cancel")}
               </button>
               <button
                 onClick={() => handleDelete(deleteConfirmId)}
-                className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700"
+                className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm sm:text-base order-1 sm:order-2"
               >
                 {t("delete")}
               </button>
