@@ -488,17 +488,6 @@ async def export_failed_sessions(
             else:
                 ws.write(row_idx, 7, "", user_fmt)
             row_idx += 1
-            if user_links and len(user_links) > 1:
-                for url, label in user_links[1:]:
-                    ws.write(row_idx, 0, "", user_fmt)
-                    ws.write(row_idx, 1, "", user_fmt)
-                    ws.write(row_idx, 2, "", meta_fmt)
-                    ws.write(row_idx, 3, "", meta_fmt)
-                    ws.write(row_idx, 4, "", user_fmt)
-                    ws.write(row_idx, 5, "", meta_fmt)
-                    ws.write(row_idx, 6, "", meta_fmt)
-                    ws.write_url(row_idx, 7, url, user_fmt, label or url)
-                    row_idx += 1
 
         ws.write(row_idx, 0, title, bot_fmt)
         ws.write(row_idx, 1, "bot", bot_fmt)
@@ -516,17 +505,6 @@ async def export_failed_sessions(
         else:
             ws.write(row_idx, 7, "", bot_fmt)
         row_idx += 1
-        if bot_links and len(bot_links) > 1:
-            for url, label in bot_links[1:]:
-                ws.write(row_idx, 0, "", bot_fmt)
-                ws.write(row_idx, 1, "", bot_fmt)
-                ws.write(row_idx, 2, "", meta_fmt)
-                ws.write(row_idx, 3, "", meta_fmt)
-                ws.write(row_idx, 4, "", bot_fmt)
-                ws.write(row_idx, 5, "", meta_fmt)
-                ws.write(row_idx, 6, "", meta_fmt)
-                ws.write_url(row_idx, 7, url, bot_fmt, label or url)
-                row_idx += 1
 
     wb.close()
     buf.seek(0)
