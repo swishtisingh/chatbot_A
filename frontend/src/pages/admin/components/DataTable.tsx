@@ -11,6 +11,7 @@ export default function DataTable({
   setPage: setControlledPage,
   totalPages: controlledTotalPages,
   noDataText = "No data available",
+  disableSorting = false,
 }) {
   const [sort, setSort] = useState(initialSort);
   const [pageSize, setPageSize] = useState(defaultPageSize);
@@ -39,7 +40,7 @@ export default function DataTable({
   }, []);
 
   const sortedRows = useMemo(() => {
-    if (!sort.key) return rows;
+    if (disableSorting || !sort.key) return rows;
     const col = columns.find(c => c.key === sort.key);
     const getVal = col?.sortValue || ((r) => r[sort.key]);
     const next = [...rows].sort((a, b) => {
@@ -50,7 +51,7 @@ export default function DataTable({
       return 0;
     });
     return next;
-  }, [rows, columns, sort]);
+  }, [rows, columns, sort, disableSorting]);
 
   const totalPages = typeof controlledTotalPages === 'number' ? controlledTotalPages : Math.max(1, Math.ceil(sortedRows.length / pageSize));
   // If using controlled pagination (server-side), do not slice rows
@@ -92,12 +93,12 @@ export default function DataTable({
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`px-3 sm:px-4 md:px-6 py-3 sm:py-3 md:py-4 text-left text-xs sm:text-xs md:text-sm font-semibold text-slate-800 ${col.width || ""} ${col.align || ""} cursor-pointer select-none whitespace-nowrap`}
-                  onClick={() => requestSort(col.key)}
+                  className={`px-3 sm:px-4 md:px-6 py-3 sm:py-3 md:py-4 text-left text-xs sm:text-xs md:text-sm font-semibold text-slate-800 ${col.width || ""} ${col.align || ""} ${disableSorting ? "" : "cursor-pointer"} select-none whitespace-nowrap`}
+                  onClick={disableSorting ? undefined : () => requestSort(col.key)}
                 >
                   <div className="inline-flex items-center gap-1 sm:gap-2">
                     <span className="truncate">{col.header}</span>
-                    {sort.key === col.key && (
+                    {!disableSorting && sort.key === col.key && (
                       <span className="text-xs text-gray-500 flex-shrink-0">{sort.dir === "asc" ? "▲" : "▼"}</span>
                     )}
                   </div>

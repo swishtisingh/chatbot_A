@@ -404,6 +404,7 @@ const AzureQnA: React.FC = () => {
             page={page}
             setPage={setPage}
             totalPages={Math.max(1, Math.ceil(totalCount / pageSize))}
+            disableSorting={true}
           />
         </div>
       </div>
