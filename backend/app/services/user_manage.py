@@ -176,36 +176,43 @@ def export_all_sessions(
     lang: str | None = None,
 ) -> bytes:
     """
-    Export failed conversations with one row per failed bot message.
-    Columns: Chat Title, DateTime (UTC), Lang, User Message, Failed Answer
+    Export chats (respecting filters) in the same layout as the sessions table.
+    Columns: Chat Title, Date, Positive Ratings, Negative Ratings, Failed Conversations
     """
-    where_clauses: list[str] = [
-        "NULLIF(TRIM(s.title), '') IS NOT NULL",
-        "s.title <> 'New chat'",
-        "m.role = 'bot'",
-        "COALESCE(m.is_failed, 0) <> 0",
-    ]
+    lang_norm = (lang or "").strip().lower()
     params: Dict[str, Any] = {}
 
+    date_filter_parts = []
+    if from_dt:
+        date_filter_parts.append("AND m.created_utc >= :from_dt")
+        params["from_dt"] = from_dt
+    if to_dt:
+        date_filter_parts.append("AND m.created_utc < :to_dt")
+        params["to_dt"] = to_dt
+    date_filter_msg = " ".join(date_filter_parts)
+
+    where_sub = []
+    where_outer = ["NULLIF(TRIM(la.title), '') IS NOT NULL", "la.title <> 'New chat'"]
+
     if user_id:
-        where_clauses.append("s.user_id = :uid")
+        where_sub.append("s.user_id = :uid")
         params["uid"] = user_id
 
-    lang_norm = (lang or "").strip().lower()
-    if lang_norm in {"ja", "jp", "en"}:
+    if lang_norm in {"en", "ja", "jp"}:
         lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
-        where_clauses.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        where_sub.append("LOWER(COALESCE(s.lang, '')) = :lang")
         params["lang"] = lang_value
 
     if from_dt:
-        where_clauses.append("m.created_utc >= :from_dt")
-        params["from_dt"] = from_dt
+        where_outer.append("la.last_activity >= :from_dt")
     if to_dt:
-        where_clauses.append("m.created_utc < :to_dt")
-        params["to_dt"] = to_dt
+        where_outer.append("la.last_activity < :to_dt")
 
-    where_sql = "WHERE " + " AND ".join(where_clauses)
+    where_sid = "WHERE " + " AND ".join(where_sub) if where_sub else ""
+    where_outer_sql = "WHERE " + " AND ".join(where_outer) if where_outer else ""
+    where_sid_inner = ("AND " + " AND ".join(where_sub)) if where_sub else ""
 
+<<<<<<< Updated upstream
     sql = text(f"""
         WITH ranked_user_msgs AS (
             SELECT
@@ -310,17 +317,41 @@ async def export_failed_sessions(
     Return an Excel export of sessions that contain failed bot messages.
     Columns: Chat Title, Date, Failed Messages
     """
+=======
+>>>>>>> Stashed changes
     base_cte = """
         WITH last_act AS (
             SELECT
-            s.session_id,
-            s.title,
-            s.user_id AS owner_user_id,
-            COALESCE(MAX(m.created_utc), s.started_utc) AS last_activity
+                s.session_id,
+                s.title,
+                s.user_id AS owner_user_id,
+                s.lang,
+                COALESCE(
+                    (
+                        SELECT m.created_utc
+                        FROM messages m
+                        WHERE m.session_id = s.session_id
+                        {date_filter_msg}
+                        ORDER BY m.created_utc DESC
+                        LIMIT 1
+                    ),
+                    s.started_utc
+                ) AS last_activity
             FROM sessions s
-            LEFT JOIN messages m ON m.session_id = s.session_id
-            {where_sessions}
-            GROUP BY s.session_id, s.title, s.user_id
+            {where_sid}
+        ),
+        fb AS (
+            SELECT
+                f.session_id,
+                SUM(CASE WHEN f.rating > 0 THEN 1 ELSE 0 END) AS positive_feedback,
+                SUM(CASE WHEN f.rating < 0 THEN 1 ELSE 0 END) AS negative_feedback
+            FROM feedback f
+            WHERE EXISTS (
+                SELECT 1 FROM sessions s
+                WHERE s.session_id = f.session_id
+                {where_sid_inner}
+            )
+            GROUP BY f.session_id
         ),
         fail_cte AS (
             SELECT
@@ -328,56 +359,36 @@ async def export_failed_sessions(
                 COUNT(*) AS failed_message_count
             FROM messages m
             WHERE COALESCE(m.is_failed, 0) <> 0
+            {date_filter_msg}
+            AND EXISTS (
+                SELECT 1 FROM sessions s
+                WHERE s.session_id = m.session_id
+                {where_sid_inner}
+            )
             GROUP BY m.session_id
         )
     """
 
-    where_sessions: list[str] = []
-    where_final = [
-        "NULLIF(TRIM(la.title), '') IS NOT NULL",
-        "la.title <> 'New chat'",
-        "COALESCE(fc.failed_message_count, 0) > 0",
-    ]
-    params: Dict[str, Any] = {}
-
-    if user_id:
-        where_sessions.append("s.user_id = :uid")
-        params["uid"] = user_id
-
-    lang_norm = (lang or "").strip().lower()
-    if lang_norm in {"ja", "jp", "en"}:
-        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
-        where_sessions.append("LOWER(COALESCE(s.lang, '')) = :lang")
-        params["lang"] = lang_value
-
-    if from_dt:
-        where_final.append("la.last_activity >= :from_dt")
-        params["from_dt"] = from_dt
-    if to_dt:
-        where_final.append("la.last_activity < :to_dt")
-        params["to_dt"] = to_dt
-
-    where_sessions_sql = ""
-    if where_sessions:
-        where_sessions_sql = "WHERE " + " AND ".join(where_sessions)
-
-    final_where_sql = ""
-    if where_final:
-        final_where_sql = "WHERE " + " AND ".join(where_final)
-
-    sql = text(f"""
-        {base_cte.format(where_sessions=where_sessions_sql)}
+    data_sql = text(f"""
+        {base_cte.format(
+            where_sid=where_sid,
+            where_sid_inner=where_sid_inner,
+            date_filter_msg=date_filter_msg,
+        )}
         SELECT
-            la.session_id,
             la.title,
             DATE(la.last_activity) AS session_date,
+            COALESCE(fb.positive_feedback, 0) AS positive_feedback,
+            COALESCE(fb.negative_feedback, 0) AS negative_feedback,
             COALESCE(fc.failed_message_count, 0) AS failed_message_count
         FROM last_act la
+        LEFT JOIN fb ON fb.session_id = la.session_id
         LEFT JOIN fail_cte fc ON fc.session_id = la.session_id
-        {final_where_sql}
+        {where_outer_sql}
         ORDER BY la.last_activity DESC
     """)
 
+<<<<<<< Updated upstream
     fail_where: list[str] = ["COALESCE(m.is_failed, 0) <> 0", "m.role = 'bot'"]
     fail_params: Dict[str, Any] = {}
 
@@ -471,23 +482,27 @@ async def export_failed_sessions(
     for batch_result in batch_results:
         for sid, msgs in batch_result.items():
             failed_by_session.setdefault(sid, []).extend(msgs)
+=======
+    with ENGINE.begin() as conn:
+        rows = conn.execute(data_sql, params).mappings().all()
+>>>>>>> Stashed changes
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
-    ws = wb.add_worksheet("Failed Chats")
+    ws = wb.add_worksheet("Chats")
 
     header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
     text_fmt = wb.add_format({"border": 1, "valign": "top"})
     date_fmt = wb.add_format({"border": 1, "num_format": "dd/mm/yyyy", "valign": "top"})
     number_fmt = wb.add_format({"border": 1, "valign": "top"})
 
-    headers = ["Chat Title", "Date", "Failed Messages"]
+    headers = ["Chat Title", "Date", "Positive Ratings", "Negative Ratings", "Failed Conversations"]
     for col, header in enumerate(headers):
         ws.write(0, col, header, header_fmt)
 
     ws.set_column(0, 0, 60)
-    ws.set_column(1, 1, 12)
-    ws.set_column(2, 2, 18)
+    ws.set_column(1, 1, 14)
+    ws.set_column(2, 4, 18)
 
     row_idx = 1
     for row in rows:
@@ -509,7 +524,9 @@ async def export_failed_sessions(
         else:
             ws.write(row_idx, 1, "", date_fmt)
 
-        ws.write_number(row_idx, 2, int(row.get("failed_message_count") or 0), number_fmt)
+        ws.write_number(row_idx, 2, int(row.get("positive_feedback") or 0), number_fmt)
+        ws.write_number(row_idx, 3, int(row.get("negative_feedback") or 0), number_fmt)
+        ws.write_number(row_idx, 4, int(row.get("failed_message_count") or 0), number_fmt)
         row_idx += 1
 
     wb.close()
@@ -517,7 +534,197 @@ async def export_failed_sessions(
     return buf.getvalue()
 
 
+<<<<<<< Updated upstream
 async def export_failed_messages_all(
+=======
+def export_failed_sessions(
+    *,
+    user_id: str | None = None,
+    from_dt: datetime | None = None,
+    to_dt: datetime | None = None,
+    lang: str | None = None,
+) -> bytes:
+    """
+    Return an Excel export of all failed bot messages across sessions.
+    Format matches export_failed_messages_by_session but adds Chat Title as the first column.
+    """
+    where_clauses = [
+        "COALESCE(m.is_failed, 0) <> 0",
+        "m.role = 'bot'",
+        "NULLIF(TRIM(s.title), '') IS NOT NULL",
+        "s.title <> 'New chat'",
+    ]
+    params: Dict[str, Any] = {}
+
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"ja", "jp", "en"}:
+        lang_value = "ja" if lang_norm in {"ja", "jp"} else "en"
+        where_clauses.append("LOWER(COALESCE(s.lang, '')) = :lang")
+        params["lang"] = lang_value
+
+    if user_id:
+        where_clauses.append("s.user_id = :uid")
+        params["uid"] = user_id
+
+    if from_dt:
+        where_clauses.append("m.created_utc >= :from_dt")
+        params["from_dt"] = from_dt
+    if to_dt:
+        where_clauses.append("m.created_utc < :to_dt")
+        params["to_dt"] = to_dt
+
+    where_sql = "WHERE " + " AND ".join(where_clauses)
+
+    sql = text(f"""
+        SELECT
+            s.title,
+            COALESCE(s.lang, '') AS lang,
+            m.message_text AS bot_message,
+            m.message_html AS bot_html,
+            m.created_utc,
+            (
+                SELECT pm.name
+                FROM project_members pm
+                WHERE pm.chat_user_id = s.user_id
+                LIMIT 1
+            ) AS user_name,
+            (
+                SELECT m2.message_text
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND m2.created_utc <= m.created_utc
+                ORDER BY m2.created_utc DESC
+                LIMIT 1
+            ) AS user_message,
+            (
+                SELECT m2.message_html
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND m2.created_utc <= m.created_utc
+                ORDER BY m2.created_utc DESC
+                LIMIT 1
+            ) AS user_html
+        FROM messages m
+        JOIN sessions s ON s.session_id = m.session_id
+        {where_sql}
+        ORDER BY m.created_utc DESC, m.id DESC
+    """)
+
+    with ENGINE.begin() as conn:
+        rows = conn.execute(sql, params).mappings().all()
+
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Failed Messages")
+
+    header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
+    bot_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
+    user_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
+    meta_fmt = wb.add_format({"border": 1, "valign": "top"})
+    date_fmt = wb.add_format({"border": 1, "num_format": "yyyy-mm-dd hh:mm:ss", "valign": "top"})
+
+    headers = ["Chat Title", "User", "DateTime (UTC)", "Language", "Message", "Remarks", "Status", "Links"]
+    for idx, header in enumerate(headers):
+        ws.write(0, idx, header, header_fmt)
+
+    ws.set_column(0, 0, 45)
+    ws.set_column(1, 1, 18)
+    ws.set_column(2, 2, 22)
+    ws.set_column(3, 3, 12)
+    ws.set_column(4, 4, 80)
+    ws.set_column(5, 5, 30)
+    ws.set_column(6, 6, 12)
+    ws.set_column(7, 7, 60)
+
+    def lang_label(raw: str | None) -> str:
+        l = (raw or "").lower()
+        if l in {"ja", "jp"}:
+            return "Japanese"
+        return "English"
+
+    def _clean_links(raw_html: str | None, raw_text: str | None) -> tuple[str, list[tuple[str, str]]]:
+        src = raw_html or raw_text or ""
+        cleaned, links = _extract_links(src)
+        return _html_to_excel_text(cleaned), links
+
+    row_idx = 1
+    for row in rows:
+        title = (row.get("title") or "").strip()
+        if not title:
+            continue
+
+        bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
+        user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
+        lang_val = lang_label(row.get("lang"))
+        created = row.get("created_utc")
+        display_name = row.get("user_name") or ""
+
+        if user_body:
+            ws.write(row_idx, 0, title, user_fmt)
+            ws.write(row_idx, 1, display_name or "user", user_fmt)
+            if isinstance(created, datetime):
+                ws.write_datetime(row_idx, 2, created, date_fmt)
+            else:
+                ws.write(row_idx, 2, created or "", meta_fmt)
+            ws.write(row_idx, 3, lang_val, meta_fmt)
+            ws.write(row_idx, 4, user_body, user_fmt)
+            ws.write(row_idx, 5, "", meta_fmt)
+            ws.write(row_idx, 6, "", meta_fmt)
+            if user_links:
+                url, label = user_links[0]
+                ws.write_url(row_idx, 7, url, user_fmt, label or url)
+            else:
+                ws.write(row_idx, 7, "", user_fmt)
+            row_idx += 1
+            if user_links and len(user_links) > 1:
+                for url, label in user_links[1:]:
+                    ws.write(row_idx, 0, "", user_fmt)
+                    ws.write(row_idx, 1, "", user_fmt)
+                    ws.write(row_idx, 2, "", meta_fmt)
+                    ws.write(row_idx, 3, "", meta_fmt)
+                    ws.write(row_idx, 4, "", user_fmt)
+                    ws.write(row_idx, 5, "", meta_fmt)
+                    ws.write(row_idx, 6, "", meta_fmt)
+                    ws.write_url(row_idx, 7, url, user_fmt, label or url)
+                    row_idx += 1
+
+        ws.write(row_idx, 0, title, bot_fmt)
+        ws.write(row_idx, 1, "bot", bot_fmt)
+        if isinstance(created, datetime):
+            ws.write_datetime(row_idx, 2, created, date_fmt)
+        else:
+            ws.write(row_idx, 2, created or "", meta_fmt)
+        ws.write(row_idx, 3, lang_val, meta_fmt)
+        ws.write(row_idx, 4, bot_body, bot_fmt)
+        ws.write(row_idx, 5, "", meta_fmt)
+        ws.write(row_idx, 6, "Failed", meta_fmt)
+        if bot_links:
+            url, label = bot_links[0]
+            ws.write_url(row_idx, 7, url, bot_fmt, label or url)
+        else:
+            ws.write(row_idx, 7, "", bot_fmt)
+        row_idx += 1
+        if bot_links and len(bot_links) > 1:
+            for url, label in bot_links[1:]:
+                ws.write(row_idx, 0, "", bot_fmt)
+                ws.write(row_idx, 1, "", bot_fmt)
+                ws.write(row_idx, 2, "", meta_fmt)
+                ws.write(row_idx, 3, "", meta_fmt)
+                ws.write(row_idx, 4, "", bot_fmt)
+                ws.write(row_idx, 5, "", meta_fmt)
+                ws.write(row_idx, 6, "", meta_fmt)
+                ws.write_url(row_idx, 7, url, bot_fmt, label or url)
+                row_idx += 1
+
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def export_failed_messages_all(
+>>>>>>> Stashed changes
     *,
     user_id: str | None = None,
     from_dt: datetime | None = None,
@@ -668,14 +875,15 @@ async def export_failed_messages_all(
     return buf.getvalue()
 
 
+
 def export_failed_messages_for_session(
     session_id: str,
     *,
     lang: str | None = None,
 ) -> tuple[bytes, str]:
     """
-    Return an Excel export of failed bot messages for a single session.
-    Columns: Chat Title, DateTime (UTC), Lang, User Message, Failed Answer
+    Export failed bot messages for a single session with paired user prompt.
+    Columns: Speaker, DateTime (UTC), Language, Message, Remarks, Status, Links
     """
     where_clauses = ["COALESCE(m.is_failed, 0) <> 0", "m.role = 'bot'", "m.session_id = :sid"]
     params: Dict[str, Any] = {"sid": session_id}
@@ -692,8 +900,15 @@ def export_failed_messages_for_session(
         SELECT
             s.title,
             COALESCE(s.lang, '') AS lang,
-            m.message_text,
+            m.message_text AS bot_message,
+            m.message_html AS bot_html,
             m.created_utc,
+            (
+                SELECT pm.name
+                FROM project_members pm
+                WHERE pm.chat_user_id = s.user_id
+                LIMIT 1
+            ) AS user_name,
             (
                 SELECT m2.message_text
                 FROM messages m2
@@ -702,11 +917,20 @@ def export_failed_messages_for_session(
                   AND m2.created_utc <= m.created_utc
                 ORDER BY m2.created_utc DESC
                 LIMIT 1
-            ) AS user_message
+            ) AS user_message,
+            (
+                SELECT m2.message_html
+                FROM messages m2
+                WHERE m2.session_id = m.session_id
+                  AND m2.role = 'user'
+                  AND m2.created_utc <= m.created_utc
+                ORDER BY m2.created_utc DESC
+                LIMIT 1
+            ) AS user_html
         FROM messages m
         JOIN sessions s ON s.session_id = m.session_id
         {where_sql}
-        ORDER BY m.created_utc DESC
+        ORDER BY m.created_utc DESC, m.id DESC
     """)
 
     with ENGINE.begin() as conn:
@@ -717,44 +941,100 @@ def export_failed_messages_for_session(
     ws = wb.add_worksheet("Failed Messages")
 
     header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
-    text_fmt = wb.add_format({"border": 1, "valign": "top"})
+    bot_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
+    user_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
+    meta_fmt = wb.add_format({"border": 1, "valign": "top"})
     date_fmt = wb.add_format({"border": 1, "num_format": "yyyy-mm-dd hh:mm:ss", "valign": "top"})
 
-    headers = ["Chat Title", "DateTime (UTC)", "Lang", "User Message", "Failed Answer"]
-    for col, header in enumerate(headers):
-        ws.write(0, col, header, header_fmt)
+    headers = ["User", "DateTime (UTC)", "Language", "Message", "Remarks", "Status", "Links"]
+    for idx, header in enumerate(headers):
+        ws.write(0, idx, header, header_fmt)
 
-    ws.set_column(0, 0, 60)
+    ws.set_column(0, 0, 18)
     ws.set_column(1, 1, 22)
-    ws.set_column(2, 2, 8)
-    ws.set_column(3, 4, 80)
+    ws.set_column(2, 2, 12)
+    ws.set_column(3, 3, 80)
+    ws.set_column(4, 4, 30)
+    ws.set_column(5, 5, 12)
+    ws.set_column(6, 6, 60)
+
+    def lang_label(raw: str | None) -> str:
+        l = (raw or "").lower()
+        if l in {"ja", "jp"}:
+            return "Japanese"
+        return "English"
+
+    def _clean_links(raw_html: str | None, raw_text: str | None) -> tuple[str, list[tuple[str, str]]]:
+        src = raw_html or raw_text or ""
+        cleaned, links = _extract_links(src)
+        return _html_to_excel_text(cleaned), links
 
     row_idx = 1
     for row in rows:
-        title = (row.get("title") or "").strip()
-        lang_val = (row.get("lang") or "").strip()
-        message_text = _html_to_excel_text(row.get("message_text") or "")
-        user_message = _html_to_excel_text(row.get("user_message") or "")
-
-        ws.write(row_idx, 0, title, text_fmt)
-
+        bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
+        user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
+        lang_val = lang_label(row.get("lang"))
         created = row.get("created_utc")
+
+        if user_body:
+            ws.write(row_idx, 0, row.get("user_name") or "user", user_fmt)
+            if isinstance(created, datetime):
+                ws.write_datetime(row_idx, 1, created, date_fmt)
+            else:
+                ws.write(row_idx, 1, created or "", meta_fmt)
+            ws.write(row_idx, 2, lang_val, meta_fmt)
+            ws.write(row_idx, 3, user_body, user_fmt)
+            ws.write(row_idx, 4, "", meta_fmt)
+            ws.write(row_idx, 5, "", meta_fmt)
+            if user_links:
+                url, label = user_links[0]
+                ws.write_url(row_idx, 6, url, user_fmt, label or url)
+            else:
+                ws.write(row_idx, 6, "", user_fmt)
+            row_idx += 1
+            if user_links and len(user_links) > 1:
+                for url, label in user_links[1:]:
+                    ws.write(row_idx, 0, "", user_fmt)
+                    ws.write(row_idx, 1, "", meta_fmt)
+                    ws.write(row_idx, 2, "", meta_fmt)
+                    ws.write(row_idx, 3, "", user_fmt)
+                    ws.write(row_idx, 4, "", meta_fmt)
+                    ws.write(row_idx, 5, "", meta_fmt)
+                    ws.write_url(row_idx, 6, url, user_fmt, label or url)
+                    row_idx += 1
+
+        ws.write(row_idx, 0, "bot", bot_fmt)
         if isinstance(created, datetime):
             ws.write_datetime(row_idx, 1, created, date_fmt)
         else:
-            ws.write(row_idx, 1, "", text_fmt)
-
-        ws.write(row_idx, 2, lang_val, text_fmt)
-        ws.write(row_idx, 3, user_message, text_fmt)
-        ws.write(row_idx, 4, message_text, text_fmt)
+            ws.write(row_idx, 1, created or "", meta_fmt)
+        ws.write(row_idx, 2, lang_val, meta_fmt)
+        ws.write(row_idx, 3, bot_body, bot_fmt)
+        ws.write(row_idx, 4, "", meta_fmt)
+        ws.write(row_idx, 5, "Failed", meta_fmt)
+        if bot_links:
+            url, label = bot_links[0]
+            ws.write_url(row_idx, 6, url, bot_fmt, label or url)
+        else:
+            ws.write(row_idx, 6, "", bot_fmt)
         row_idx += 1
+        if bot_links and len(bot_links) > 1:
+            for url, label in bot_links[1:]:
+                ws.write(row_idx, 0, "", bot_fmt)
+                ws.write(row_idx, 1, "", meta_fmt)
+                ws.write(row_idx, 2, "", meta_fmt)
+                ws.write(row_idx, 3, "", bot_fmt)
+                ws.write(row_idx, 4, "", meta_fmt)
+                ws.write(row_idx, 5, "", meta_fmt)
+                ws.write_url(row_idx, 6, url, bot_fmt, label or url)
+                row_idx += 1
 
     wb.close()
     buf.seek(0)
-    title = ""
-    if rows:
-        title = (rows[0].get("title") or "").strip()
+    title = (rows[0].get("title") or "").strip() if rows else ""
     return buf.getvalue(), title
+
+
 class _LinkToMarkdownParser(HTMLParser):
     """Translate anchor tags into Markdown links while leaving other markup intact."""
 
@@ -889,11 +1169,11 @@ def _extract_links(text: str) -> tuple[str, list[tuple[str, str]]]:
     return text, links
 
 
+
 def export_all_messages(session_id: str, lang: str | None = None):
     """
-    Export all messages for a session to XLSX.
-    - Localizes headers/status based on lang (en/ja)
-    - Falls back to first message snippet as title if session title is empty
+    Export all messages for a session.
+    Columns: Speaker, DateTime (UTC), Language, Message, Remarks, Status, Links
     """
     query = text(
         """
@@ -902,14 +1182,24 @@ def export_all_messages(session_id: str, lang: str | None = None):
         m.MESSAGE_TEXT,
         m.message_html,
         f.comments,
-        m.is_failed
+        m.is_failed,
+        m.created_utc,
+        s.user_id AS session_user_id,
+        (
+            SELECT pm.name
+            FROM project_members pm
+            WHERE pm.chat_user_id = s.user_id
+            LIMIT 1
+        ) AS user_name,
+        s.lang
         FROM messages m
         LEFT JOIN feedback f ON m.id = f.message_id
+        JOIN sessions s ON s.session_id = m.session_id
         WHERE m.session_id = :session_id
         ORDER BY m.created_utc ASC, m.id ASC
         """
     )
-    session_title = text("select title from sessions where session_id = :session_id")
+    session_title = text("select title, user_id from sessions where session_id = :session_id")
     with ENGINE.begin() as conn:
         rows = conn.execute(query, {"session_id": session_id}).mappings().all()
         title_row = conn.execute(session_title, {"session_id": session_id}).mappings().first()
@@ -918,7 +1208,6 @@ def export_all_messages(session_id: str, lang: str | None = None):
     if title_row:
         export_title = (title_row.get("title") or "").strip()
 
-    # Derive a fallback title from the first non-empty message
     if not export_title:
         for msg_row in rows:
             raw_html = msg_row.get("message_html")
@@ -927,9 +1216,9 @@ def export_all_messages(session_id: str, lang: str | None = None):
             cleaned_source, _ = _extract_links(source_text or "")
             snippet = _html_to_excel_text(cleaned_source).strip()
             if snippet:
-                export_title = snippet.replace("\\n", " ")
+                export_title = snippet.replace("\n", " ")
                 if len(export_title) > 60:
-                    export_title = export_title[:60].rstrip() + "…"
+                    export_title = export_title[:60].rstrip() + "..."
                 break
     if not export_title:
         export_title = "conversation"
@@ -938,76 +1227,72 @@ def export_all_messages(session_id: str, lang: str | None = None):
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
     ws = wb.add_worksheet("Conversation")
 
-    hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1, "align": "center", "valign": "vcenter"})
+    hdr = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
     bot_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
     user_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
-    bot_meta_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top"})
-    user_meta_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top"})
-    bot_link_fmt = wb.add_format({"border": 1, "bg_color": "#EEF4FF", "valign": "top", "text_wrap": True})
-    user_link_fmt = wb.add_format({"border": 1, "bg_color": "#FFFFFF", "valign": "top", "text_wrap": True})
+    meta_fmt = wb.add_format({"border": 1, "valign": "top"})
+    date_fmt = wb.add_format({"border": 1, "num_format": "yyyy-mm-dd hh:mm:ss", "valign": "top"})
 
-    lang_norm = (lang or "en").strip().lower()
-    header_map = {
-        "en": ["Conversation", "Remarks", "Status", "Links"],
-        "ja": ["会話", "備考", "ステータス", "リンク"],
-    }
-    status_map = {
-        "en": {"success": "Success", "failed": "Failed"},
-        "ja": {"success": "成功", "failed": "失敗"},
-    }
-    lang_key = "ja" if lang_norm in {"ja", "jp"} else "en"
-    headers = header_map.get(lang_key, header_map["en"])
-    status_labels = status_map.get(lang_key, status_map["en"])
+    headers = ["User", "DateTime (UTC)", "Language", "Message", "Remarks", "Status", "Links"]
+    for idx, header in enumerate(headers):
+        ws.write(0, idx, header, hdr)
 
-    ws.write(0, 0, headers[0], hdr)
-    ws.write(0, 1, headers[1], hdr)
-    ws.write(0, 2, headers[2], hdr)
-    ws.write(0, 3, headers[3], hdr)
-
-    ws.set_column(0, 0, 80)
-    ws.set_column(1, 1, 30)
+    ws.set_column(0, 0, 18)
+    ws.set_column(1, 1, 22)
     ws.set_column(2, 2, 12)
-    ws.set_column(3, 3, 60)
+    ws.set_column(3, 3, 80)
+    ws.set_column(4, 4, 30)
+    ws.set_column(5, 5, 12)
+    ws.set_column(6, 6, 60)
+
+    session_user_id = (title_row.get("user_id") if title_row else "") or "user"
+
+    def lang_label(raw: str | None) -> str:
+        l = (raw or "").lower()
+        if l in {"ja", "jp"}:
+            return "Japanese"
+        return "English"
 
     row_idx = 1
     for row in rows:
-        role_value = (row.get("role") or "").strip()
-        role = role_value.lower()
+        role = (row.get("role") or "").strip().lower()
         is_bot = role == "bot"
         raw_html = row.get("message_html")
         raw_text = row.get("MESSAGE_TEXT") or ""
         source_text = raw_html or raw_text
         cleaned_source, links = _extract_links(source_text or "")
         message_body = _html_to_excel_text(cleaned_source)
-        status = status_labels["failed"] if int(row.get("is_failed") or 0) else status_labels["success"]
+        status = "Failed" if int(row.get("is_failed") or 0) else "Success"
         fmt = bot_fmt if is_bot else user_fmt
-        meta_fmt = bot_meta_fmt if is_bot else user_meta_fmt
-        link_fmt = bot_link_fmt if is_bot else user_link_fmt
+        speaker = "bot" if is_bot else (row.get("user_name") or session_user_id)
 
-        paragraphs = _split_for_rows(message_body)
-        link_pairs = links.copy()
-        for idx, chunk in enumerate(paragraphs):
-            ws.write(row_idx, 0, chunk, fmt)
-            if idx == 0:
-                ws.write(row_idx, 1, row.get("comments") or "", meta_fmt)
-                ws.write(row_idx, 2, status if is_bot else "", meta_fmt)
-            else:
-                ws.write(row_idx, 1, "", meta_fmt)
-                ws.write(row_idx, 2, "", meta_fmt)
+        ws.write(row_idx, 0, speaker, fmt)
+        created = row.get("created_utc")
+        if isinstance(created, datetime):
+            ws.write_datetime(row_idx, 1, created, date_fmt)
+        else:
+            ws.write(row_idx, 1, created or "", meta_fmt)
+        ws.write(row_idx, 2, lang_label(row.get("lang")), meta_fmt)
+        ws.write(row_idx, 3, message_body, fmt)
+        ws.write(row_idx, 4, row.get("comments") or "", meta_fmt)
+        ws.write(row_idx, 5, status if is_bot else "", meta_fmt)
 
-            if is_bot and link_pairs:
-                url, label = link_pairs.pop(0)
-                ws.write_url(row_idx, 3, url, link_fmt, label or url)
-            else:
-                ws.write(row_idx, 3, "", link_fmt)
-            row_idx += 1
+        if links:
+            url, label = links[0]
+            ws.write_url(row_idx, 6, url, fmt, label or url)
+        else:
+            ws.write(row_idx, 6, "", fmt)
+        row_idx += 1
 
-        if is_bot and link_pairs:
-            for url, label in link_pairs:
+        if links and len(links) > 1:
+            for url, label in links[1:]:
                 ws.write(row_idx, 0, "", fmt)
                 ws.write(row_idx, 1, "", meta_fmt)
                 ws.write(row_idx, 2, "", meta_fmt)
-                ws.write_url(row_idx, 3, url, link_fmt, label or url)
+                ws.write(row_idx, 3, "", fmt)
+                ws.write(row_idx, 4, "", meta_fmt)
+                ws.write(row_idx, 5, "", meta_fmt)
+                ws.write_url(row_idx, 6, url, fmt, label or url)
                 row_idx += 1
 
     wb.close()
@@ -1239,4 +1524,15 @@ def list_all_messages_(session_id: str, page: int = 1, page_size: int = 10, stat
         "user_name": session_user_name,
         "data": groups,
     }
-    
+
+__all__ = [
+    "get_paginated_all_chats",
+    "export_all_sessions",
+    "export_failed_sessions",
+    "export_failed_messages_all",
+    "export_failed_messages_for_session",
+    "export_all_messages",
+    "get_filtered_chats_",
+    "list_all_messages_",
+    "strip_html_tags",
+]

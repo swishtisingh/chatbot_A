@@ -56,7 +56,7 @@ async def export_sessions_to_csv(
     if not has_filter:
         safe_name = "all_chats.xlsx"
     else:
-        name_parts = ["chats"]
+        name_parts = ["all_chats"]
         if lang_filter:
             name_parts.append(lang_norm)
         if user_id:
@@ -65,7 +65,7 @@ async def export_sessions_to_csv(
             name_parts.append(f"from_{from_date.isoformat()}")
         if to_date:
             name_parts.append(f"to_{to_date.isoformat()}")
-        safe_name = slugify_filename("_".join(name_parts), "chats_export") + ".xlsx"
+        safe_name = slugify_filename("_".join(name_parts), "all_chats") + ".xlsx"
 
     return Response(
         content=xlsx_data,
@@ -79,8 +79,8 @@ async def export_messages_to_csv(session_id: str, lang: str | None = Query(None,
     xlsx_data, title = export_all_messages(session_id, lang=lang)
     lang_norm = (lang or "").strip().lower()
     trimmed_title = (title or "").strip()[:20] or "conversation"
-    safe_title = slugify_filename(trimmed_title, "conversation")
-    name_parts = ["conversations", safe_title]
+    safe_title = slugify_filename(trimmed_title, "all_conversation")
+    name_parts = ["all_conversation", safe_title]
     if lang_norm in {"ja", "jp", "en"}:
         name_parts.append(lang_norm)
     safe_name = "_".join(name_parts) + ".xlsx"
@@ -124,9 +124,9 @@ async def export_failed_sessions_to_csv(
         to_date,
     ])
     if not has_filter:
-        safe_name = "failed_chats.xlsx"
+        safe_name = "all_failed_chats_with_conversation.xlsx"
     else:
-        name_parts = ["failed_sessions"]
+        name_parts = ["all_failed_chats_with_conversation"]
         if lang_filter:
             name_parts.append(lang_norm)
         if user_id:
@@ -135,7 +135,7 @@ async def export_failed_sessions_to_csv(
             name_parts.append(f"from_{from_date.isoformat()}")
         if to_date:
             name_parts.append(f"to_{to_date.isoformat()}")
-        safe_name = slugify_filename("_".join(name_parts), "failed_sessions_export") + ".xlsx"
+        safe_name = slugify_filename("_".join(name_parts), "all_failed_chats_with_conversation") + ".xlsx"
 
     return Response(
         content=xlsx_data,
