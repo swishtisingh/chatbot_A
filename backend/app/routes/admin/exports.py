@@ -22,7 +22,7 @@ router = APIRouter(tags=["admin"])
 
 
 @router.get("/admin/export_sessions")
-async def export_sessions_to_csv(
+async def export_sessions_to_xlsx(
     user_id: str | None = Query(None, description="User email ID"),
     lang: str | None = Query(None, description="en | ja | all"),
     from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
@@ -75,7 +75,7 @@ async def export_sessions_to_csv(
 
 
 @router.get("/admin/export_messages")
-async def export_messages_to_csv(session_id: str, lang: str | None = Query(None, description="en | ja"), _: str = Depends(admin_guard)):
+async def export_messages_to_xlsx(session_id: str, lang: str | None = Query(None, description="en | ja"), _: str = Depends(admin_guard)):
     xlsx_data, title = export_all_messages(session_id, lang=lang)
     lang_norm = (lang or "").strip().lower()
     trimmed_title = (title or "").strip()[:20] or "conversation"
@@ -92,7 +92,7 @@ async def export_messages_to_csv(session_id: str, lang: str | None = Query(None,
 
 
 @router.get("/admin/export_failed_sessions")
-async def export_failed_sessions_to_csv(
+async def export_failed_sessions_to_xlsx(
     user_id: str | None = Query(None, description="User email ID"),
     lang: str | None = Query(None, description="en | ja | all"),
     from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),
@@ -145,7 +145,7 @@ async def export_failed_sessions_to_csv(
 
 
 @router.get("/admin/export_failed_messages")
-async def export_failed_messages_to_csv(
+async def export_failed_messages_to_xlsx(
     user_id: str | None = Query(None, description="User email ID"),
     lang: str | None = Query(None, description="en | ja | all"),
     from_date: date | None = Query(None, description="YYYY-MM-DD (inclusive)"),

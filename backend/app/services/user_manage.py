@@ -439,44 +439,40 @@ async def export_failed_sessions(
     with ThreadPoolExecutor(max_workers=1) as executor:
         rows = await loop.run_in_executor(executor, execute_query)
 
-    # Process rows in parallel batches
-    def process_batch(batch):
-        results = []
-        for row in batch:
-            title = (row.get("title") or "").strip()
-            if not title:
-                continue
+    # Process rows in parallel batches while maintaining order
+    def process_single_row(row_data):
+        row, idx = row_data
+        title = (row.get("title") or "").strip()
+        if not title:
+            return None
 
-            bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
-            user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
-            lang_val = _lang_label(row.get("lang"))
-            created = row.get("created_utc")
-            display_name = row.get("user_name") or ""
+        bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
+        user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
+        lang_val = _lang_label(row.get("lang"))
+        created = row.get("created_utc")
+        display_name = row.get("user_name") or ""
 
-            results.append({
-                'title': title,
-                'display_name': display_name,
-                'created': created,
-                'lang_val': lang_val,
-                'bot_body': bot_body,
-                'bot_links': bot_links,
-                'user_body': user_body,
-                'user_links': user_links
-            })
-        return results
+        return {
+            'idx': idx,
+            'title': title,
+            'display_name': display_name,
+            'created': created,
+            'lang_val': lang_val,
+            'bot_body': bot_body,
+            'bot_links': bot_links,
+            'user_body': user_body,
+            'user_links': user_links
+        }
 
-    # Split into batches for parallel processing
-    batch_size = max(100, len(rows) // 4) if rows else 100
-    batches = [rows[i:i + batch_size] for i in range(0, len(rows), batch_size)]
-
+    # Process all rows in parallel with indexed data to maintain order
     with ThreadPoolExecutor(max_workers=4) as executor:
-        batch_futures = [loop.run_in_executor(executor, process_batch, batch) for batch in batches]
-        processed_batches = await asyncio.gather(*batch_futures)
+        indexed_rows = [(row, idx) for idx, row in enumerate(rows)]
+        futures = [loop.run_in_executor(executor, process_single_row, row_data) for row_data in indexed_rows]
+        processed_results = await asyncio.gather(*futures)
 
-    # Flatten results
-    processed_rows = []
-    for batch_result in processed_batches:
-        processed_rows.extend(batch_result)
+    # Filter out None results and sort by original index to maintain sequence
+    processed_rows = [r for r in processed_results if r is not None]
+    processed_rows.sort(key=lambda x: x['idx'])
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
