@@ -417,10 +417,6 @@ def remove_qna(
     try:
         result = delete_qna(project_name=project_name, qna_id=qna_id)
         
-        # Force cache invalidation for the entire project to ensure fresh data on next GET
-        # This is done here as an extra safety measure in case the service layer didn't invalidate
-        _invalidate_cache(project_name)
-        
         if "error" in result:
             error_msg = result.get("error", "Unknown error")
             error_details = result.get("details", "")
