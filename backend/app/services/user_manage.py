@@ -16,6 +16,9 @@ from sqlalchemy import text
 
 from app.core.database import ENGINE
 
+# Safety limits for export operations to prevent memory exhaustion
+MAX_EXPORT_ROWS = 50000  # Maximum rows to export in a single operation
+
 def _lang_label(raw: str | None) -> str:
     """Convert language code to label."""
     l = (raw or "").lower()
@@ -292,6 +295,7 @@ async def export_all_sessions(
         LEFT JOIN fail_cte fc ON fc.session_id = la.session_id
         {where_outer_sql}
         ORDER BY la.last_activity DESC
+        LIMIT {MAX_EXPORT_ROWS}
     """)
 
     # Execute query asynchronously
@@ -305,7 +309,8 @@ async def export_all_sessions(
         rows = await loop.run_in_executor(executor, execute_query)
 
     buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    # Use constant_memory mode for large datasets to reduce memory usage
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True, "constant_memory": True})
     ws = wb.add_worksheet("Chats")
 
     header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
@@ -466,13 +471,22 @@ async def export_failed_sessions(
         JOIN fail_sessions fs ON fs.session_id = m.session_id
         {where_sql}
         ORDER BY fs.session_rank ASC, m.created_utc ASC, m.id ASC
+        LIMIT {MAX_EXPORT_ROWS}
     """)
 
-    with ENGINE.begin() as conn:
-        rows = conn.execute(sql, params).mappings().all()
+    # Execute query asynchronously to prevent blocking
+    loop = asyncio.get_event_loop()
+
+    def execute_query():
+        with ENGINE.begin() as conn:
+            return conn.execute(sql, params).mappings().all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        rows = await loop.run_in_executor(executor, execute_query)
 
     buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    # Use constant_memory mode for large datasets to reduce memory usage
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True, "constant_memory": True})
     ws = wb.add_worksheet("Failed Messages")
 
     header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
@@ -613,6 +627,7 @@ async def export_failed_messages_all(
         JOIN sessions s ON s.session_id = m.session_id
         {where_sql}
         ORDER BY m.created_utc DESC
+        LIMIT {MAX_EXPORT_ROWS}
     """)
 
     # Execute query asynchronously
@@ -663,7 +678,8 @@ async def export_failed_messages_all(
     processed_rows.sort(key=lambda x: x['row_idx'])
 
     buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    # Use constant_memory mode for large datasets to reduce memory usage
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True, "constant_memory": True})
     ws = wb.add_worksheet("Failed Messages")
 
     header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
@@ -698,7 +714,7 @@ async def export_failed_messages_all(
 
 
 
-def export_failed_messages_for_session(
+async def export_failed_messages_for_session(
     session_id: str,
     *,
     lang: str | None = None,
@@ -753,13 +769,22 @@ def export_failed_messages_for_session(
         JOIN sessions s ON s.session_id = m.session_id
         {where_sql}
         ORDER BY m.created_utc DESC, m.id DESC
+        LIMIT {MAX_EXPORT_ROWS}
     """)
 
-    with ENGINE.begin() as conn:
-        rows = conn.execute(sql, params).mappings().all()
+    # Execute query asynchronously to prevent blocking
+    loop = asyncio.get_event_loop()
+
+    def execute_query():
+        with ENGINE.begin() as conn:
+            return conn.execute(sql, params).mappings().all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        rows = await loop.run_in_executor(executor, execute_query)
 
     buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    # Use constant_memory mode for large datasets to reduce memory usage
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True, "constant_memory": True})
     ws = wb.add_worksheet("Failed Messages")
 
     header_fmt = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})
@@ -992,7 +1017,7 @@ def _extract_links(text: str) -> tuple[str, list[tuple[str, str]]]:
 
 
 
-def export_all_messages(session_id: str, lang: str | None = None):
+async def export_all_messages(session_id: str, lang: str | None = None):
     """
     Export all messages for a session.
     Columns: Speaker, DateTime (UTC), Language, Message, Remarks, Status, Links
@@ -1019,12 +1044,22 @@ def export_all_messages(session_id: str, lang: str | None = None):
         JOIN sessions s ON s.session_id = m.session_id
         WHERE m.session_id = :session_id
         ORDER BY m.created_utc ASC, m.id ASC
+        LIMIT :max_rows
         """
     )
     session_title = text("select title, user_id from sessions where session_id = :session_id")
-    with ENGINE.begin() as conn:
-        rows = conn.execute(query, {"session_id": session_id}).mappings().all()
-        title_row = conn.execute(session_title, {"session_id": session_id}).mappings().first()
+
+    # Execute queries asynchronously to prevent blocking
+    loop = asyncio.get_event_loop()
+
+    def execute_queries():
+        with ENGINE.begin() as conn:
+            rows = conn.execute(query, {"session_id": session_id, "max_rows": MAX_EXPORT_ROWS}).mappings().all()
+            title_row = conn.execute(session_title, {"session_id": session_id}).mappings().first()
+            return rows, title_row
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        rows, title_row = await loop.run_in_executor(executor, execute_queries)
 
     export_title = ""
     if title_row:
@@ -1046,7 +1081,8 @@ def export_all_messages(session_id: str, lang: str | None = None):
         export_title = "conversation"
 
     buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    # Use constant_memory mode for large datasets to reduce memory usage
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True, "constant_memory": True})
     ws = wb.add_worksheet("Conversation")
 
     hdr = wb.add_format({"bold": True, "bg_color": "#F9E5E5", "border": 1, "align": "center", "valign": "vcenter"})

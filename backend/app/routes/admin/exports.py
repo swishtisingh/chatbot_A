@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io, xlsxwriter
+import asyncio
 from typing import Optional
 from datetime import date, datetime, timedelta
 from fastapi.responses import StreamingResponse
@@ -20,6 +21,9 @@ from app.services.insights import Granularity, top_queries_rows
 
 router = APIRouter(tags=["admin"])
 
+# Timeout configuration for export operations (in seconds)
+EXPORT_TIMEOUT = 150  # 5 minutes - adjust based on your production data size
+
 
 @router.get("/admin/export_sessions")
 async def export_sessions_to_xlsx(
@@ -38,12 +42,21 @@ async def export_sessions_to_xlsx(
     from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
     to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
 
-    xlsx_data = await export_all_sessions(
-        user_id=canon_uid,
-        from_dt=from_dt,
-        to_dt=to_dt,
-        lang=lang,
-    )
+    try:
+        xlsx_data = await asyncio.wait_for(
+            export_all_sessions(
+                user_id=canon_uid,
+                from_dt=from_dt,
+                to_dt=to_dt,
+                lang=lang,
+            ),
+            timeout=EXPORT_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Export operation timed out after {EXPORT_TIMEOUT} seconds. Please apply more specific filters or contact support."
+        )
 
     lang_norm = (lang or "").strip().lower()
     lang_filter = lang_norm in {"ja", "jp", "en"}
@@ -77,7 +90,16 @@ async def export_sessions_to_xlsx(
 
 @router.get("/admin/export_messages")
 async def export_messages_to_xlsx(session_id: str, lang: str | None = Query(None, description="en | ja"), _: str = Depends(admin_guard)):
-    xlsx_data, title = export_all_messages(session_id, lang=lang)
+    try:
+        xlsx_data, title = await asyncio.wait_for(
+            export_all_messages(session_id, lang=lang),
+            timeout=EXPORT_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Export operation timed out after {EXPORT_TIMEOUT} seconds. This conversation may have too many messages."
+        )
     lang_norm = (lang or "").strip().lower()
     trimmed_title = (title or "").strip()[:20]
     if trimmed_title:
@@ -113,12 +135,21 @@ async def export_failed_sessions_to_xlsx(
     from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
     to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
 
-    xlsx_data = await export_failed_sessions(
-        user_id=canon_uid,
-        from_dt=from_dt,
-        to_dt=to_dt,
-        lang=lang,
-    )
+    try:
+        xlsx_data = await asyncio.wait_for(
+            export_failed_sessions(
+                user_id=canon_uid,
+                from_dt=from_dt,
+                to_dt=to_dt,
+                lang=lang,
+            ),
+            timeout=EXPORT_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Export operation timed out after {EXPORT_TIMEOUT} seconds. Please apply more specific filters."
+        )
 
     lang_norm = (lang or "").strip().lower()
     lang_filter = lang_norm in {"ja", "jp", "en"}
@@ -166,12 +197,21 @@ async def export_failed_messages_to_xlsx(
     from_dt = datetime.combine(from_date, datetime.min.time()) if from_date else None
     to_dt = datetime.combine(to_date + timedelta(days=1), datetime.min.time()) if to_date else None
 
-    xlsx_data = export_failed_sessions(
-        user_id=canon_uid,
-        from_dt=from_dt,
-        to_dt=to_dt,
-        lang=lang,
-    )
+    try:
+        xlsx_data = await asyncio.wait_for(
+            export_failed_sessions(
+                user_id=canon_uid,
+                from_dt=from_dt,
+                to_dt=to_dt,
+                lang=lang,
+            ),
+            timeout=EXPORT_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Export operation timed out after {EXPORT_TIMEOUT} seconds. Please apply more specific filters."
+        )
 
     lang_norm = (lang or "").strip().lower()
     lang_filter = lang_norm in {"ja", "jp", "en"}
@@ -209,7 +249,16 @@ async def export_failed_messages_by_session(
     lang: str | None = Query(None, description="en | ja | all"),
     _: str = Depends(admin_guard),
 ):
-    xlsx_data, title = export_failed_messages_for_session(session_id=session_id, lang=lang)
+    try:
+        xlsx_data, title = await asyncio.wait_for(
+            export_failed_messages_for_session(session_id=session_id, lang=lang),
+            timeout=EXPORT_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Export operation timed out after {EXPORT_TIMEOUT} seconds. This session may have too many failed messages."
+        )
 
     lang_norm = (lang or "").strip().lower()
     trimmed_title = (title or "").strip()[:20]
@@ -243,7 +292,8 @@ def export_top_queries_excel(
     rows = top_queries_rows(view, year, month, week, lang, limit)
 
     buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    # Use constant_memory mode for large datasets to reduce memory usage
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True, "constant_memory": True})
     ws = wb.add_worksheet("Most Asked")
 
     hdr = wb.add_format({"bold": True, "bg_color": "#E6F2F5", "border": 1})
