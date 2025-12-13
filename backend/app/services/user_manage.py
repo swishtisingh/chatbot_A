@@ -429,50 +429,42 @@ async def export_failed_sessions(
         ORDER BY m.created_utc DESC, m.id DESC
     """)
 
-    # Execute query asynchronously
-    loop = asyncio.get_event_loop()
-
+    # Execute query asynchronously to avoid blocking event loop
+    loop = asyncio.get_running_loop()
     def execute_query():
         with ENGINE.begin() as conn:
             return conn.execute(sql, params).mappings().all()
+    rows = await loop.run_in_executor(None, execute_query)
 
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        rows = await loop.run_in_executor(executor, execute_query)
-
-    # Process rows in parallel batches while maintaining order
-    def process_single_row(row_data):
-        row, idx = row_data
+    # Process rows in parallel but keep deterministic order via index
+    def _process(idx_row: tuple[int, dict]):
+        idx, row = idx_row
         title = (row.get("title") or "").strip()
         if not title:
             return None
-
+        display_name = row.get("user_name") or ""
+        created = row.get("created_utc")
+        lang_val = _lang_label(row.get("lang"))
         bot_body, bot_links = _clean_links(row.get("bot_html"), row.get("bot_message"))
         user_body, user_links = _clean_links(row.get("user_html"), row.get("user_message"))
-        lang_val = _lang_label(row.get("lang"))
-        created = row.get("created_utc")
-        display_name = row.get("user_name") or ""
-
         return {
-            'idx': idx,
-            'title': title,
-            'display_name': display_name,
-            'created': created,
-            'lang_val': lang_val,
-            'bot_body': bot_body,
-            'bot_links': bot_links,
-            'user_body': user_body,
-            'user_links': user_links
+            "idx": idx,
+            "title": title,
+            "display_name": display_name,
+            "created": created,
+            "lang_val": lang_val,
+            "bot_body": bot_body,
+            "bot_links": bot_links,
+            "user_body": user_body,
+            "user_links": user_links,
         }
 
-    # Process all rows in parallel with indexed data to maintain order
     with ThreadPoolExecutor(max_workers=4) as executor:
-        indexed_rows = [(row, idx) for idx, row in enumerate(rows)]
-        futures = [loop.run_in_executor(executor, process_single_row, row_data) for row_data in indexed_rows]
-        processed_results = await asyncio.gather(*futures)
+        futures = [loop.run_in_executor(executor, _process, (idx, row)) for idx, row in enumerate(rows)]
+        processed = await asyncio.gather(*futures)
 
-    # Filter out None results and sort by original index to maintain sequence
-    processed_rows = [r for r in processed_results if r is not None]
-    processed_rows.sort(key=lambda x: x['idx'])
+    processed_rows = [r for r in processed if r is not None]
+    processed_rows.sort(key=lambda r: r["idx"])
 
     buf = io.BytesIO()
     wb = xlsxwriter.Workbook(buf, {"in_memory": True})
@@ -498,15 +490,15 @@ async def export_failed_sessions(
     ws.set_column(7, 7, 60)
 
     row_idx = 1
-    for prow in processed_rows:
-        title = prow['title']
-        display_name = prow['display_name']
-        created = prow['created']
-        lang_val = prow['lang_val']
-        bot_body = prow['bot_body']
-        bot_links = prow['bot_links']
-        user_body = prow['user_body']
-        user_links = prow['user_links']
+    for row in processed_rows:
+        title = row["title"]
+        display_name = row["display_name"]
+        created = row["created"]
+        lang_val = row["lang_val"]
+        bot_body = row["bot_body"]
+        bot_links = row["bot_links"]
+        user_body = row["user_body"]
+        user_links = row["user_links"]
 
         if user_body:
             ws.write(row_idx, 0, title, user_fmt)
