@@ -116,11 +116,12 @@ const AzureQnA: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
-  const fetchQnAs = async (cacheBust: boolean = false) => {
+  const fetchQnAs = async (cacheBust: boolean = false, pageOverride?: number) => {
     setLoading(true);
     setError(null);
     try {
-      const skip = (page - 1) * pageSize;
+      const pageToUse = pageOverride !== undefined ? pageOverride : page;
+      const skip = (pageToUse - 1) * pageSize;
       const response = await getQnAs({
         language,
         top: pageSize,
@@ -173,7 +174,7 @@ const AzureQnA: React.FC = () => {
           isManualUpdateRef.current = true;
           // Reset to first page after add
           setPage(1);
-          await fetchQnAs(true); // Use cache-busting
+          await fetchQnAs(true, 1); // Use cache-busting and explicitly fetch page 1
         }, 1000); // Increased delay for dev environment
       } catch (err: any) {
         const errorMessage = parseErrorMessage(err, t("failedToAddQna"));
@@ -294,17 +295,80 @@ const AzureQnA: React.FC = () => {
       width: "min-w-[200px] sm:min-w-[280px] md:min-w-[350px]",
       render: (row: QnAPair) => {
         const decodedAnswer = decodeHtml64(row.answer);
-        const preview = decodedAnswer.length > 200 
-          ? decodedAnswer.substring(0, 200) + "..." 
-          : decodedAnswer;
+        
+        // Extract text content from HTML, including table data
+        const extractTextFromHtml = (html: string, maxLength: number = 200): string => {
+          // Create a temporary div to parse HTML
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = html;
+          
+          // Function to extract text from a node recursively
+          const extractText = (node: Node): string => {
+            let text = '';
+            
+            if (node.nodeType === Node.TEXT_NODE) {
+              text += node.textContent || '';
+            } else if (node.nodeType === Node.ELEMENT_NODE) {
+              const element = node as Element;
+              
+              // Handle tables specially - extract cell data
+              if (element.tagName === 'TABLE') {
+                const rows = element.querySelectorAll('tr');
+                rows.forEach((row, rowIdx) => {
+                  const cells = row.querySelectorAll('td, th');
+                  const rowData: string[] = [];
+                  cells.forEach(cell => {
+                    const cellText = (cell.textContent || '').trim();
+                    if (cellText) {
+                      rowData.push(cellText);
+                    }
+                  });
+                  if (rowData.length > 0) {
+                    text += rowData.join(' | ') + ' ';
+                  }
+                });
+              } else {
+                // For other elements, recursively extract text
+                for (let child = element.firstChild; child; child = child.nextSibling) {
+                  text += extractText(child);
+                }
+              }
+            }
+            
+            return text;
+          };
+          
+          let textContent = extractText(tempDiv);
+          
+          // Clean up extra whitespace
+          textContent = textContent.replace(/\s+/g, ' ').trim();
+          
+          // Truncate to max length
+          if (textContent.length > maxLength) {
+            textContent = textContent.substring(0, maxLength).trim() + '...';
+          }
+          
+          return textContent;
+        };
+        
+        const preview = extractTextFromHtml(decodedAnswer, 200);
+        
         return (
           <div
             className="text-xs sm:text-xs md:text-sm text-gray-700 line-clamp-3 break-words"
-            dangerouslySetInnerHTML={{ __html: preview }}
-          />
+            title={preview} // Show full preview on hover
+          >
+            {preview}
+          </div>
         );
       },
-      sortValue: (row: QnAPair) => decodeHtml64(row.answer),
+      sortValue: (row: QnAPair) => {
+        const decoded = decodeHtml64(row.answer);
+        // Strip HTML for sorting
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = decoded;
+        return tempDiv.textContent || tempDiv.innerText || '';
+      },
     },
     // {
     //   key: "source",

@@ -1,10 +1,33 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
-import ReactQuill from "react-quill";
-import "react-quill/dist/quill.snow.css";
+import { Editor } from "@tinymce/tinymce-react";
 import { QnAPair } from "../../../services/adminDashboardService";
 import { decodeHtml64 } from "@/utils/html64Decoder";
 import { useTranslation } from "@/utils/translations";
+
+// Import TinyMCE core and required modules for self-hosted setup
+// This ensures TinyMCE is loaded locally without requiring an API key
+import 'tinymce/tinymce';
+import 'tinymce/themes/silver';
+import 'tinymce/models/dom';
+import 'tinymce/icons/default';
+import 'tinymce/skins/ui/oxide/skin.min.css';
+import 'tinymce/skins/content/default/content.min.css';
+// Import plugins
+import 'tinymce/plugins/advlist';
+import 'tinymce/plugins/autolink';
+import 'tinymce/plugins/lists';
+import 'tinymce/plugins/link';
+import 'tinymce/plugins/charmap';
+import 'tinymce/plugins/anchor';
+import 'tinymce/plugins/searchreplace';
+import 'tinymce/plugins/visualblocks';
+import 'tinymce/plugins/code';
+import 'tinymce/plugins/insertdatetime';
+import 'tinymce/plugins/media';
+import 'tinymce/plugins/table';
+import 'tinymce/plugins/help';
+import 'tinymce/plugins/wordcount';
 
 type Props = {
   qna: QnAPair | null; // null for add mode
@@ -20,6 +43,16 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
   const [answer, setAnswer] = useState(qna?.answer || "");
   const [saving, setSaving] = useState(false);
   const [questionInput, setQuestionInput] = useState("");
+  const editorRef = useRef<any>(null);
+
+  // Ensure TinyMCE is available (imports should make it available globally)
+  useEffect(() => {
+    // This effect ensures TinyMCE is loaded before the Editor component tries to use it
+    // The imports at the top of the file should handle this, but this is a safeguard
+    if (typeof window !== 'undefined' && !(window as any).tinymce) {
+      console.warn('TinyMCE not found - make sure all imports are correct');
+    }
+  }, []);
 
   useEffect(() => {
     if (qna) {
@@ -44,6 +77,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
   const handleRemoveQuestion = (index: number) => {
     setQuestions(questions.filter((_, i) => i !== index));
   };
+
 
   // Helper function to check if HTML content is empty
   const isHtmlEmpty = (html: string): boolean => {
@@ -73,8 +107,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
     }
     setSaving(true);
     try {
-      // ReactQuill outputs HTML, which is what Azure QnA expects
-      // Prepend <b>Q) {{input.text}}</b> to every answer before saving
+      // Get HTML content from TinyMCE editor
       let finalAnswer = answer.trim();
       
       // Remove the prefix if it already exists (to avoid duplicates)
@@ -91,31 +124,86 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
     }
   };
 
-  // Configure ReactQuill toolbar
-  const quillModules = useMemo(() => ({
-    toolbar: {
-      container: [
-        [{ 'header': [1, 2, 3, false] }],
-        ['bold', 'italic', 'underline', 'strike'],
-        [{ 'list': 'ordered'}, { 'list': 'bullet' }],
-        [{ 'script': 'sub'}, { 'script': 'super' }],
-        ['link'],
-        [{ 'color': [] }, { 'background': [] }],
-        [{ 'align': [] }],
-        ['clean']
-      ],
+  // TinyMCE configuration - using self-hosted TinyMCE (no API key required)
+  // Note: For production, you can get a free development license key from https://www.tiny.cloud/
+  // For now, using 'gpl' license type which allows free use under GPL license
+  const editorConfig = {
+    height: 300,
+    menubar: false,
+    plugins: [
+      'advlist', 'autolink', 'lists', 'link', 'charmap',
+      'anchor', 'searchreplace', 'visualblocks', 'code',
+      'insertdatetime', 'media', 'table', 'help', 'wordcount'
+    ],
+    toolbar: 'undo redo | formatselect | ' +
+      'bold italic underline strikethrough | ' +
+      'forecolor backcolor | ' +
+      'alignleft aligncenter alignright alignjustify | ' +
+      'bullist numlist | ' +
+      'link table | ' +
+      'removeformat | help',
+    // Color options (built into TinyMCE core, no plugin needed)
+    color_map: [
+      '000000', 'Black',
+      '993300', 'Dark Red',
+      '333300', 'Dark Yellow',
+      '003300', 'Dark Green',
+      '003366', 'Dark Aqua',
+      '000080', 'Dark Blue',
+      '333399', 'Dark Purple',
+      '333333', 'Dark Gray',
+      '800000', 'Maroon',
+      'FF6600', 'Orange',
+      '808000', 'Olive',
+      '008000', 'Green',
+      '008080', 'Teal',
+      '0000FF', 'Blue',
+      '666699', 'Gray Blue',
+      '808080', 'Gray',
+      'FF0000', 'Red',
+      'FF9900', 'Amber',
+      '99CC00', 'Yellow Green',
+      '339966', 'Sea Green',
+      '33CCCC', 'Turquoise',
+      '3366FF', 'Light Blue',
+      '800080', 'Purple',
+      '999999', 'Light Gray',
+      'FF00FF', 'Magenta',
+      'FFCC00', 'Gold',
+      'FFFF00', 'Yellow',
+      '00FF00', 'Lime',
+      '00FFFF', 'Aqua',
+      '00CCFF', 'Sky Blue',
+      '9933FF', 'Light Purple',
+      'FFFFFF', 'White',
+      'FF99CC', 'Pink',
+      'FFCC99', 'Peach',
+      'FFFF99', 'Light Yellow',
+      'CCFFCC', 'Light Green',
+      'CCFFFF', 'Light Aqua',
+      '99CCFF', 'Light Sky Blue',
+      'CC99FF', 'Light Purple'
+    ],
+    content_style: 'body { font-family: Lato, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; }',
+    branding: false,
+    promotion: false,
+    resize: false,
+    // Table plugin configuration
+    table_toolbar: 'tableprops tabledelete | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol',
+    table_default_attributes: {
+      border: '1',
+      cellpadding: '5',
+      cellspacing: '0'
     },
-  }), []);
-
-  const quillFormats = [
-    'header',
-    'bold', 'italic', 'underline', 'strike',
-    'list', 'bullet',
-    'script',
-    'link',
-    'color', 'background',
-    'align'
-  ];
+    table_default_styles: {
+      'border-collapse': 'collapse',
+      'width': '100%',
+      'margin': '10px 0'
+    },
+    // Preserve all HTML content including tables
+    valid_elements: '*[*]',
+    extended_valid_elements: 'table[*],tr[*],td[*],th[*],tbody[*],thead[*],tfoot[*]',
+  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-3 sm:p-4" style={{ overflow: 'visible' }}>
@@ -187,26 +275,21 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
             <label className="block text-sm font-medium text-gray-700 mb-2">
               {t("answer")} <span className="text-red-500">*</span>
             </label>
-            <div className="border border-gray-200 rounded-md bg-white" style={{ position: 'relative', overflow: 'visible' }}>
-              <div className="[&_.ql-container]:h-[250px] sm:[&_.ql-container]:h-[300px]">
-                <ReactQuill
-                  theme="snow"
-                  value={answer}
-                  onChange={setAnswer}
-                  modules={quillModules}
-                  formats={quillFormats}
-                  placeholder={t("enterAnswerHtmlSupported")}
-                  style={{ 
-                    display: 'flex',
-                    flexDirection: 'column'
-                  }}
-                  className="bg-white"
-                />
-              </div>
+            <div className="border border-gray-200 rounded-md bg-white" style={{ minHeight: '300px' }}>
+              <Editor
+                ref={editorRef}
+                onInit={(evt, editor) => {
+                  editorRef.current = editor;
+                }}
+                value={answer}
+                onEditorChange={(content) => {
+                  setAnswer(content);
+                }}
+                init={editorConfig}
+                tinymceScriptSrc={undefined} // Use imported TinyMCE, don't load from CDN
+                licenseKey={"gpl"} // Use GPL for open source, or set VITE_TINYMCE_LICENSE_KEY for commercial license
+              />
             </div>
-            {/* <p className="mt-2 text-xs text-gray-500">
-              {t("htmlFormattingSupported") || "You can format text, add links, and use rich text formatting. The content will be saved as HTML."}
-            </p> */}
           </div>
         </div>
 
@@ -230,4 +313,3 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
     </div>
   );
 }
-
