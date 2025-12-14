@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-import base64, logging, time
+import base64, logging, time, os, re
 from typing import Optional, Any, Dict
 from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import text
@@ -12,7 +12,15 @@ from app.services.azure_qna import QnAError
 from app.services.sessions_service import resolve_ids
 from app.services.suggest import index as suggest_index
 from app.services.rag.rag_pipeline import get_answer_rag
-from app.core.settings import DEFAULT_LANG, SUGGEST_TSV_EN, SUGGEST_TSV_JP
+from app.core.settings import (
+    DEFAULT_LANG,
+    SUGGEST_TSV_EN,
+    SUGGEST_TSV_JP,
+    SUGGEST_SOURCE,
+    AZURE_QNA_PROJECT_EN,
+    AZURE_QNA_PROJECT_JP,
+    SUGGEST_QNA_REFRESH_SECONDS,
+)
 from app.schemas.chat import (
     AnswerResponse,
     AskRequest,
@@ -37,6 +45,7 @@ from app.utils.format_utils import format_answer_text, render_answer_html
 
 logger = logging.getLogger(__name__)
 
+
 FALLBACK_PHRASES_EN = [
     "i apologize, but i couldn't find specific information",
     "i do not have information on this topic",
@@ -48,14 +57,13 @@ FALLBACK_PHRASES_EN = [
 ]
 
 FALLBACK_PHRASES_JA = [
-    "fallback_jp_phrase_1",
-    "fallback_jp_phrase_2",
-    "fallback_jp_phrase_3",
-    "fallback_jp_phrase_4",
+    "質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください",
 ]
 
 CONFIDENCE_THRESHOLD_FAILED = 0.5
 _LOG_BODY_LIMIT = 800
+CQA_MIN_CONFIDENCE = float(os.getenv("CQA_CONFIDENCE_THRESHOLD", "0.4"))
+USE_QNA_SUGGEST = SUGGEST_SOURCE == "qna"
 
 
 def _is_fallback_answer(answer: str, confidence: float) -> bool:
@@ -71,6 +79,13 @@ def _is_fallback_answer(answer: str, confidence: float) -> bool:
         if phrase in answer:
             return True
     return False
+
+
+def _fallback_text(lang: Optional[str]) -> str:
+    lang_norm = (lang or "").strip().lower()
+    if lang_norm in {"ja", "jp", "ja-jp"}:
+        return "質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください"
+    return "I'm sorry I could not understand. Please rephrase your question or type in a keyword and select from the suggestions."
 
 
 
@@ -171,8 +186,16 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
     src: str = "unknown"
     ans_text: Optional[str] = None
     try:
-        final_lang = ln if ln else DEFAULT_LANG
-        ans_result = get_answer_rag(query=req.question, language=final_lang, session_id=session_id)
+        # Use the language from request - this is what user wants the answer in
+        response_lang = ln if ln else DEFAULT_LANG
+
+        logger.info(f"[ASK] Response language: {response_lang}")
+
+        ans_result = get_answer_rag(
+            query=req.question,
+            language=response_lang,  # User's requested language
+            session_id=session_id
+        )
     except Exception as e:
         logger.exception("[ASK] get_answer_rag failed | session=%s | user=%s | question=%s | err=%s", session_id, user_id, req.question, e)
         ans_result = None
@@ -191,17 +214,17 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
                 except Exception:
                     ans_text = str(raw_answer)
             else:
-                ans_text = str(raw_answer)
+                ans_text = _maybe_decode_base64(str(raw_answer))
             conf = _coalesce_conf(ans_result)
             src = _normalize_source(ans_result.get("source"), ans_result)
         elif isinstance(ans_result, str):
-            ans_text = ans_result
+            ans_text = _maybe_decode_base64(ans_result)
             conf = 1.0 if ans_result.strip() and ans_result.strip() != "I do not have enough information." else 0.0
             src = "rag"
         elif isinstance(ans_result, list) and ans_result:
             try:
                 best = max(ans_result, key=lambda x: float(x.get("confidence", 0.0)))
-                ans_text = str(best.get("answer") or "")
+                ans_text = _maybe_decode_base64(str(best.get("answer") or ""))
                 conf = float(best.get("confidence") or 0)
                 src = _normalize_source(best.get("source"), best)
             except Exception:
@@ -249,10 +272,15 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
     formatted_answer = format_answer_text(ans_text)
     answer_html = render_answer_html(ans_text)
 
-    is_failed_response = _is_fallback_answer(formatted_answer, conf)
+    is_failed_response = _is_fallback_answer(formatted_answer, conf) or (conf < CQA_MIN_CONFIDENCE)
+
+    if conf < CQA_MIN_CONFIDENCE:
+        formatted_answer = _fallback_text(response_lang)
+        answer_html = render_answer_html(formatted_answer)
+        is_pipeline_fallback = True
 
     if not formatted_answer:
-        formatted_answer = "Sorry, I couldn't find a confident answer. Please rephrase or add more detail."
+        formatted_answer = _fallback_text(response_lang)
         answer_html = render_answer_html(formatted_answer)
         answer_source = answer_source or "rag_v2"
         is_pipeline_fallback = True
@@ -325,6 +353,12 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
 def handle_suggest(q: str, lang: str, k: int = 5):
     l = normalize_lang(lang)
     try:
+        if USE_QNA_SUGGEST:
+            last_loaded = getattr(suggest_index, "last_loaded_at", {}).get(l, 0)
+            if time.time() - last_loaded > SUGGEST_QNA_REFRESH_SECONDS:
+                proj = AZURE_QNA_PROJECT_EN if l == "en" else AZURE_QNA_PROJECT_JP if l in {"ja", "jp"} else None
+                if proj:
+                    suggest_index.load_qna(proj, l)
         items = suggest_index.suggest(q, l, k)
     except Exception as e:
         return {"items": [], "error": f"suggest-failed: {type(e).__name__}: {e}", "lang": l}
@@ -332,10 +366,16 @@ def handle_suggest(q: str, lang: str, k: int = 5):
 
 
 def reload_suggest():
-    if SUGGEST_TSV_EN:
-        suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
-    if SUGGEST_TSV_JP:
-        suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
+    if USE_QNA_SUGGEST:
+        if AZURE_QNA_PROJECT_EN:
+            suggest_index.load_qna(AZURE_QNA_PROJECT_EN, "en")
+        if AZURE_QNA_PROJECT_JP:
+            suggest_index.load_qna(AZURE_QNA_PROJECT_JP, "ja")
+    else:
+        if SUGGEST_TSV_EN:
+            suggest_index.load_tsv(SUGGEST_TSV_EN, "en")
+        if SUGGEST_TSV_JP:
+            suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
     return {
         "ok": True,
         "en_count": len(suggest_index.q_by_lang.get("en", [])),
@@ -534,3 +574,23 @@ __all__ = [
     "give_feedback",
     "get_history",
 ]
+def _maybe_decode_base64(val: str) -> str:
+    """
+    Decode Base64 answers if they look like encoded payloads.
+    Keeps original text if decoding fails or string is not valid Base64.
+    """
+    if not isinstance(val, str):
+        return val
+    s = val.strip()
+    if not s or len(s) % 4 != 0:
+        return val
+    if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", s):
+        return val
+    try:
+        decoded = base64.b64decode(s, validate=True).decode("utf-8", errors="replace")
+        # Heuristic: avoid returning binary noise
+        if decoded.count("\x00") == 0:
+            return decoded
+    except Exception:
+        pass
+    return val

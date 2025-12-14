@@ -5,14 +5,15 @@ import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { FaRegCalendarAlt, FaThumbsUp, FaThumbsDown } from "react-icons/fa";
 import { GoDownload } from "react-icons/go";
-import { getAllChats, exportSessionsAdmin2 } from "../../services/adminDashboardService";
+import { ChevronDown } from "lucide-react";
+import { getAllChats, exportSessionsAdmin2, exportFailedSessions, exportFailedMessages } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
 import { useSafeNavigate } from "@/components/SafeNavLink";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
 // ---- Server data ----
-type ChatRow = { id: string | number; title: string; positiveRating: number; negativeRating: number; date: string; dateSort: number };
+type ChatRow = { id: string | number; title: string; positiveRating: number; negativeRating: number; date: string; dateSort: number; failedMessageCount: number };
 
 // ---- Helpers ----
 function RatingDisplay({ positiveRating, negativeRating }: { positiveRating: number; negativeRating: number }) {
@@ -40,6 +41,7 @@ function ActionButton() {
 
 export default function Conversations() {
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const navigate = useSafeNavigate();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
@@ -111,7 +113,7 @@ export default function Conversations() {
     {
       key: "title",
       header: t("chatTitle"),
-      width: "min-w-[300px]",
+      width: "min-w-[200px]",
       render: (row: any) => (
         <button
           className="text-left text-blue-600 hover:text-blue-800 no-underline font-medium"
@@ -175,6 +177,24 @@ export default function Conversations() {
 
       ),
       sortValue: (row: any) => row.negativeRating,
+    },
+    {
+      key: "failedMessageCount",
+      header: t("failedMessages"),
+      width: "min-w-[140px]",
+      align: "text-left",
+      render: (row: any) => (
+        <div className="flex items-center space-x-2">
+          {row.failedMessageCount !== 0 ? (
+            <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>
+              {row.failedMessageCount}
+            </span>
+          ) : (
+            <span style={{ color: '#374151', fontWeight: 500, fontSize: '16px' }}>-</span>
+          )}
+        </div>
+      ),
+      sortValue: (row: any) => row.failedMessageCount,
     }
     // {
     //   key: "action",
@@ -233,6 +253,7 @@ export default function Conversations() {
         negativeRating: Number(d.negative_feedback ?? 0),
         date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
         dateSort: d.session_date ? new Date(d.session_date).getTime() : 0,
+        failedMessageCount: Number(d.failed_message_count ?? 0),
         };
       });
       setRows(mapped);
@@ -248,6 +269,19 @@ export default function Conversations() {
     loadChats(page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
+
+  // Close export dropdown on outside click
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (!(e.target as Element).closest('.export-dropdown')) {
+        setExportDropdownOpen(false);
+      }
+    }
+    if (exportDropdownOpen) {
+      document.addEventListener('mousedown', handleClick);
+      return () => document.removeEventListener('mousedown', handleClick);
+    }
+  }, [exportDropdownOpen]);
 
   // Clear filters when navigating to other sidebar tabs (not conversation details)
   useEffect(() => {
@@ -300,6 +334,7 @@ export default function Conversations() {
           negativeRating: Number(d.negative_feedback ?? 0),
           date: d.session_date ? new Date(d.session_date).toLocaleDateString('en-GB') : '',
           dateSort: d.session_date ? new Date(d.session_date).getTime() : 0,
+          failedMessageCount: Number(d.failed_message_count ?? 0),
         };
       });
       setRows(mapped);
@@ -570,37 +605,114 @@ export default function Conversations() {
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between px-6 py-4 border-b border-gray-200">
           <h3 className="text-2xl font-semibold text-gray-900">{t('Chats')} </h3>
           <div className="flex items-center gap-3">
-          <button
-            className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={rows.length === 0}
-            onClick={async () => {
-              setLoading(true);
-              try {
-                const nameParts = [
-                  "conversations",
-                  filters.userId ? `uid_${filters.userId}` : undefined,
-                  filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
-                  filters.fromDate ? `from_${filters.fromDate}` : undefined,
-                  filters.toDate ? `to_${filters.toDate}` : undefined,
-                  langCode,
-                ].filter(Boolean);
-                const downloadName = `${nameParts.join("_") || "conversations"}.csv`;
-                await exportSessionsAdmin2({
-                  adminEmail: adminEmail,
-                  user_id: filters.userId || undefined,
-                  lang: filters.lang !== 'all' ? filters.lang : undefined,
-                  from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
-                  to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
-                  fileName: downloadName,
-                });
-              } finally {
-                setLoading(false);
-              }
-            }}
-          >
-            <GoDownload className="text-base" aria-hidden="true" />
-            {t("exportButton")}
-          </button>
+            <div className="relative export-dropdown">
+              <button
+                className="inline-flex items-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={rows.length === 0}
+                onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
+              >
+                <GoDownload className="text-base" aria-hidden="true" />
+                {t("exportButton")}
+                <ChevronDown className="w-4 h-4" />
+              </button>
+              {exportDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg z-10 min-w-[200px]">
+                  <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2"
+                    onClick={async () => {
+                      setExportDropdownOpen(false);
+                      setLoading(true);
+                      try {
+                        const nameParts = [
+                          "conversations",
+                          filters.userId ? `uid_${filters.userId}` : undefined,
+                          filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
+                          filters.fromDate ? `from_${filters.fromDate}` : undefined,
+                          filters.toDate ? `to_${filters.toDate}` : undefined,
+                          langCode,
+                        ].filter(Boolean);
+                        const downloadName = `${nameParts.join("_") || "conversations"}.csv`;
+                        await exportSessionsAdmin2({
+                          adminEmail: adminEmail,
+                          user_id: filters.userId || undefined,
+                          lang: filters.lang !== 'all' ? filters.lang : undefined,
+                          from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                          to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                          fileName: downloadName,
+                        });
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                  >
+                    <GoDownload className="text-base" />
+                    {t("exportAllConversations")}
+                  </button>
+                  <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2"
+                    onClick={async () => {
+                      setExportDropdownOpen(false);
+                      setLoading(true);
+                      try {
+                        const nameParts = [
+                          "failed_sessions",
+                          filters.userId ? `uid_${filters.userId}` : undefined,
+                          filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
+                          filters.fromDate ? `from_${filters.fromDate}` : undefined,
+                          filters.toDate ? `to_${filters.toDate}` : undefined,
+                          langCode,
+                        ].filter(Boolean);
+                        const downloadName = `${nameParts.join("_") || "failed_sessions"}.xlsx`;
+                        await exportFailedSessions({
+                          adminEmail: adminEmail,
+                          user_id: filters.userId || undefined,
+                          lang: filters.lang !== 'all' ? filters.lang : undefined,
+                          from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                          to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                          fileName: downloadName,
+                        });
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                  >
+                    <GoDownload className="text-base" />
+                    {t("exportFailedSessions")}
+                  </button>
+                  {/* <button
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2"
+                    onClick={async () => {
+                      setExportDropdownOpen(false);
+                      setLoading(true);
+                      try {
+                        const nameParts = [
+                          "failed_messages",
+                          filters.userId ? `uid_${filters.userId}` : undefined,
+                          filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
+                          filters.fromDate ? `from_${filters.fromDate}` : undefined,
+                          filters.toDate ? `to_${filters.toDate}` : undefined,
+                          langCode,
+                        ].filter(Boolean);
+                        const downloadName = `${nameParts.join("_") || "failed_messages"}.xlsx`;
+                        await exportFailedMessages({
+                          adminEmail: adminEmail,
+                          user_id: filters.userId || undefined,
+                          lang: filters.lang !== 'all' ? filters.lang : undefined,
+                          from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
+                          to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
+                          fileName: downloadName,
+                        });
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                  >
+                    <GoDownload className="text-base" />
+                    {t("exportFailedMessages")}
+                  </button> */}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -611,30 +723,7 @@ export default function Conversations() {
             initialSort={{ key: "date", dir: "desc" }}
             defaultPageSize={20}
             noDataText={t("noDataAvailable")}
-              onExport={async () => {
-                setLoading(true);
-                try {
-                  const nameParts = [
-                    "conversations",
-                    filters.userId ? `uid_${filters.userId}` : undefined,
-                    filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
-                    filters.fromDate ? `from_${filters.fromDate}` : undefined,
-                    filters.toDate ? `to_${filters.toDate}` : undefined,
-                    langCode,
-                  ].filter(Boolean);
-                  const downloadName = `${nameParts.join("_") || "conversations"}.csv`;
-                  await exportSessionsAdmin2({
-                    adminEmail: adminEmail,
-                    user_id: filters.userId || undefined,
-                    lang: filters.lang !== 'all' ? filters.lang : undefined,
-                    from_date: filters.fromDate ? toYmd(filters.fromDate) : undefined,
-                    to_date: filters.toDate ? toYmd(filters.toDate) : undefined,
-                    fileName: downloadName,
-                  });
-                } finally {
-                  setLoading(false);
-                }
-              }}
+              onExport={() => {}}
             pageSizeOptions={[8, 16, 24]}
             page={page}
             setPage={setPage}

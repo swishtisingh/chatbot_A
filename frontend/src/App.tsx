@@ -9,12 +9,14 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { AuthProvider } from './auth/AuthContext';
 import RequireAdmin from './components/RequireAdmin';
+import RequireSuperAdmin from './components/RequireSuperAdmin';
 import AdminLayout from './components/AdminLayout';
 import DashboardPage from './pages/admin/Dashboard';
 import Users from './pages/admin/Users';
 import Conversations from './pages/admin/Conversations';
 import ConversationDetail from './pages/admin/ConversationDetail';
 import Members from './pages/admin/Members';
+import AzureQnA from './pages/admin/AzureQnA';
 import { AdminLanguageProvider } from './contexts/AdminLanguageContext';
 import { apiService } from './services/apiService';
 
@@ -254,6 +256,14 @@ const App = () => {
                 <Route path="conversations" element={<Conversations />} />
                 <Route path="conversations/:chatId" element={<ConversationDetail />} />
                 <Route path="members" element={<Members />} />
+                <Route 
+                  path="qna" 
+                  element={
+                    <RequireSuperAdmin>
+                      <AzureQnA />
+                    </RequireSuperAdmin>
+                  } 
+                />
               </Route>
             </Route>
 

@@ -169,3 +169,12 @@ class Feedback(Base):
     message = relationship("Message", back_populates="feedback")
     session = relationship("Session")
     user = relationship("User")
+
+
+class QnAIntent(Base):
+    __tablename__ = "qna_intent"
+    
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    canonical_question = Column(LONGTEXT, nullable=False)
+    answer_html = Column(LONGTEXT, nullable=False)
+    language_code = Column(String(10), nullable=False, index=True)

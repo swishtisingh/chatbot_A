@@ -258,3 +258,13 @@ input[type="date"]:focus {
   border-color: #0d9488; /* optional accent */
   box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
 }
+
+/* Hide TinyMCE link dialog target selector - links always open in new window */
+.tox-dialog .tox-form__group:has([name="target"]),
+.tox-dialog .tox-form__group:has(#target),
+.tox-dialog select[name="target"],
+.tox-dialog #target,
+.tox-dialog [data-name="target"],
+.tox-dialog [data-alloy-name="target"] {
+  display: none !important;
+}

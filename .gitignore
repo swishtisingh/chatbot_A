@@ -34,3 +34,6 @@ backend/data/confidence_results.csv
 backend/data/confidence_test_queries.csv
 backend/logs/app.log
 backend/server.log
+
+# Snyk Security Extension - AI Rules (auto-generated)
+.github/instructions/snyk_rules.instructions.md

@@ -287,6 +287,11 @@ export interface GetAllChatsResponse {
     created_at?: string;
     positive_ratings?: number;
     negative_ratings?: number;
+    failed_message_count?: number;
+    session_id?: string;
+    session_date?: string;
+    positive_feedback?: number;
+    negative_feedback?: number;
   }>;
 }
 
@@ -427,6 +432,90 @@ export async function exportMessages({ session_id, adminEmail, lang, fileName }:
   URL.revokeObjectURL(urlObject);
 }
 
+// Export failed sessions (sessions with failed messages)
+export async function exportFailedSessions({ adminEmail, user_id, lang, from_date, to_date, fileName }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string; fileName?: string }): Promise<void> {
+  const userIdPart = user_id ? `user_id=${encodeURIComponent(user_id)}` : '';
+  const langPart = lang && lang !== 'all' ? `lang=${encodeURIComponent(lang)}` : '';
+  const fromPart = from_date ? `from_date=${encodeURIComponent(from_date)}` : '';
+  const toPart = to_date ? `to_date=${encodeURIComponent(to_date)}` : '';
+
+  const queryParams = [userIdPart, langPart, fromPart, toPart].filter(Boolean).join('&');
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_failed_sessions${queryParams ? `?${queryParams}` : ''}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export failed sessions: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'failed_sessions_export.xlsx');
+  a.download = resolvedName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+// Export all failed messages (across all sessions)
+export async function exportFailedMessages({ adminEmail, user_id, lang, from_date, to_date, fileName }: { adminEmail: string; user_id?: string; lang?: string; from_date?: string; to_date?: string; fileName?: string }): Promise<void> {
+  const userIdPart = user_id ? `user_id=${encodeURIComponent(user_id)}` : '';
+  const langPart = lang && lang !== 'all' ? `lang=${encodeURIComponent(lang)}` : '';
+  const fromPart = from_date ? `from_date=${encodeURIComponent(from_date)}` : '';
+  const toPart = to_date ? `to_date=${encodeURIComponent(to_date)}` : '';
+
+  const queryParams = [userIdPart, langPart, fromPart, toPart].filter(Boolean).join('&');
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_failed_messages${queryParams ? `?${queryParams}` : ''}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export failed messages: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'failed_messages_export.xlsx');
+  a.download = resolvedName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+// Export failed messages for a specific session
+export async function exportFailedMessagesBySession({ session_id, adminEmail, lang, fileName }: { session_id: string; adminEmail: string; lang?: string; fileName?: string }): Promise<void> {
+  const langPart = lang ? `&lang=${encodeURIComponent(lang)}` : '';
+  const url = `${ADMIN_API2_BASE_URL}/admin/export_failed_messages_by_session?session_id=${encodeURIComponent(session_id)}${langPart}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to export failed messages by session: ${res.status}`);
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'failed_messages_export.xlsx');
+  a.download = resolvedName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
 export interface AddMemberParams {
   name: string;
   email: string;
@@ -502,4 +591,234 @@ export async function updateMemberRole({ id, role, adminEmail }: { id: string | 
   if (!res.ok) throw new Error(`You cannot modify your own role.`);
   const data = await res.json();
   return data.item || data;
+}
+
+// Azure QnA Management APIs
+export interface QnAPair {
+  id: string;
+  answer: string;
+  source: string;
+  questions: string[];
+  metadata?: Record<string, any>;
+  lastUpdated?: string;
+}
+
+export interface GetQnAsParams {
+  language?: string;
+  source?: string;
+  top?: number;
+  skip?: number;
+  search?: string;
+  adminEmail: string;
+}
+
+export interface GetQnAsResponse {
+  value: QnAPair[];
+  totalCount?: number;
+  skip?: number;
+  top?: number;
+  hasMore?: boolean;
+  nextLink?: string;
+}
+
+export async function getQnAs(params: GetQnAsParams & { cacheBust?: boolean }): Promise<GetQnAsResponse> {
+  const { language = 'en', source, top = 100, skip = 0, search, adminEmail, cacheBust = false } = params;
+  const sourceParam = source ? `&source=${encodeURIComponent(source)}` : '';
+  const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
+  // Add cache-busting timestamp to prevent stale data, especially on dev
+  const cacheBustParam = cacheBust ? `&_t=${Date.now()}` : '';
+  const url = `${API_BASE_URL}/admin/qna?language=${language}&top=${top}&skip=${skip}${sourceParam}${searchParam}${cacheBustParam}`;
+  
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'accept': 'application/json',
+        'x-admin-email': adminEmail,
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      },
+    });
+    
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ detail: `Failed to fetch QnAs: ${res.status}` }));
+      const errorDetail = error.detail || error.message || `Failed to fetch QnAs: ${res.status}`;
+      
+      // Check if error message contains network-related keywords
+      const errorLower = errorDetail.toLowerCase();
+      if (errorLower.includes('connection') || 
+          errorLower.includes('network') || 
+          errorLower.includes('failed to resolve') ||
+          errorLower.includes('getaddrinfo failed') ||
+          errorLower.includes('name resolution') ||
+          errorLower.includes('httpsconnectionpool') ||
+          errorLower.includes('max retries exceeded')) {
+        throw new Error('NETWORK_ERROR');
+      }
+      
+      throw new Error(errorDetail);
+    }
+    
+    return await res.json();
+  } catch (err: any) {
+    // Catch network errors from fetch itself (offline, DNS failure, etc.)
+    if (err instanceof TypeError && (err.message.includes('fetch') || err.message.includes('network') || err.message.includes('Failed to fetch'))) {
+      throw new Error('NETWORK_ERROR');
+    }
+    // Check if error message contains network-related keywords
+    const errorMessage = err.message || err.toString() || '';
+    const errorLower = errorMessage.toLowerCase();
+    if (errorLower.includes('connection') || 
+        errorLower.includes('network') || 
+        errorLower.includes('failed to resolve') ||
+        errorLower.includes('getaddrinfo failed') ||
+        errorLower.includes('name resolution') ||
+        errorLower.includes('httpsconnectionpool') ||
+        errorLower.includes('max retries exceeded') ||
+        errorMessage === 'NETWORK_ERROR') {
+      throw new Error('NETWORK_ERROR');
+    }
+    // Re-throw other errors
+    throw err;
+  }
+}
+
+export interface UpdateQnAParams {
+  qnaId: string;
+  language?: string;
+  questions?: string[];
+  answer?: string;
+  metadata?: Record<string, any>;
+  adminEmail: string;
+}
+
+export async function updateQnA(params: UpdateQnAParams): Promise<{ ok: boolean }> {
+  const { qnaId, language = 'en', questions, answer, metadata, adminEmail } = params;
+  const url = `${API_BASE_URL}/admin/qna/${encodeURIComponent(qnaId)}?language=${language}`;
+  
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      questions,
+      answer,
+      metadata,
+    }),
+  });
+  
+  if (!res.ok) {
+    let errorMessage = `Failed to update QnA: ${res.status}`;
+    try {
+      const error = await res.json();
+      // Handle Azure QnA error format: { error: { code, message, details: [...] } }
+      if (error.error) {
+        const details = error.error.details || [];
+        if (details.length > 0) {
+          // Extract the first detail message
+          errorMessage = details[0].message || error.error.message || errorMessage;
+        } else {
+          errorMessage = error.error.message || errorMessage;
+        }
+      } else if (error.detail) {
+        errorMessage = error.detail;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+    } catch (_) {
+      // If JSON parsing fails, use default message
+    }
+    const error = new Error(errorMessage) as Error & { status?: number; details?: any };
+    error.status = res.status;
+    throw error;
+  }
+  
+  return await res.json();
+}
+
+export interface AddQnAParams {
+  language?: string;
+  questions: string[];
+  answer: string;
+  source?: string;
+  metadata?: Record<string, any>;
+  adminEmail: string;
+}
+
+export async function addQnA(params: AddQnAParams): Promise<{ ok: boolean }> {
+  const { language = 'en', questions, answer, source, metadata, adminEmail } = params;
+  const url = `${API_BASE_URL}/admin/qna?language=${language}`;
+  
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      questions,
+      answer,
+      source,
+      metadata,
+    }),
+  });
+  
+  if (!res.ok) {
+    let errorMessage = `Failed to add QnA: ${res.status}`;
+    try {
+      const error = await res.json();
+      // Handle Azure QnA error format: { error: { code, message, details: [...] } }
+      if (error.error) {
+        const details = error.error.details || [];
+        if (details.length > 0) {
+          // Extract the first detail message
+          errorMessage = details[0].message || error.error.message || errorMessage;
+        } else {
+          errorMessage = error.error.message || errorMessage;
+        }
+      } else if (error.detail) {
+        errorMessage = error.detail;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+    } catch (_) {
+      // If JSON parsing fails, use default message
+    }
+    const error = new Error(errorMessage) as Error & { status?: number; details?: any };
+    error.status = res.status;
+    throw error;
+  }
+  
+  return await res.json();
+}
+
+export interface DeleteQnAParams {
+  qnaId: string;
+  language?: string;
+  adminEmail: string;
+}
+
+export async function deleteQnA(params: DeleteQnAParams): Promise<{ ok: boolean }> {
+  const { qnaId, language = 'en', adminEmail } = params;
+  const url = `${API_BASE_URL}/admin/qna/${encodeURIComponent(qnaId)}?language=${language}`;
+  
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to delete QnA: ${res.status}` }));
+    throw new Error(error.detail || `Failed to delete QnA: ${res.status}`);
+  }
+  
+  return await res.json();
 }

@@ -3,7 +3,7 @@ import SafeNavLink, { useSafeNavigate } from './SafeNavLink';
 import { Button } from '@/components/ui/button';
 import HRLogo from '@/assets/hr_logo.svg';
 import MenuToggle from '@/assets/Menu.svg';
-import { LayoutGrid, Users, Star, MessageCirclePlus  } from 'lucide-react';
+import { LayoutGrid, Users, Star, MessageCirclePlus, FileQuestion } from 'lucide-react';
 import { useTranslation } from '@/utils/translations';
 
 type Props = {
@@ -19,17 +19,29 @@ const AdminSidebar: React.FC<Props> = ({ isExpanded, onToggle, isMobile = false,
   const expanded = isMobile ? true : isExpanded;
   const { t } = useTranslation(selectedLanguage);
   const safeNavigate = useSafeNavigate();
+  
+  // Get user role to determine which nav items to show
+  const userRole = sessionStorage.getItem('userRole');
 
   const baseClass = isMobile
     ? 'fixed left-0 top-0 h-full z-50 w-[18rem] border-r border-gray-200 bg-white'
     : `h-full border-r border-gray-200 flex-shrink-0 bg-white transition-all duration-300 ease-in-out ${expanded ? 'w-[18rem]' : 'w-20'}`;
 
-  const nav = [
+  // Base navigation items available to all admin users
+  const baseNav = [
     { to: '/admin/dashboard', label: t('dashboard'), icon: LayoutGrid },
     { to: '/admin/users', label: t('users'), icon: Users },
     { to: '/admin/conversations', label: t('conversations'), icon: MessageCirclePlus },
     { to: '/admin/members', label: t('members'), icon: Star  },
   ];
+
+  // QNA Management - only for super_admin
+  const qnaNavItem = { to: '/admin/qna', label: t('qnaManagement'), icon: FileQuestion };
+
+  // Combine nav items based on role
+  const nav = userRole === 'super_admin' 
+    ? [...baseNav, qnaNavItem]
+    : baseNav;
 
   function Item({ to, label, Icon, collapsed, onClickNav }) {
     return (

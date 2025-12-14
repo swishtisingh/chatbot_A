@@ -35,6 +35,7 @@ import Sparkle from "@/assets/Sparkle.svg";
 import { apiService, createNewSession } from "@/services/apiService";
 import { useTranslation } from "@/utils/translations";
 import { useToast } from "@/hooks/use-toast";
+import { decodeHtml64 } from "@/utils/html64Decoder";
 
 interface ChatInterfaceProps {
   isExpanded: boolean;
@@ -132,7 +133,9 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
     const processMessageContent = (text) => {
       if (!text) return { content: '', isHtml: false };
 
-      let processed = text;
+      // Decode any HTML64/base64-wrapped content before further processing
+      const decoded = decodeHtml64(text);
+      let processed = decoded;
 
       // Remove surrounding quotes if present
       if (processed.startsWith('"') && processed.endsWith('"')) {
