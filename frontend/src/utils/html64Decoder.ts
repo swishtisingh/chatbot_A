@@ -7,6 +7,28 @@ export function decodeHtml64(rawAnswer: string): string {
     return "";
   }
 
+  // Best-effort base64 decoder. Returns decoded HTML/text when possible, otherwise null.
+  const tryDecodeBase64 = (b64: string): string | null => {
+    try {
+      const binaryString = atob(b64);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      const decoded = new TextDecoder("utf-8").decode(bytes);
+
+      // Only accept if it looks like HTML or decoded text (avoid mangling plain strings)
+      const htmlLike =
+        decoded.includes("<") ||
+        decoded.includes(">") ||
+        decoded.includes("&");
+      return htmlLike ? decoded : null;
+    } catch (e) {
+      console.error("Failed to decode base64:", e);
+      return null;
+    }
+  };
+
   // Remove surrounding quotes if present
   let processed = rawAnswer.trim().replace(/^["']|["']$/g, "");
 
@@ -14,16 +36,10 @@ export function decodeHtml64(rawAnswer: string): string {
   if (processed.startsWith("HTML64:")) {
     try {
       const b64Content = processed.substring(7).trim(); // Remove "HTML64:" prefix
-      // Decode base64 to binary string
-      const binaryString = atob(b64Content);
-      // Convert binary string to UTF-8
-      const bytes = new Uint8Array(binaryString.length);
-      for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
+      const decoded = tryDecodeBase64(b64Content);
+      if (decoded !== null) {
+        return decoded;
       }
-      // Decode UTF-8 bytes to string
-      const htmlStr = new TextDecoder('utf-8').decode(bytes);
-      return htmlStr;
     } catch (e) {
       console.error("Failed to decode HTML64:", e);
       // Fallback: try simple atob + decodeURIComponent
@@ -38,6 +54,19 @@ export function decodeHtml64(rawAnswer: string): string {
     }
   }
 
+  // Handle plain base64 answers without the HTML64 prefix
+  const base64Pattern = /^[A-Za-z0-9+/=\s]+$/;
+  if (
+    processed.length > 8 && // avoid very short strings
+    processed.length % 4 === 0 &&
+    base64Pattern.test(processed)
+  ) {
+    const decoded = tryDecodeBase64(processed);
+    if (decoded !== null) {
+      return decoded;
+    }
+  }
+
   // If it already contains HTML tags, return as-is
   if (processed.includes("<") && processed.includes(">")) {
     return processed;
@@ -46,4 +75,3 @@ export function decodeHtml64(rawAnswer: string): string {
   // Otherwise return trimmed plain text
   return processed.trim();
 }
-
