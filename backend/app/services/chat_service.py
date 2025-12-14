@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-import base64, logging, time, os
+import base64, logging, time, os, re
 from typing import Optional, Any, Dict
 from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import text
@@ -214,17 +214,17 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
                 except Exception:
                     ans_text = str(raw_answer)
             else:
-                ans_text = str(raw_answer)
+                ans_text = _maybe_decode_base64(str(raw_answer))
             conf = _coalesce_conf(ans_result)
             src = _normalize_source(ans_result.get("source"), ans_result)
         elif isinstance(ans_result, str):
-            ans_text = ans_result
+            ans_text = _maybe_decode_base64(ans_result)
             conf = 1.0 if ans_result.strip() and ans_result.strip() != "I do not have enough information." else 0.0
             src = "rag"
         elif isinstance(ans_result, list) and ans_result:
             try:
                 best = max(ans_result, key=lambda x: float(x.get("confidence", 0.0)))
-                ans_text = str(best.get("answer") or "")
+                ans_text = _maybe_decode_base64(str(best.get("answer") or ""))
                 conf = float(best.get("confidence") or 0)
                 src = _normalize_source(best.get("source"), best)
             except Exception:
@@ -574,3 +574,23 @@ __all__ = [
     "give_feedback",
     "get_history",
 ]
+def _maybe_decode_base64(val: str) -> str:
+    """
+    Decode Base64 answers if they look like encoded payloads.
+    Keeps original text if decoding fails or string is not valid Base64.
+    """
+    if not isinstance(val, str):
+        return val
+    s = val.strip()
+    if not s or len(s) % 4 != 0:
+        return val
+    if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", s):
+        return val
+    try:
+        decoded = base64.b64decode(s, validate=True).decode("utf-8", errors="replace")
+        # Heuristic: avoid returning binary noise
+        if decoded.count("\x00") == 0:
+            return decoded
+    except Exception:
+        pass
+    return val
