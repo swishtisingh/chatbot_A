@@ -97,10 +97,8 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
       container: [
         [{ 'header': [1, 2, 3, false] }],
         ['bold', 'italic', 'underline', 'strike'],
-        ['blockquote', 'code-block'],
         [{ 'list': 'ordered'}, { 'list': 'bullet' }],
         [{ 'script': 'sub'}, { 'script': 'super' }],
-        [{ 'indent': '-1'}, { 'indent': '+1' }],
         ['link'],
         [{ 'color': [] }, { 'background': [] }],
         [{ 'align': [] }],
@@ -112,10 +110,8 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
   const quillFormats = [
     'header',
     'bold', 'italic', 'underline', 'strike',
-    'blockquote', 'code-block',
     'list', 'bullet',
     'script',
-    'indent',
     'link',
     'color', 'background',
     'align'
