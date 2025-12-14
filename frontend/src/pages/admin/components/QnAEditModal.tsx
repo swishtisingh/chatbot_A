@@ -203,6 +203,74 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
     // Preserve all HTML content including tables
     valid_elements: '*[*]',
     extended_valid_elements: 'table[*],tr[*],td[*],th[*],tbody[*],thead[*],tfoot[*]',
+    // Link configuration - always open in new window (no option to choose)
+    default_link_target: '_blank',
+    link_default_protocol: 'https',
+    // Completely remove target selection from link dialog
+    link_target_list: false,
+    // Customize link dialog to hide target field completely
+    setup: (editor: any) => {
+      // Use multiple approaches to ensure target field is hidden
+      const hideTargetField = () => {
+        try {
+          const windows = editor.windowManager.getWindows();
+          if (windows && windows.length > 0) {
+            const dialog = windows[0];
+            const rootEl = dialog.getRootEl();
+            
+            // Method 1: Hide by label text (most reliable)
+            const formGroups = rootEl.querySelectorAll('.tox-form__group');
+            formGroups.forEach((group: Element) => {
+              const label = group.querySelector('label, .tox-label');
+              if (label) {
+                const labelText = label.textContent?.toLowerCase() || '';
+                if (labelText.includes('open link in') || 
+                    labelText.includes('target') ||
+                    labelText.includes('link target')) {
+                  (group as HTMLElement).style.display = 'none';
+                  (group as HTMLElement).setAttribute('hidden', 'true');
+                }
+              }
+            });
+            
+            // Method 2: Hide by field name/ID
+            const targetFields = rootEl.querySelectorAll(
+              'select[name="target"], #target, [name="target"], [data-name="target"], [data-alloy-name="target"]'
+            );
+            targetFields.forEach((field: Element) => {
+              const formGroup = (field as HTMLElement).closest('.tox-form__group');
+              if (formGroup) {
+                (formGroup as HTMLElement).style.display = 'none';
+                (formGroup as HTMLElement).setAttribute('hidden', 'true');
+              } else {
+                (field as HTMLElement).style.display = 'none';
+                (field as HTMLElement).setAttribute('hidden', 'true');
+              }
+            });
+          }
+        } catch (err) {
+          // Silently fail
+        }
+      };
+      
+      // Hide when link dialog opens
+      editor.on('ExecCommand', (e: any) => {
+        if (e.command === 'mceLink') {
+          setTimeout(hideTargetField, 50);
+          setTimeout(hideTargetField, 150);
+          setTimeout(hideTargetField, 300);
+        }
+      });
+      
+      // Also hide when dialog is shown
+      editor.on('OpenWindow', (e: any) => {
+        if (e.window && e.window.settings && e.window.settings.title && 
+            e.window.settings.title.toLowerCase().includes('link')) {
+          setTimeout(hideTargetField, 50);
+          setTimeout(hideTargetField, 150);
+        }
+      });
+    },
   };
 
   return (
@@ -273,15 +341,15 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              {t("answer")} <span className="text-red-500">*</span>
-            </label>
+                {t("answer")} <span className="text-red-500">*</span>
+              </label>
             <div className="border border-gray-200 rounded-md bg-white" style={{ minHeight: '300px' }}>
               <Editor
                 ref={editorRef}
                 onInit={(evt, editor) => {
                   editorRef.current = editor;
                 }}
-                value={answer}
+                  value={answer}
                 onEditorChange={(content) => {
                   setAnswer(content);
                 }}
