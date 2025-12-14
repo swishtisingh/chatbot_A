@@ -127,13 +127,21 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
   // TinyMCE configuration - using self-hosted TinyMCE (no API key required)
   // Note: For production, you can get a free development license key from https://www.tiny.cloud/
   // For now, using 'gpl' license type which allows free use under GPL license
-  const editorConfig = {
+  // Set language based on selectedLanguage prop - use useMemo to recreate config when language changes
+  const tinyMCELanguage = selectedLanguage === "Japanese" ? "ja" : "en";
+  
+  // Use useMemo to recreate editor config when language changes
+  const editorConfig = React.useMemo(() => ({
     height: 300,
     menubar: false,
+    language: tinyMCELanguage, // Set TinyMCE language to match app language
+    // Load language file from local public folder (no tracking prevention, no CORS issues)
+    language_url: `/langs/${tinyMCELanguage}.js`,
     plugins: [
       'advlist', 'autolink', 'lists', 'link', 'charmap',
       'anchor', 'searchreplace', 'visualblocks', 'code',
-      'insertdatetime', 'media', 'table', 'help', 'wordcount'
+      'insertdatetime', 'media', 'table', 'wordcount'
+      // Removed 'help' plugin to avoid language file loading errors
     ],
     toolbar: 'undo redo | formatselect | ' +
       'bold italic underline strikethrough | ' +
@@ -141,7 +149,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
       'alignleft aligncenter alignright alignjustify | ' +
       'bullist numlist | ' +
       'link table | ' +
-      'removeformat | help',
+      'removeformat',
     // Color options (built into TinyMCE core, no plugin needed)
     color_map: [
       '000000', 'Black',
@@ -271,7 +279,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
         }
       });
     },
-  };
+  }), [tinyMCELanguage]); // Recreate config when language changes
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-3 sm:p-4" style={{ overflow: 'visible' }}>
@@ -345,6 +353,7 @@ export default function QnAEditModal({ qna, onSave, onClose, selectedLanguage = 
               </label>
             <div className="border border-gray-200 rounded-md bg-white" style={{ minHeight: '300px' }}>
               <Editor
+                key={tinyMCELanguage} // Force re-render when language changes
                 ref={editorRef}
                 onInit={(evt, editor) => {
                   editorRef.current = editor;
