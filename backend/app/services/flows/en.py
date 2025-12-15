@@ -124,12 +124,22 @@ def build_faq_map_from_file():
     return qa
 
 
-try:
-    FLOW_DATA = build_flow_from_db()
-    FAQ_MAP = build_faq_map_from_db()
-except ProgrammingError:
-    FLOW_DATA = build_flow_from_file()
-    FAQ_MAP = build_faq_map_from_file()
+def _load_flow_and_faq():
+    """
+    Prefer DB data, but fall back to files when DB is unavailable or empty.
+    This allows button flow to work even if the DB has no English rows yet.
+    """
+    try:
+        flow = build_flow_from_db()
+        faq = build_faq_map_from_db()
+        if not flow or not faq:
+            raise ValueError("empty flow/faq, falling back to file")
+        return flow, faq
+    except Exception:
+        return build_flow_from_file(), build_faq_map_from_file()
+
+
+FLOW_DATA, FAQ_MAP = _load_flow_and_faq()
 
 
 # --- Flow handler class ---
