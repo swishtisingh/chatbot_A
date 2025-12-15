@@ -111,8 +111,8 @@ def build_faq_map_from_file():
     text_content = FAQ_MD.read_text(encoding="utf-8")
     blocks = re.split(r"\n-{3,}\s*\n", text_content)
     qa_map: Dict[str, str] = {}
-    q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)(?=\\n\\*\\*Q:|\\n\\*\\*A:|$)", re.DOTALL)
-    a_pattern = re.compile(r"\\*\\*A:\\*\\*\\s*(.+?)(?=\\n-{3,}\\s*\\n|$)", re.DOTALL)
+    q_pattern = re.compile(r"\*\*Q:\*\*\s*(.+?)(?=\n\*\*Q:|\n\*\*A:|$)", re.DOTALL)
+    a_pattern = re.compile(r"\*\*A:\*\*\s*(.+?)(?=\n-{3,}\s*\n|$)", re.DOTALL)
 
     for blk in blocks:
         q_matches = q_pattern.findall(blk)
@@ -128,12 +128,54 @@ def build_faq_map_from_file():
     return qa_map
 
 
-try:
-    FLOW_DATA = build_flow_from_db()
-    FAQ_MAP = build_faq_map_from_db()
-except ProgrammingError:
-    FLOW_DATA = build_flow_from_file()
-    FAQ_MAP = build_faq_map_from_file()
+def _load_flow_and_faq():
+    """
+    Prefer DB data, but merge in file-based entries for anything missing.
+    If DB is empty or unavailable, fall back to file.
+    """
+    flow_db = faq_db = None
+    try:
+        flow_db = build_flow_from_db()
+        faq_db = build_faq_map_from_db()
+    except Exception:
+        flow_db = faq_db = None
+
+    try:
+        flow_file = build_flow_from_file()
+    except Exception:
+        flow_file = []
+    try:
+        faq_file = build_faq_map_from_file()
+    except Exception:
+        faq_file = {}
+
+    # Start with DB data if present.
+    flow = list(flow_db or [])
+    faq = dict(faq_db or {})
+
+    # Merge missing flow entries from file (by category + subcategory).
+    if flow_file:
+        existing_keys = {(item.get("category"), item.get("sub_category")) for item in flow}
+        for item in flow_file:
+            key = (item.get("category"), item.get("sub_category"))
+            if key not in existing_keys:
+                flow.append(item)
+
+    # Merge FAQ entries; keep DB answers if present.
+    if faq_file:
+        for q, a in faq_file.items():
+            faq.setdefault(q, a)
+
+    # If still empty, fall back to file entirely.
+    if not flow and flow_file:
+        flow = flow_file
+    if not faq and faq_file:
+        faq = faq_file
+
+    return flow, faq
+
+
+FLOW_DATA, FAQ_MAP = _load_flow_and_faq()
 
 
 # --- Flow handler class ---
