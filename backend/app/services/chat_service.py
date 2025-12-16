@@ -60,7 +60,6 @@ FALLBACK_PHRASES_JA = [
     "質問の内容を理解することができず、申し訳ありません。違う言い回しでご検索いただくか、キーワードを入力後候補リストから選択ください",
 ]
 
-CONFIDENCE_THRESHOLD_FAILED = 0.5
 _LOG_BODY_LIMIT = 800
 CQA_MIN_CONFIDENCE = float(os.getenv("CQA_CONFIDENCE_THRESHOLD", "0.4"))
 USE_QNA_SUGGEST = SUGGEST_SOURCE == "qna"
@@ -68,8 +67,6 @@ USE_QNA_SUGGEST = SUGGEST_SOURCE == "qna"
 
 def _is_fallback_answer(answer: str, confidence: float) -> bool:
     if not answer or not answer.strip():
-        return True
-    if confidence < CONFIDENCE_THRESHOLD_FAILED:
         return True
     answer_lower = answer.lower()
     for phrase in FALLBACK_PHRASES_EN:
