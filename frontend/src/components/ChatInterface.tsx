@@ -1223,7 +1223,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             text-decoration: none;
           }
           .message-html-content a:visited {
-            color: #7c3aed;
+            color: #3b82f6;
           }
           /* Handle nested paragraphs */
           .message-html-content p p {
