@@ -1,14 +1,879 @@
 import os, requests, time, re, logging, base64
 from typing import Any, Dict, List, Optional
+from io import BytesIO
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
+try:
+    from openpyxl import load_workbook
+    from openpyxl.cell.cell import Cell
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.utils import get_column_letter
+    # Try to import InlineFont for better font detection
+    try:
+        from openpyxl.cell.rich_text import InlineFont
+    except ImportError:
+        InlineFont = None
+except ImportError:
+    load_workbook = None
+    Cell = None
+    CellRichText = None
+    TextBlock = None
+    InlineFont = None
+    get_column_letter = None
 
 
 class QnAError(RuntimeError):
     pass
 
 
+def _is_base64_encoded(text: str) -> bool:
+    """
+    Check if a string is base64 encoded.
+    
+    Args:
+        text: The string to check
+    
+    Returns:
+        True if the string appears to be base64 encoded
+    """
+    if not text:
+        return False
+    
+    try:
+        # Base64 strings typically contain only A-Z, a-z, 0-9, +, /, and = (padding)
+        # They are usually longer and don't contain spaces (unless it's a multi-line base64)
+        import re
+        base64_pattern = re.compile(r'^[A-Za-z0-9+/]+=*$')
+        # Check if it's a valid base64 string (no spaces, only base64 chars)
+        if ' ' in text or '\n' in text:
+            return False
+        # Check if it matches base64 pattern and is reasonably long
+        if len(text) > 20 and base64_pattern.match(text):
+            # Try to decode it to verify
+            try:
+                base64.b64decode(text)
+                return True
+            except Exception:
+                return False
+        return False
+    except Exception:
+        return False
+
+
+def _add_answer_prefix(answer: str, is_base64: bool = False) -> str:
+    """
+    Add hardcoded prefix to answer before storing to Azure QnA.
+    
+    Args:
+        answer: The answer text (HTML)
+        is_base64: Not used - kept for backward compatibility
+    
+    Returns:
+        Answer with prefix added (if not already present)
+        Format: prefix + <br> + answer (both as HTML, will be encoded together)
+    """
+    prefix = "<b>Q) {{input.text}}</b>"
+    
+    # Check if prefix already exists
+    answer_stripped = answer.strip()
+    prefix_stripped = prefix.strip()
+    
+    if answer_stripped.startswith(prefix_stripped):
+        return answer
+    
+    # Add prefix with line break - HTML tags will handle spacing
+    return prefix + "<br>" + answer
+
+
+def _rgb_to_hex(color_value) -> Optional[str]:
+    """
+    Convert openpyxl color to hex string.
+    
+    Args:
+        color_value: openpyxl color object (RGB, Theme, or Indexed)
+    
+    Returns:
+        Hex color string (e.g., "#FF0000") or None
+    """
+    if color_value is None:
+        return None
+    
+    try:
+        # Handle RGB color
+        if hasattr(color_value, 'rgb') and color_value.rgb:
+            rgb = color_value.rgb
+            # Remove alpha if present (first 2 chars)
+            if len(rgb) == 8:
+                rgb = rgb[2:]
+            return f"#{rgb}"
+        
+        # Handle theme colors (convert to approximate RGB)
+        if hasattr(color_value, 'theme') and color_value.theme is not None:
+            # Theme colors are tricky - return None for now
+            return None
+        
+        # Handle indexed colors
+        if hasattr(color_value, 'indexed') and color_value.indexed is not None:
+            # Common indexed colors mapping
+            indexed_colors = {
+                1: "#000000",  # Black
+                2: "#FFFFFF",  # White
+                3: "#FF0000",  # Red
+                4: "#00FF00",  # Green
+                5: "#0000FF",  # Blue
+            }
+            return indexed_colors.get(color_value.indexed)
+    except Exception:
+        pass
+    
+    return None
+
+
+def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=None, cell_coord: str = None, excel_data: bytes = None) -> str:
+    """
+    Convert Excel cell formatting to HTML.
+    
+    Handles:
+    - Bold, italic, underline
+    - Font colors
+    - Hyperlinks
+    - Rich text runs (inline formatting)
+    - Plain text (wraps in <p> tag)
+    
+    Args:
+        cell: openpyxl Cell object
+        default_text: Fallback text if cell is None or empty
+        worksheet: openpyxl Worksheet object (for XML access)
+        cell_coord: Cell coordinate string (e.g., "B2")
+        excel_data: Original Excel file bytes (for fallback ZIP access)
+    
+    Returns:
+        HTML string with formatting preserved
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    # Get cell coordinates for logging
+    cell_coord = f"{cell.coordinate}" if cell else "None"
+    
+    if cell is None:
+        logger.debug(f"[Excel HTML Converter] Cell is None, using default text: '{default_text[:50]}...'")
+        return f"<p>{default_text}</p>" if default_text else ""
+    
+    # Helper function to process rich text runs
+    def process_rich_text_runs(runs, source_name: str = "unknown"):
+        """Process rich text runs and convert to HTML."""
+        html_parts = []
+        logger.debug(f"[Excel HTML Converter] Processing {len(runs)} rich text runs from {source_name}")
+        
+        for idx, run in enumerate(runs):
+            run_info = {"index": idx, "type": type(run).__name__}
+            
+            if isinstance(run, str):
+                logger.debug(f"[Excel HTML Converter] Run {idx}: Plain string '{run[:30]}...'")
+                html_parts.append(run)
+            elif isinstance(run, TextBlock):
+                # TextBlock with formatting
+                text = run.text if hasattr(run, 'text') else str(run)
+                run_info["text"] = text[:30] if text else ""
+                tags = []
+                
+                # Check formatting - TextBlock has font attribute
+                if hasattr(run, 'font') and run.font:
+                    font = run.font
+                    run_info["has_font"] = True
+                    run_info["font_type"] = type(font).__name__
+                    
+                    # Check if font is InlineFont or regular Font
+                    if hasattr(font, 'bold') and font.bold:
+                        tags.append('b')
+                        run_info["bold"] = True
+                    if hasattr(font, 'italic') and font.italic:
+                        tags.append('i')
+                        run_info["italic"] = True
+                    if hasattr(font, 'underline') and font.underline:
+                        tags.append('u')
+                        run_info["underline"] = True
+                    
+                    # Handle color
+                    if hasattr(font, 'color'):
+                        color_hex = _rgb_to_hex(font.color)
+                        if color_hex:
+                            text = f'<span style="color: {color_hex}">{text}</span>'
+                            run_info["color"] = color_hex
+                else:
+                    run_info["has_font"] = False
+                    logger.debug(f"[Excel HTML Converter] Run {idx}: No font attribute on TextBlock")
+                
+                # Apply tags (bold, italic, underline) - innermost to outermost
+                for tag in tags:
+                    text = f"<{tag}>{text}</{tag}>"
+                
+                logger.debug(f"[Excel HTML Converter] Run {idx} (TextBlock) processed: {run_info}")
+                html_parts.append(text)
+            elif hasattr(run, 'text'):
+                # RichText run with formatting (other types)
+                text = run.text
+                run_info["text"] = text[:30] if text else ""
+                tags = []
+                
+                # Check formatting
+                if hasattr(run, 'font') and run.font:
+                    font = run.font
+                    run_info["has_font"] = True
+                    run_info["font_type"] = type(font).__name__
+                    
+                    if hasattr(font, 'bold') and font.bold:
+                        tags.append('b')
+                        run_info["bold"] = True
+                    if hasattr(font, 'italic') and font.italic:
+                        tags.append('i')
+                        run_info["italic"] = True
+                    if hasattr(font, 'underline') and font.underline:
+                        tags.append('u')
+                        run_info["underline"] = True
+                    
+                    # Handle color
+                    if hasattr(font, 'color'):
+                        color_hex = _rgb_to_hex(font.color)
+                        if color_hex:
+                            text = f'<span style="color: {color_hex}">{text}</span>'
+                            run_info["color"] = color_hex
+                else:
+                    run_info["has_font"] = False
+                    logger.debug(f"[Excel HTML Converter] Run {idx}: No font attribute")
+                
+                # Apply tags (bold, italic, underline) - innermost to outermost
+                for tag in tags:
+                    text = f"<{tag}>{text}</{tag}>"
+                
+                logger.debug(f"[Excel HTML Converter] Run {idx} processed: {run_info}")
+                html_parts.append(text)
+            else:
+                logger.warning(f"[Excel HTML Converter] Run {idx}: Unknown type {type(run)}, attributes: {dir(run)}, converting to string")
+                html_parts.append(str(run))
+        
+        result = "".join(html_parts)
+        logger.debug(f"[Excel HTML Converter] Rich text processing result: '{result[:100]}...'")
+        return result
+    
+    # CRITICAL: Check rich_text FIRST before accessing cell.value
+    # Accessing cell.value might convert rich text to plain string
+    # PRIORITY 1: Try to access cell's XML element directly for rich text
+    # Excel stores inline formatting in <is> (inline string) with <r> (run) elements
+    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Checking cell XML element for rich text FIRST...")
+    
+    # Try to access worksheet XML directly to find the cell's XML element
+    cell_element = None
+    ns = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    
+    # Method 1: Try cell._element (might not exist)
+    if hasattr(cell, '_element'):
+        cell_element = cell._element
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found cell._element")
+    
+    # Method 2: Access worksheet's XML tree directly (_tree attribute)
+    if cell_element is None and worksheet is not None:
+        try:
+            # Access worksheet's internal XML tree
+            if hasattr(worksheet, '_tree'):
+                tree = worksheet._tree
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found worksheet._tree, searching for cell...")
+                # Find the cell element by coordinate in the XML tree
+                # Search for <c r="B2"> elements
+                cell_elements = tree.findall(f'.//{ns}c[@r="{cell_coord}"]')
+                if cell_elements:
+                    cell_element = cell_elements[0]
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found cell element in worksheet._tree!")
+                else:
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Cell not found in worksheet._tree by coordinate")
+            else:
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: worksheet._tree does not exist")
+        except Exception as ws_err:
+            logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error accessing worksheet._tree: {ws_err}")
+    
+    # Method 3: Access workbook archive directly to read worksheet XML
+    if cell_element is None and worksheet is not None:
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Entering Method 3: Archive access")
+        try:
+            workbook = worksheet.parent
+            if workbook is None:
+                logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: worksheet.parent is None")
+            else:
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: worksheet.parent type: {type(workbook).__name__}")
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: workbook attributes: {[attr for attr in dir(workbook) if not attr.startswith('__')][:10]}")
+                
+                # Try different ways to access the archive
+                archive = None
+                archive_source = None
+                
+                # Method 3a: Try workbook.archive
+                if hasattr(workbook, 'archive'):
+                    archive = workbook.archive
+                    archive_source = "workbook.archive"
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found archive via workbook.archive, type: {type(archive).__name__}")
+                
+                # Method 3b: Try workbook._archive (private attribute)
+                elif hasattr(workbook, '_archive'):
+                    archive = workbook._archive
+                    archive_source = "workbook._archive"
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found archive via workbook._archive, type: {type(archive).__name__}")
+                
+                # Method 3c: Try to get archive from workbook's file source
+                elif hasattr(workbook, '_archive') or hasattr(workbook, 'read_only'):
+                    # If workbook was loaded from file, try to reopen as ZIP
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: workbook.archive not found, checking workbook file source...")
+                    # We'll handle this in the fallback below
+                
+                if archive is None:
+                    logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: workbook.archive does not exist. Available attributes: {[a for a in dir(workbook) if 'arch' in a.lower() or 'zip' in a.lower()]}")
+                    # Fallback: Try to access the original file bytes if available
+                    if excel_data is not None:
+                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Attempting direct ZIP access from excel_data ({len(excel_data)} bytes)...")
+                        try:
+                            import zipfile
+                            from xml.etree import ElementTree as ET
+                            
+                            # Open Excel file as ZIP archive
+                            with zipfile.ZipFile(BytesIO(excel_data), 'r') as zip_archive:
+                                # Find worksheet files
+                                worksheet_files = [f for f in zip_archive.namelist() if 'worksheets/sheet' in f and f.endswith('.xml')]
+                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(worksheet_files)} worksheet files in ZIP: {worksheet_files}")
+                                
+                                # Determine which worksheet file to use
+                                # Try to match by worksheet title or use first active sheet
+                                target_ws_file = None
+                                if worksheet and hasattr(worksheet, 'title'):
+                                    # Try to find by matching sheet name in workbook.xml
+                                    try:
+                                        workbook_xml = zip_archive.read('xl/workbook.xml')
+                                        workbook_tree = ET.fromstring(workbook_xml)
+                                        # Find sheet with matching name
+                                        ns_wb = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+                                        sheets = workbook_tree.findall(f'.//{ns_wb}sheet')
+                                        for idx, sheet_elem in enumerate(sheets):
+                                            if sheet_elem.get('name') == worksheet.title:
+                                                target_ws_file = worksheet_files[idx] if idx < len(worksheet_files) else None
+                                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Matched worksheet '{worksheet.title}' to file: {target_ws_file}")
+                                                break
+                                    except Exception as wb_xml_err:
+                                        logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error reading workbook.xml: {wb_xml_err}")
+                                
+                                # Fallback to first worksheet if no match
+                                if not target_ws_file and worksheet_files:
+                                    target_ws_file = worksheet_files[0]
+                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Using first worksheet file: {target_ws_file}")
+                                
+                                if target_ws_file:
+                                    xml_content = zip_archive.read(target_ws_file)
+                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Read {len(xml_content)} bytes from {target_ws_file}")
+                                    
+                                    tree = ET.fromstring(xml_content)
+                                    
+                                    # Find the cell element by coordinate
+                                    cell_elements = tree.findall(f'.//{ns}c[@r="{cell_coord}"]')
+                                    if cell_elements:
+                                        cell_element = cell_elements[0]
+                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found cell element via direct ZIP access!")
+                                    else:
+                                        # Try searching all cells
+                                        all_cells = tree.findall(f'.//{ns}c')
+                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(all_cells)} total cells in XML")
+                                        for c_elem in all_cells:
+                                            if c_elem.get('r') == cell_coord:
+                                                cell_element = c_elem
+                                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found cell by iterating through all cells (ZIP)!")
+                                                break
+                        except Exception as zip_err:
+                            logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error in direct ZIP access: {type(zip_err).__name__}: {zip_err}", exc_info=True)
+                    else:
+                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: excel_data not provided, cannot use direct ZIP fallback")
+                else:
+                    # Get worksheet filename - openpyxl stores worksheets as xl/worksheets/sheet{N}.xml
+                    # We need to find which sheet file corresponds to this worksheet
+                    worksheet_index = None
+                    try:
+                        # Try to get worksheet index from workbook
+                        worksheet_index = workbook.worksheets.index(worksheet) + 1
+                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Worksheet index determined: {worksheet_index}")
+                    except (ValueError, AttributeError) as idx_err:
+                        logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error getting worksheet index via index(): {idx_err}")
+                        # Fallback: try to match by title
+                        try:
+                            for idx, ws in enumerate(workbook.worksheets):
+                                if ws == worksheet:
+                                    worksheet_index = idx + 1
+                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Worksheet index determined via enumeration: {worksheet_index}")
+                                    break
+                        except Exception as enum_err:
+                            logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error enumerating worksheets: {enum_err}")
+                    
+                    if worksheet_index:
+                        ws_filename = f"xl/worksheets/sheet{worksheet_index}.xml"
+                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Looking for worksheet XML: {ws_filename}")
+                        
+                        # List available files in archive for debugging
+                        try:
+                            archive_files = archive.namelist()
+                            worksheet_files = [f for f in archive_files if 'worksheets' in f]
+                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Archive contains {len(archive_files)} files, {len(worksheet_files)} worksheet files: {worksheet_files[:5]}")
+                        except Exception as list_err:
+                            logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error listing archive files: {list_err}")
+                        
+                        if ws_filename in archive.namelist():
+                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found worksheet XML in archive: {ws_filename}")
+                            # Read and parse the XML
+                            from xml.etree import ElementTree as ET
+                            xml_content = archive.read(ws_filename)
+                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Read {len(xml_content)} bytes from worksheet XML")
+                            
+                            # Parse XML
+                            tree = ET.fromstring(xml_content)
+                            
+                            # Find the cell element by coordinate
+                            cell_elements = tree.findall(f'.//{ns}c[@r="{cell_coord}"]')
+                            if cell_elements:
+                                cell_element = cell_elements[0]
+                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found cell element in archive XML!")
+                            else:
+                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Cell not found in archive XML by coordinate {cell_coord}")
+                                # Try alternative: search all cells and match by coordinate
+                                all_cells = tree.findall(f'.//{ns}c')
+                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(all_cells)} total cells in XML")
+                                for c_elem in all_cells:
+                                    if c_elem.get('r') == cell_coord:
+                                        cell_element = c_elem
+                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found cell by iterating through all cells!")
+                                        break
+                        else:
+                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Worksheet XML file '{ws_filename}' not found in archive. Available worksheet files: {[f for f in archive.namelist() if 'worksheets' in f][:5]}")
+                    else:
+                        logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Could not determine worksheet index")
+        except Exception as archive_err:
+            logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error accessing workbook archive: {type(archive_err).__name__}: {archive_err}", exc_info=True)
+    
+    # Process XML if we found it
+    if cell_element is not None:
+        try:
+            # Check for <is> (inline string) element which contains rich text
+            is_elements = cell_element.findall(f'.//{ns}is')
+            if is_elements:
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(is_elements)} <is> (inline string) elements in XML")
+                # Process <r> (run) elements within <is>
+                html_parts = []
+                for is_elem in is_elements:
+                    runs = is_elem.findall(f'.//{ns}r')
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(runs)} <r> (run) elements")
+                    for run_idx, run_elem in enumerate(runs):
+                        # Get text from <t> element
+                        t_elem = run_elem.find(f'.//{ns}t')
+                        if t_elem is not None:
+                            run_text = t_elem.text or ""
+                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: text='{run_text[:30]}...'")
+                            
+                            # Check for <rPr> (run properties) which contains formatting
+                            rpr_elem = run_elem.find(f'.//{ns}rPr')
+                            tags = []
+                            if rpr_elem is not None:
+                                # Check for bold
+                                bold_elem = rpr_elem.find(f'.//{ns}b')
+                                if bold_elem is not None:
+                                    tags.append('b')
+                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Found bold formatting")
+                                
+                                # Check for italic
+                                italic_elem = rpr_elem.find(f'.//{ns}i')
+                                if italic_elem is not None:
+                                    tags.append('i')
+                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Found italic formatting")
+                                
+                                # Check for underline
+                                underline_elem = rpr_elem.find(f'.//{ns}u')
+                                if underline_elem is not None:
+                                    tags.append('u')
+                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Found underline formatting")
+                                
+                                # Check for color
+                                color_elem = rpr_elem.find(f'.//{ns}color')
+                                if color_elem is not None:
+                                    rgb_attr = color_elem.get('rgb')
+                                    if rgb_attr:
+                                        color_hex = f"#{rgb_attr}" if not rgb_attr.startswith('#') else rgb_attr
+                                        run_text = f'<span style="color: {color_hex}">{run_text}</span>'
+                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Found color {color_hex}")
+                            
+                            # Apply formatting tags
+                            for tag in tags:
+                                run_text = f"<{tag}>{run_text}</{tag}>"
+                            
+                            html_parts.append(run_text)
+                
+                if html_parts:
+                    html_result = "".join(html_parts)
+                    final_html = f"<p>{html_result}</p>"
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML rich text converted to HTML: '{final_html[:100]}...'")
+                    return final_html
+                else:
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML <is> elements found but no runs processed")
+            else:
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: No <is> (inline string) elements found in XML")
+            
+            # Check for shared string reference (<v t="s">)
+            # Excel uses shared strings for cells with inline formatting
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Checking for shared string reference (<v t='s'>)...")
+            v_elements = cell_element.findall(f'.//{ns}v')
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(v_elements)} <v> elements in cell")
+            
+            # Also check direct children for <v> element
+            direct_v_elements = [child for child in cell_element if child.tag.endswith('}v')]
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(direct_v_elements)} direct <v> child elements")
+            
+            # Combine both searches
+            all_v_elements = list(v_elements) + [v for v in direct_v_elements if v not in v_elements]
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Total <v> elements to check: {len(all_v_elements)}")
+            
+            # Log cell element structure for debugging
+            cell_tag = cell_element.tag
+            cell_children = [child.tag for child in cell_element]
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Cell element tag: {cell_tag}, children: {cell_children[:5]}")
+            
+            for v_idx, v_elem in enumerate(all_v_elements):
+                v_type = v_elem.get('t')
+                v_text = v_elem.text if v_elem.text else ""
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: <v> element {v_idx}: t='{v_type}', text='{v_text[:50]}...'")
+                
+                # Check if this is a shared string reference
+                # Excel uses t="s" to indicate shared string, but sometimes the attribute is missing
+                # If the value is numeric and sharedStrings.xml exists, treat it as shared string index
+                is_shared_string = False
+                if v_type == 's':  # Explicit shared string type
+                    is_shared_string = True
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: <v> element {v_idx} is a shared string (t='s')!")
+                elif v_text and v_text.strip().isdigit() and excel_data is not None:
+                    # Check if sharedStrings.xml exists - if so, numeric value might be shared string index
+                    try:
+                        import zipfile
+                        with zipfile.ZipFile(BytesIO(excel_data), 'r') as check_zip:
+                            if 'xl/sharedStrings.xml' in check_zip.namelist():
+                                is_shared_string = True
+                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: <v> element {v_idx} appears to be shared string (numeric value '{v_text}', sharedStrings.xml exists)")
+                    except:
+                        pass
+                
+                if is_shared_string:
+                    try:
+                        shared_string_index = int(v_text.strip()) if v_text.strip() else None
+                        if shared_string_index is not None:
+                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found shared string reference: index={shared_string_index}")
+                            
+                            # Read shared strings XML from ZIP archive
+                            if excel_data is not None:
+                                try:
+                                    import zipfile
+                                    from xml.etree import ElementTree as ET
+                                    
+                                    with zipfile.ZipFile(BytesIO(excel_data), 'r') as zip_archive:
+                                        # Check if sharedStrings.xml exists
+                                        if 'xl/sharedStrings.xml' in zip_archive.namelist():
+                                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Reading shared strings XML...")
+                                            shared_strings_xml = zip_archive.read('xl/sharedStrings.xml')
+                                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Read {len(shared_strings_xml)} bytes from sharedStrings.xml")
+                                            
+                                            # Parse shared strings XML
+                                            sst_tree = ET.fromstring(shared_strings_xml)
+                                            
+                                            # Find all <si> (shared string item) elements
+                                            si_elements = sst_tree.findall(f'.//{ns}si')
+                                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(si_elements)} shared string items")
+                                            
+                                            # Get the specific shared string by index
+                                            if shared_string_index < len(si_elements):
+                                                si_elem = si_elements[shared_string_index]
+                                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found shared string item at index {shared_string_index}")
+                                                
+                                                # Process <r> (run) elements within the shared string
+                                                runs = si_elem.findall(f'.//{ns}r')
+                                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(runs)} <r> (run) elements in shared string")
+                                                
+                                                if runs:
+                                                    html_parts = []
+                                                    for run_idx, run_elem in enumerate(runs):
+                                                        # Get text from <t> element
+                                                        t_elem = run_elem.find(f'.//{ns}t')
+                                                        if t_elem is not None:
+                                                            run_text = t_elem.text or ""
+                                                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared String Run {run_idx}: text='{run_text[:30]}...'")
+                                                            
+                                                            # Check for <rPr> (run properties) which contains formatting
+                                                            rpr_elem = run_elem.find(f'.//{ns}rPr')
+                                                            tags = []
+                                                            if rpr_elem is not None:
+                                                                # Check for bold
+                                                                bold_elem = rpr_elem.find(f'.//{ns}b')
+                                                                if bold_elem is not None:
+                                                                    tags.append('b')
+                                                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared String Run {run_idx}: Found bold formatting")
+                                                                
+                                                                # Check for italic
+                                                                italic_elem = rpr_elem.find(f'.//{ns}i')
+                                                                if italic_elem is not None:
+                                                                    tags.append('i')
+                                                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared String Run {run_idx}: Found italic formatting")
+                                                                
+                                                                # Check for underline
+                                                                underline_elem = rpr_elem.find(f'.//{ns}u')
+                                                                if underline_elem is not None:
+                                                                    tags.append('u')
+                                                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared String Run {run_idx}: Found underline formatting")
+                                                                
+                                                                # Check for color
+                                                                color_elem = rpr_elem.find(f'.//{ns}color')
+                                                                if color_elem is not None:
+                                                                    rgb_attr = color_elem.get('rgb')
+                                                                    if rgb_attr:
+                                                                        color_hex = f"#{rgb_attr}" if not rgb_attr.startswith('#') else rgb_attr
+                                                                        run_text = f'<span style="color: {color_hex}">{run_text}</span>'
+                                                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared String Run {run_idx}: Found color {color_hex}")
+                                                            
+                                                            # Apply formatting tags
+                                                            for tag in tags:
+                                                                run_text = f"<{tag}>{run_text}</{tag}>"
+                                                            
+                                                            html_parts.append(run_text)
+                                                    
+                                                    if html_parts:
+                                                        html_result = "".join(html_parts)
+                                                        final_html = f"<p>{html_result}</p>"
+                                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared string rich text converted to HTML: '{final_html[:100]}...'")
+                                                        return final_html
+                                                    else:
+                                                        logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Shared string found but no runs processed")
+                                                else:
+                                                    # Shared string might have plain text without runs
+                                                    # Check for direct <t> element
+                                                    t_elem = si_elem.find(f'.//{ns}t')
+                                                    if t_elem is not None:
+                                                        plain_text = t_elem.text or ""
+                                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared string has plain text (no runs): '{plain_text[:50]}...'")
+                                                        
+                                                        # Apply cell-level formatting if available (for fully formatted cells)
+                                                        # Check cell font properties for bold, italic, underline, color
+                                                        html_result = plain_text
+                                                        has_formatting = False
+                                                        
+                                                        if cell and hasattr(cell, 'font') and cell.font:
+                                                            font = cell.font
+                                                            font_info = {}
+                                                            
+                                                            if font.bold:
+                                                                html_result = f"<b>{html_result}</b>"
+                                                                has_formatting = True
+                                                                font_info["bold"] = True
+                                                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Applied cell-level bold formatting to shared string")
+                                                            
+                                                            if font.italic:
+                                                                html_result = f"<i>{html_result}</i>"
+                                                                has_formatting = True
+                                                                font_info["italic"] = True
+                                                            
+                                                            if font.underline:
+                                                                html_result = f"<u>{html_result}</u>"
+                                                                has_formatting = True
+                                                                font_info["underline"] = True
+                                                            
+                                                            color_hex = _rgb_to_hex(font.color)
+                                                            if color_hex:
+                                                                html_result = f'<span style="color: {color_hex}">{html_result}</span>'
+                                                                has_formatting = True
+                                                                font_info["color"] = color_hex
+                                                            
+                                                            if font_info:
+                                                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Applied cell-level formatting to shared string: {font_info}")
+                                                        
+                                                        # Wrap in <p> tag if no formatting, otherwise return as-is
+                                                        if not has_formatting:
+                                                            html_result = f"<p>{html_result}</p>"
+                                                        
+                                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared string with cell-level formatting: '{html_result[:100]}...'")
+                                                        return html_result
+                                            else:
+                                                logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Shared string index {shared_string_index} out of range (max: {len(si_elements) - 1})")
+                                        else:
+                                            logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: sharedStrings.xml not found in ZIP archive")
+                                except Exception as shared_str_err:
+                                    logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error processing shared string: {type(shared_str_err).__name__}: {shared_str_err}", exc_info=True)
+                            else:
+                                logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: excel_data not available for shared string processing")
+                    except (ValueError, TypeError) as idx_err:
+                        logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error parsing shared string index: {idx_err}")
+        except Exception as xml_err:
+            logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error processing cell XML: {xml_err}", exc_info=True)
+    else:
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Could not access cell XML element (tried cell._element, worksheet._tree, and workbook archive)")
+    
+    # PRIORITY 2: Check for rich text runs using cell.rich_text property
+    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Checking cell.rich_text property...")
+    try:
+        rich_text_attr = cell.rich_text
+        rich_text_len = len(rich_text_attr) if rich_text_attr else 0
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell.rich_text exists, length={rich_text_len}, type={type(rich_text_attr).__name__}")
+        
+        if rich_text_attr and len(rich_text_attr) > 0:
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found rich_text with {rich_text_len} runs - processing...")
+            # Log details of each run
+            for i, run in enumerate(rich_text_attr):
+                run_type = type(run).__name__
+                run_text = getattr(run, 'text', str(run))[:30] if hasattr(run, 'text') else str(run)[:30]
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Run {i}: type={run_type}, text='{run_text}...', has_font={hasattr(run, 'font')}")
+                if hasattr(run, 'font') and run.font:
+                    font = run.font
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Run {i} font: bold={getattr(font, 'bold', None)}, italic={getattr(font, 'italic', None)}, underline={getattr(font, 'underline', None)}")
+            
+            html_result = process_rich_text_runs(rich_text_attr, "cell.rich_text")
+            if html_result:
+                final_html = f"<p>{html_result}</p>"
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Rich text converted to HTML: '{final_html[:100]}...'")
+                return final_html
+            else:
+                logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Rich text processing returned empty result")
+        else:
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell.rich_text is empty or None (len={rich_text_len})")
+    except AttributeError:
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell.rich_text property does not exist")
+    except Exception as e:
+        logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error accessing cell.rich_text: {e}")
+    
+    # PRIORITY 2: Check for rich text runs using cell.rich_text property
+    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Checking cell.rich_text property...")
+    try:
+        rich_text_attr = cell.rich_text
+        rich_text_len = len(rich_text_attr) if rich_text_attr else 0
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell.rich_text exists, length={rich_text_len}, type={type(rich_text_attr).__name__}")
+        
+        if rich_text_attr and len(rich_text_attr) > 0:
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found rich_text with {rich_text_len} runs - processing...")
+            # Log details of each run
+            for i, run in enumerate(rich_text_attr):
+                run_type = type(run).__name__
+                run_text = getattr(run, 'text', str(run))[:30] if hasattr(run, 'text') else str(run)[:30]
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Run {i}: type={run_type}, text='{run_text}...', has_font={hasattr(run, 'font')}")
+                if hasattr(run, 'font') and run.font:
+                    font = run.font
+                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Run {i} font: bold={getattr(font, 'bold', None)}, italic={getattr(font, 'italic', None)}, underline={getattr(font, 'underline', None)}")
+            
+            html_result = process_rich_text_runs(rich_text_attr, "cell.rich_text")
+            if html_result:
+                final_html = f"<p>{html_result}</p>"
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Rich text converted to HTML: '{final_html[:100]}...'")
+                return final_html
+            else:
+                logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Rich text processing returned empty result")
+        else:
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell.rich_text is empty or None (len={rich_text_len})")
+    except AttributeError:
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell.rich_text property does not exist")
+    except Exception as e:
+        logger.warning(f"[Excel HTML Converter] Cell {cell_coord}: Error accessing cell.rich_text: {e}")
+    
+    # PRIORITY 3: Check cell._value (internal attribute) - might contain rich text
+    # Check this BEFORE accessing cell.value to avoid conversion
+    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Checking cell._value (internal) BEFORE accessing cell.value...")
+    if hasattr(cell, '_value'):
+        internal_value = cell._value
+        internal_type = type(internal_value).__name__ if internal_value else "None"
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell._value type={internal_type}")
+        
+        if CellRichText and isinstance(internal_value, CellRichText):
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: cell._value is CellRichText - processing...")
+            html_result = process_rich_text_runs(internal_value, "cell._value (CellRichText)")
+            if html_result:
+                final_html = f"<p>{html_result}</p>"
+                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Internal CellRichText converted to HTML: '{final_html[:100]}...'")
+                return final_html
+    
+    # NOW get cell value (after checking rich_text to avoid conversion)
+    cell_value = cell.value
+    cell_value_type = type(cell_value).__name__
+    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: value_type={cell_value_type}, value='{str(cell_value)[:50] if cell_value else 'None'}...'")
+    
+    if cell_value is None:
+        logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: value is None, returning empty")
+        return ""
+    
+    # PRIORITY 3: Check if cell value is a CellRichText object (inline formatting)
+    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Checking if value is CellRichText...")
+    if CellRichText and isinstance(cell_value, CellRichText):
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: value is CellRichText object - processing...")
+        html_result = process_rich_text_runs(cell_value, "cell.value (CellRichText)")
+        if html_result:
+            final_html = f"<p>{html_result}</p>"
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: CellRichText converted to HTML: '{final_html[:100]}...'")
+            return final_html
+    else:
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: value is not CellRichText (type: {cell_value_type})")
+    
+    # Convert cell value to string for remaining checks
+    cell_text = str(cell_value)
+    logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: Using plain text fallback: '{cell_text[:50]}...'")
+    
+    # PRIORITY 4: Check for hyperlink
+    if cell.hyperlink and cell.hyperlink.target:
+        url = cell.hyperlink.target
+        display_text = cell.hyperlink.display or cell_text
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found hyperlink: {url}")
+        return f'<a href="{url}">{display_text}</a>'
+    
+    # PRIORITY 5: Check cell-level formatting (applies to entire cell)
+    has_formatting = False
+    html_result = cell_text
+    
+    if cell.font:
+        font = cell.font
+        font_info = {}
+        
+        # Check for bold, italic, underline
+        if font.bold:
+            html_result = f"<b>{html_result}</b>"
+            has_formatting = True
+            font_info["bold"] = True
+        
+        if font.italic:
+            html_result = f"<i>{html_result}</i>"
+            has_formatting = True
+            font_info["italic"] = True
+        
+        if font.underline:
+            html_result = f"<u>{html_result}</u>"
+            has_formatting = True
+            font_info["underline"] = True
+        
+        # Handle color
+        color_hex = _rgb_to_hex(font.color)
+        if color_hex:
+            html_result = f'<span style="color: {color_hex}">{html_result}</span>'
+            has_formatting = True
+            font_info["color"] = color_hex
+        
+        if font_info:
+            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Applied cell-level formatting: {font_info}")
+    else:
+        logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: No cell.font attribute")
+    
+    # If no formatting detected, wrap in <p> tag
+    if not has_formatting:
+        html_result = f"<p>{html_result}</p>"
+        logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: No formatting detected, wrapped in <p> tag")
+    else:
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Final HTML with formatting: '{html_result[:100]}...'")
+    
+    return html_result
+
+
 def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
     """
-    Encode answer to base64 if it contains HTML, tables, or special formatting.
+    Always encode answer to base64.
     Uses chunking strategy to handle very large content without truncation.
 
     Args:
@@ -16,21 +881,12 @@ def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
 
     Returns:
         Tuple of (encoded_answer, was_encoded)
-        - If answer contains HTML/tables: returns (base64_string, True)
-        - If answer is plain text: returns (original_answer, False)
+        - Always returns (base64_string, True)
     """
-    # Check if answer contains HTML, tables, or complex formatting
-    html_indicators = ['<table', '<tr>', '<td>', '<th>', '<a href', '<div', '<span', '<p>', '<br', '&lt;', '&gt;', '&amp;']
-
-    needs_encoding = any(indicator in answer.lower() for indicator in html_indicators)
-
-    if needs_encoding:
-        # Encode to base64 without truncation
-        answer_bytes = answer.encode('utf-8')
-        base64_encoded = base64.b64encode(answer_bytes).decode('ascii')
-        return base64_encoded, True
-    else:
-        return answer, False
+    # Always encode to base64
+    answer_bytes = answer.encode('utf-8')
+    base64_encoded = base64.b64encode(answer_bytes).decode('ascii')
+    return base64_encoded, True
 
 
 def _decode_answer_from_base64(answer: str, metadata: Dict) -> str:
@@ -330,6 +1186,11 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
 
         # Get the answer to use (new or existing)
         final_answer = answer if answer is not None else existing_qna.get("answer")
+        
+        # Add hardcoded prefix to answer if updating
+        if answer is not None:
+            final_answer = _add_answer_prefix(final_answer)
+        
         final_metadata = metadata.copy() if metadata is not None else existing_qna.get("metadata", {}).copy()
         
         # Add lastModified timestamp to track when QnA was edited
@@ -556,6 +1417,9 @@ def add_qna(
             elapsed_time = time.time() - start_time
             logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: Missing or invalid answer")
             return {"error": "Answer is required and must be a string"}
+
+        # Add hardcoded prefix to answer
+        answer = _add_answer_prefix(answer)
 
         # Truncate questions to 1,000 chars
         truncated_questions = []
@@ -908,16 +1772,25 @@ def deploy_project(
             operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
 
             if operation_location:
-                # Don't wait for deployment - it can happen in background
-                # Deployment is not critical for the add operation to succeed
-                logger.info(f"[Azure QnA] Async deployment started (will complete in background)")
-                return {
-                    "ok": True,
-                    "status": "deployed",
-                    "async": True,
-                    "deployment_name": deployment_name,
-                    "operation_location": operation_location
-                }
+                # Wait for deployment to complete
+                logger.info(f"[Azure QnA] Async deployment started, waiting for completion...")
+                wait_result = _wait_for_operation(project_name, operation_location, max_wait=600)  # 10 minutes max
+                if "error" in wait_result:
+                    error_msg = wait_result.get("error", "Unknown error")
+                    logger.error(f"[Azure QnA] Deployment operation failed: {error_msg}")
+                    return {
+                        "error": f"Deployment operation failed: {error_msg}",
+                        "details": wait_result.get("details", "")
+                    }
+                else:
+                    logger.info(f"[Azure QnA] Project deployed successfully to '{deployment_name}' (async completed)")
+                    return {
+                        "ok": True,
+                        "status": "deployed",
+                        "async": True,
+                        "deployment_name": deployment_name,
+                        "operation_location": operation_location
+                    }
             else:
                 # Sync deployment completed
                 logger.info(f"[Azure QnA] Project deployed successfully to '{deployment_name}' (sync)")
@@ -1296,3 +2169,795 @@ def update_and_deploy(
         logger.exception(f"[Update & Deploy] Unexpected error: {exc}")
         results["errors"].append(f"Exception: {type(exc).__name__}: {exc}")
         return {"error": "Operation failed", "details": results}
+
+
+def import_qnas_from_file(
+    project_name: str,
+    file_uri: str,
+    format: str = "excel",
+    api_version: str = "2023-04-01"
+) -> Dict[str, Any]:
+    """
+    Import QnA pairs from a file using Azure Custom Question Answering Import API.
+    
+    This is the official bulk import method used by Azure Portal.
+    
+    Args:
+        project_name: Azure QnA project name
+        file_uri: Azure Blob Storage URL with SAS token (must be accessible by Azure)
+        format: File format - "excel", "tsv", or "json" (default: "excel")
+        api_version: API version (default: "2023-04-01")
+    
+    Returns:
+        Dict with import operation status and operation-location if async
+    
+    Example:
+        >>> result = import_qnas_from_file(
+        ...     project_name="HRtest",
+        ...     file_uri="https://storage.blob.core.windows.net/container/file.xlsx?sas_token"
+        ... )
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    start_time = time.time()
+    logger.info(f"[Azure QnA] IMPORT API started: project={project_name}, file_uri={file_uri[:100]}...")
+    
+    try:
+        endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
+        key = os.getenv("AZURE_LANGUAGE_KEY") or os.getenv("AZURE_QNA_KEY", "")
+        
+        if not endpoint or not key:
+            elapsed_time = time.time() - start_time
+            logger.error(f"[Azure QnA] IMPORT API failed in {elapsed_time:.3f}s: Missing credentials")
+            return {"error": "Missing AZURE_QNA_ENDPOINT or AZURE_LANGUAGE_KEY/AZURE_QNA_KEY"}
+        
+        # Try Import API endpoints with different API versions and paths
+        # Based on Azure Language Studio API patterns
+        import_urls_to_try = [
+            # Pattern 1: questionAnswering with 2023-04-01 (newer API)
+            (f"{endpoint}/language/questionAnswering/projects/{project_name}/import", "2023-04-01"),
+            # Pattern 2: questionAnswering with 2021-10-01 (same as other operations)
+            (f"{endpoint}/language/questionAnswering/projects/{project_name}/import", "2021-10-01"),
+            # Pattern 3: query-knowledgebases with 2021-10-01 (matches existing pattern)
+            (f"{endpoint}/language/query-knowledgebases/projects/{project_name}/import", "2021-10-01"),
+        ]
+        
+        headers = {
+            "Ocp-Apim-Subscription-Key": key,
+            "Content-Type": "application/json",
+        }
+        
+        payload = {
+            "fileUri": file_uri,
+            "format": format
+        }
+        
+        last_error = None
+        for url, api_ver in import_urls_to_try:
+            params = {"api-version": api_ver}
+            logger.info(f"[Azure QnA] Trying Import API: {url}?api-version={api_ver}")
+            
+            try:
+                resp = requests.post(url, headers=headers, json=payload, params=params, timeout=30.0)
+                logger.info(f"[Azure QnA] Import API response status: {resp.status_code}")
+                
+                if resp.status_code in (200, 202, 204):
+                    operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+                    
+                    elapsed_time = time.time() - start_time
+                    logger.info(f"[Azure QnA] IMPORT API completed in {elapsed_time:.3f}s: project={project_name}, async={bool(operation_location)}, api-version={api_ver}")
+                    
+                    result = {
+                        "ok": True,
+                        "status": "imported" if resp.status_code == 200 else "importing",
+                        "operation_location": operation_location,
+                        "async": bool(operation_location),
+                        "api_version_used": api_ver
+                    }
+                    
+                    # If response has body, include it
+                    if resp.text:
+                        try:
+                            result["response"] = resp.json()
+                        except:
+                            result["response_text"] = resp.text[:500]
+                    
+                    return result
+                else:
+                    error_text = resp.text[:1000] if resp.text else "No error details"
+                    last_error = f"Status {resp.status_code}: {error_text}"
+                    logger.warning(f"[Azure QnA] Import API failed for {url} (api-version={api_ver}): {last_error}")
+                    continue
+                    
+            except requests.exceptions.RequestException as req_err:
+                last_error = f"Request error: {req_err}"
+                logger.warning(f"[Azure QnA] Import API request failed for {url} (api-version={api_ver}): {req_err}")
+                continue
+        
+        # All attempts failed - Import API may not exist for this service
+        elapsed_time = time.time() - start_time
+        logger.error(f"[Azure QnA] IMPORT API failed in {elapsed_time:.3f}s: All endpoint patterns failed")
+        return {
+            "error": "Import API endpoint not found",
+            "details": f"Tried {len(import_urls_to_try)} endpoint patterns, all returned errors. Last error: {last_error}. The Import API may not be available for your Azure QnA service. Consider using batch PATCH /qnas instead."
+        }
+        
+    except Exception as exc:
+        elapsed_time = time.time() - start_time
+        logger.exception(f"[Azure QnA] IMPORT API failed in {elapsed_time:.3f}s: {exc}")
+        return {"error": f"Import failed: {type(exc).__name__}: {exc}"}
+
+
+def wait_for_import_operation(
+    operation_location: str,
+    max_wait: int = 300
+) -> Dict[str, Any]:
+    """
+    Wait for import operation to complete by polling operation status.
+    
+    Args:
+        operation_location: URL from operation-location header
+        max_wait: Maximum seconds to wait (default: 300 = 5 minutes)
+    
+    Returns:
+        Dict with operation status
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    start_time = time.time()
+    logger.info(f"[Azure QnA] Waiting for import operation: {operation_location[:100]}...")
+    
+    try:
+        key = os.getenv("AZURE_LANGUAGE_KEY") or os.getenv("AZURE_QNA_KEY", "")
+        headers = {
+            "Ocp-Apim-Subscription-Key": key,
+        }
+        
+        while time.time() - start_time < max_wait:
+            resp = requests.get(operation_location, headers=headers, timeout=30)
+            
+            if resp.status_code != 200:
+                return {
+                    "error": f"Failed to check operation status: {resp.status_code}",
+                    "details": resp.text[:500] if resp.text else "No details"
+                }
+            
+            result = resp.json()
+            status = result.get("status", "").lower()
+            
+            logger.info(f"[Azure QnA] Import operation status: {status}")
+            
+            if status == "succeeded":
+                elapsed_time = time.time() - start_time
+                logger.info(f"[Azure QnA] Import operation completed successfully in {elapsed_time:.3f}s")
+                return {
+                    "ok": True,
+                    "status": "succeeded",
+                    "result": result
+                }
+            elif status in ("failed", "cancelled"):
+                elapsed_time = time.time() - start_time
+                logger.error(f"[Azure QnA] Import operation {status} after {elapsed_time:.3f}s")
+                return {
+                    "error": f"Operation {status}",
+                    "details": result.get("errors", result)
+                }
+            elif status in ("notstarted", "running"):
+                # Still processing, wait and retry
+                time.sleep(5)
+            else:
+                # Unknown status
+                time.sleep(5)
+        
+        elapsed_time = time.time() - start_time
+        logger.warning(f"[Azure QnA] Import operation timeout after {elapsed_time:.3f}s")
+        return {
+            "error": "Operation timeout",
+            "details": f"Operation did not complete within {max_wait} seconds"
+        }
+        
+    except Exception as exc:
+        elapsed_time = time.time() - start_time
+        logger.exception(f"[Azure QnA] Error waiting for import operation: {exc}")
+        return {
+            "error": f"Error waiting for operation: {type(exc).__name__}: {exc}"
+        }
+
+
+def parse_excel_to_qnas(
+    excel_data: bytes,
+    source_name: str = "bulk_upload",
+    filename: str = "upload.xlsx"
+) -> Dict[str, Any]:
+    """
+    Parse Excel file and convert to QnA format.
+    
+    Expected Excel columns:
+    - "Question(s)" or "Question" (required): The question text
+    - "Answer" (required): The answer text
+    - Optional: Other columns will be added to metadata
+    
+    Args:
+        excel_data: Excel file content as bytes
+        source_name: Source name for QnA pairs
+        filename: Original filename (for error messages)
+    
+    Returns:
+        Dict with:
+        - "qnas": List of QnA dicts ready for batch upload
+        - "errors": List of error messages for invalid rows
+        - "total_rows": Total rows processed
+        - "valid_rows": Number of valid QnA pairs
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    if pd is None:
+        return {
+            "error": "pandas is not installed. Please install it: pip install pandas openpyxl"
+        }
+    
+    if load_workbook is None:
+        return {
+            "error": "openpyxl is not installed. Please install it: pip install openpyxl"
+        }
+    
+    errors = []
+    qnas = []
+    
+    try:
+        # Load workbook with openpyxl for cell formatting access
+        # data_only=False is critical to preserve formatting information
+        # keep_links=True preserves hyperlinks
+        logger.info(f"[Excel Parser] Loading workbook with openpyxl (data_only=False, keep_links=True)...")
+        workbook = load_workbook(BytesIO(excel_data), data_only=False, keep_links=True)
+        worksheet = workbook.active
+        logger.info(f"[Excel Parser] Workbook loaded: worksheet='{worksheet.title}', max_row={worksheet.max_row}, max_column={worksheet.max_column}")
+        
+        # Read Excel file with pandas for structure - first try with header=None to see raw data
+        df_raw = pd.read_excel(BytesIO(excel_data), engine='openpyxl', header=None)
+        
+        # Check if first row looks like headers (non-numeric, text values)
+        has_text_headers = False
+        if len(df_raw) > 0:
+            first_row = df_raw.iloc[0]
+            # Check if first row contains text that looks like column headers
+            has_text_headers = any(
+                pd.notna(val) and isinstance(val, str) and len(str(val).strip()) > 0 
+                for val in first_row.values
+            )
+            
+            if has_text_headers:
+                # Use first row as column names
+                df_raw.columns = [str(val).strip() if pd.notna(val) else f"Column_{i}" for i, val in enumerate(first_row)]
+                df = df_raw[1:].reset_index(drop=True)
+            else:
+                # No headers found, use default column names and try to infer
+                df = df_raw.copy()
+                if len(df.columns) >= 2:
+                    df.columns = ['question', 'answer'] + [f"Column_{i}" for i in range(2, len(df.columns))]
+                else:
+                    df.columns = [f"Column_{i}" for i in range(len(df.columns))]
+        else:
+            df = df_raw
+        
+        # Clean up column names - convert to strings and handle NaN
+        df.columns = [str(col).strip() if pd.notna(col) and str(col).strip() != 'nan' else f"Column_{i}" 
+                      for i, col in enumerate(df.columns)]
+        
+        # Remove columns where all values are NaN
+        df = df.dropna(axis=1, how='all')
+        
+        logger.info(f"[Excel Parser] Read Excel file: {len(df)} rows, columns: {list(df.columns)}")
+        
+        # Find question and answer columns (case-insensitive, flexible naming)
+        question_col = None
+        answer_col = None
+        
+        for col in df.columns:
+            col_lower = str(col).strip().lower()
+            # Handle various question column names (including lowercase)
+            if col_lower in ['question(s)', 'question', 'questions', 'q', 'qno']:
+                question_col = col
+            # Handle various answer column names (including lowercase)
+            elif col_lower in ['answer', 'answers', 'a', 'ans']:
+                answer_col = col
+        
+        # If still not found, try to infer from column position (first = question, second = answer)
+        if not question_col and len(df.columns) >= 1:
+            # Check if first column might be question (skip if it's clearly an index)
+            first_col = str(df.columns[0]).strip().lower()
+            if first_col not in ['unnamed: 0', 'index', 'id', 'no', 'number', 'unnamed', 'nan', 'column_0']:
+                question_col = df.columns[0]
+            elif first_col == 'column_0' and len(df.columns) >= 1:
+                # If it's Column_0, use it anyway as question
+                question_col = df.columns[0]
+        
+        if not answer_col and len(df.columns) >= 2:
+            # Second column is likely answer
+            second_col = str(df.columns[1]).strip().lower()
+            if second_col not in ['unnamed: 0', 'index', 'id', 'no', 'number', 'unnamed', 'nan', 'column_1']:
+                answer_col = df.columns[1]
+            elif second_col == 'column_1' and len(df.columns) >= 2:
+                # If it's Column_1, use it anyway as answer
+                answer_col = df.columns[1]
+        
+        if not question_col:
+            return {
+                "error": f"Excel file must have a 'Question(s)' or 'Question' column. Found columns: {list(df.columns)}"
+            }
+        
+        if not answer_col:
+            return {
+                "error": f"Excel file must have an 'Answer' column. Found columns: {list(df.columns)}"
+            }
+        
+        # Find column indices for question and answer columns
+        question_col_idx = None
+        answer_col_idx = None
+        
+        for i, col in enumerate(df.columns):
+            if col == question_col:
+                question_col_idx = i
+            if col == answer_col:
+                answer_col_idx = i
+        
+        # Track questions to detect duplicates within the Excel file
+        seen_questions = set()
+        duplicate_questions = []
+        
+        # Determine header row offset (0 if no headers, 1 if headers in first row)
+        header_offset = 1 if has_text_headers else 0
+        
+        # Process each row
+        for idx, row in df.iterrows():
+            try:
+                question = str(row[question_col]).strip() if pd.notna(row[question_col]) else ""
+                
+                # Skip empty rows
+                if not question or question.lower() == 'nan':
+                    continue
+                
+                # Get answer cell from openpyxl worksheet for formatting
+                # Excel row numbers are 1-indexed, and we need to account for header row
+                excel_row_num = idx + header_offset + 1  # +1 for 1-indexed Excel rows
+                
+                # Get answer cell object from openpyxl
+                answer_cell = None
+                cell_coord = None
+                if answer_col_idx is not None and excel_row_num <= worksheet.max_row and get_column_letter:
+                    # Convert column index to Excel column letter (A, B, C, etc.)
+                    answer_col_letter = get_column_letter(answer_col_idx + 1)  # +1 because openpyxl is 1-indexed
+                    cell_coord = f"{answer_col_letter}{excel_row_num}"
+                    try:
+                        answer_cell = worksheet[cell_coord]
+                        logger.debug(f"[Excel Parser] Row {idx + 2}: Retrieved answer cell {cell_coord}")
+                    except Exception as cell_err:
+                        logger.warning(f"[Excel Parser] Row {idx + 2}: Failed to retrieve cell {cell_coord}: {cell_err}")
+                else:
+                    logger.debug(f"[Excel Parser] Row {idx + 2}: Cannot retrieve cell (answer_col_idx={answer_col_idx}, excel_row_num={excel_row_num}, max_row={worksheet.max_row if hasattr(worksheet, 'max_row') else 'N/A'})")
+                
+                # Get default answer text from pandas (fallback)
+                default_answer = str(row[answer_col]).strip() if pd.notna(row[answer_col]) else ""
+                logger.debug(f"[Excel Parser] Row {idx + 2}: Default answer text: '{default_answer[:50]}...'")
+                
+                # Convert Excel cell formatting to HTML
+                if answer_cell:
+                    logger.info(f"[Excel Parser] Row {idx + 2}: Converting cell {cell_coord} to HTML...")
+                    answer_html = _convert_excel_cell_to_html(answer_cell, default_answer, worksheet=worksheet, cell_coord=cell_coord, excel_data=excel_data)
+                    logger.info(f"[Excel Parser] Row {idx + 2}: Cell {cell_coord} converted to HTML: '{answer_html[:100]}...'")
+                else:
+                    # Fallback: wrap plain text in <p> tag
+                    logger.warning(f"[Excel Parser] Row {idx + 2}: No answer cell found, using fallback text")
+                    answer_html = f"<p>{default_answer}</p>" if default_answer else ""
+                
+                # Skip if answer is empty
+                if not answer_html or answer_html == "<p></p>":
+                    continue
+                
+                # Normalize question for duplicate checking (lowercase, strip whitespace)
+                question_normalized = question.lower().strip()
+                
+                # Check for duplicates within Excel file
+                if question_normalized in seen_questions:
+                    duplicate_questions.append(f"Row {idx + 2}: Duplicate question '{question[:50]}...'")
+                    errors.append(f"Row {idx + 2}: Duplicate question (already seen in this file)")
+                    continue  # Skip duplicate
+                
+                seen_questions.add(question_normalized)
+                
+                # Truncate question to 1,000 characters (Azure limit)
+                if len(question) > 1000:
+                    question = question[:1000]
+                    errors.append(f"Row {idx + 2}: Question truncated to 1000 characters")
+                
+                # Add hardcoded prefix to answer HTML first
+                answer_html = _add_answer_prefix(answer_html)
+                
+                # Then encode everything (prefix + answer) to base64
+                encoded_answer, was_encoded = _encode_answer_to_base64(answer_html)
+                chunks = _chunk_base64_answer(encoded_answer, chunk_size=20000)
+                
+                # Build metadata from other columns
+                metadata = {}
+                for col in df.columns:
+                    if col not in [question_col, answer_col] and pd.notna(row[col]):
+                        metadata[str(col).lower().replace(' ', '_')] = str(row[col])
+                
+                # Always set base64_encoded since we always encode now
+                metadata['base64_encoded'] = 'true'
+                
+                # Handle chunking if answer is too large
+                if len(chunks) == 1:
+                    # Single QnA - no chunking needed
+                    qna = {
+                        "questions": [question],
+                        "answer": encoded_answer,
+                        "source": source_name,
+                        "metadata": metadata
+                    }
+                    qnas.append(qna)
+                else:
+                    # Multiple chunks - create separate QnAs
+                    base_question = question
+                    for chunk_index, chunk in enumerate(chunks):
+                        chunk_metadata = metadata.copy()
+                        chunk_metadata['chunk_index'] = str(chunk_index)
+                        chunk_metadata['chunk_total'] = str(len(chunks))
+                        
+                        if chunk_index == 0:
+                            chunk_questions = [question]
+                        else:
+                            chunk_questions = [f"{base_question} [part {chunk_index + 1}]"]
+                        
+                        qna = {
+                            "questions": chunk_questions,
+                            "answer": chunk,
+                            "source": source_name,
+                            "metadata": chunk_metadata
+                        }
+                        qnas.append(qna)
+                
+            except Exception as row_err:
+                errors.append(f"Row {idx + 2}: {str(row_err)}")
+                logger.warning(f"[Excel Parser] Error processing row {idx + 2}: {row_err}")
+                continue
+        
+        logger.info(f"[Excel Parser] Parsed {len(qnas)} QnA pairs from {len(df)} rows")
+        if duplicate_questions:
+            logger.warning(f"[Excel Parser] Found {len(duplicate_questions)} duplicate questions in Excel file")
+        
+        return {
+            "qnas": qnas,
+            "errors": errors,
+            "duplicate_questions": duplicate_questions,
+            "total_rows": len(df),
+            "valid_rows": len(qnas),
+            "duplicates_skipped": len(duplicate_questions)
+        }
+        
+    except Exception as exc:
+        logger.exception(f"[Excel Parser] Failed to parse Excel file: {exc}")
+        return {
+            "error": f"Failed to parse Excel file: {type(exc).__name__}: {exc}"
+        }
+
+
+def _build_question_to_qna_map(project_name: str) -> Dict[str, Dict]:
+    """
+    Build a map of normalized questions to existing QnA pairs.
+    
+    Args:
+        project_name: Azure QnA project name
+    
+    Returns:
+        Dict mapping normalized question (lowercase, stripped) to QnA dict with id
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    try:
+        logger.info(f"[Azure QnA] Fetching existing QnAs to check for duplicates...")
+        list_result = list_qnas(project_name, top=10000, skip=0)
+        
+        if "error" in list_result:
+            logger.warning(f"[Azure QnA] Failed to fetch existing QnAs: {list_result['error']}")
+            return {}
+        
+        existing_qnas = list_result.get("value", [])
+        question_map = {}
+        
+        for qna in existing_qnas:
+            qna_id = qna.get("id")
+            questions = qna.get("questions", [])
+            
+            # Map each question variation to the QnA
+            for question in questions:
+                if question:
+                    normalized = question.lower().strip()
+                    # Store the first occurrence (or you could store all IDs)
+                    if normalized not in question_map:
+                        question_map[normalized] = {
+                            "id": qna_id,
+                            "qna": qna
+                        }
+        
+        logger.info(f"[Azure QnA] Built question map with {len(question_map)} unique questions from {len(existing_qnas)} QnAs")
+        return question_map
+        
+    except Exception as exc:
+        logger.exception(f"[Azure QnA] Error building question map: {exc}")
+        return {}
+
+
+def batch_upload_qnas(
+    project_name: str,
+    qnas: List[Dict],
+    batch_size: int = 100,
+    max_retries: int = 3,
+    replace_existing: bool = True
+) -> Dict[str, Any]:
+    """
+    Upload QnA pairs to Azure Custom QnA using batch PATCH /qnas.
+    
+    This is the proven method that works with Azure Custom Question Answering.
+    
+    Args:
+        project_name: Azure QnA project name
+        qnas: List of QnA dicts to upload
+        batch_size: Number of QnAs per batch (default: 100, Azure limit)
+        max_retries: Maximum retry attempts per batch (default: 3)
+    
+    Returns:
+        Dict with:
+        - "ok": True if all batches succeeded
+        - "total_uploaded": Number of QnAs uploaded
+        - "total_batches": Number of batches processed
+        - "errors": List of error messages
+        - "operation_locations": List of operation-location URLs for async operations
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    start_time = time.time()
+    logger.info(f"[Azure QnA] Batch upload started: project={project_name}, total_qnas={len(qnas)}, batch_size={batch_size}, replace_existing={replace_existing}")
+    
+    if not qnas:
+        return {
+            "ok": True,
+            "total_uploaded": 0,
+            "total_updated": 0,
+            "total_added": 0,
+            "total_batches": 0,
+            "errors": [],
+            "operation_locations": []
+        }
+    
+    # Build question map if replacing existing
+    question_map = {}
+    if replace_existing:
+        question_map = _build_question_to_qna_map(project_name)
+    
+    # Split QnAs into updates and adds
+    qnas_to_update = []
+    qnas_to_add = []
+    
+    for qna in qnas:
+        questions = qna.get("questions", [])
+        if not questions:
+            continue
+        
+        # Check if any question variation exists
+        found_match = None
+        for question in questions:
+            normalized = question.lower().strip()
+            if normalized in question_map:
+                found_match = question_map[normalized]
+                break
+        
+        if found_match:
+            # Update existing QnA
+            qna_with_id = qna.copy()
+            qna_with_id["id"] = found_match["id"]
+            qnas_to_update.append(qna_with_id)
+        else:
+            # Add new QnA
+            qnas_to_add.append(qna)
+    
+    logger.info(f"[Azure QnA] Split into {len(qnas_to_update)} updates and {len(qnas_to_add)} adds")
+    
+    url = _get_authoring_url(project_name, "/qnas")
+    headers = _get_authoring_headers()
+    params = {"api-version": "2021-10-01"}
+    
+    errors = []
+    operation_locations = []
+    total_uploaded = 0
+    total_updated = 0
+    total_added = 0
+    
+    # Process updates
+    if qnas_to_update:
+        logger.info(f"[Azure QnA] Processing {len(qnas_to_update)} updates...")
+        update_batches = (len(qnas_to_update) + batch_size - 1) // batch_size
+        
+        for batch_num in range(update_batches):
+            start_idx = batch_num * batch_size
+            end_idx = min(start_idx + batch_size, len(qnas_to_update))
+            batch_qnas = qnas_to_update[start_idx:end_idx]
+            
+            # Build update payload
+            payload = []
+            for qna in batch_qnas:
+                qna_id = qna.get("id")
+                if not qna_id:
+                    continue
+                
+                # Add hardcoded prefix to answer if not already present
+                # Note: For bulk uploads, answers are already base64 encoded with prefix
+                # But for updates from other sources, we need to handle it
+                answer = qna.get("answer", "")
+                # If answer is base64, decode it first, add prefix, then re-encode
+                metadata = qna.get("metadata", {})
+                is_base64 = metadata.get("base64_encoded") == "true"
+                if is_base64 and _is_base64_encoded(answer):
+                    try:
+                        decoded = base64.b64decode(answer).decode('utf-8')
+                        decoded = _add_answer_prefix(decoded)  # This function checks for existing prefix
+                        answer = base64.b64encode(decoded.encode('utf-8')).decode('ascii')
+                    except Exception:
+                        # If decoding fails, assume prefix is already there
+                        pass
+                else:
+                    answer = _add_answer_prefix(answer)
+                
+                # Build update payload (keep existing fields, update with new values)
+                update_value = {
+                    "id": qna_id,
+                    "answer": answer,
+                    "questions": qna.get("questions"),
+                    "source": qna.get("source", "Editorial"),
+                    "metadata": qna.get("metadata", {})
+                }
+                
+                # Add lastModified timestamp
+                if "metadata" not in update_value or update_value["metadata"] is None:
+                    update_value["metadata"] = {}
+                update_value["metadata"]["lastModified"] = str(int(time.time() * 1000))
+                
+                payload.append({"op": "replace", "value": update_value})
+            
+            if not payload:
+                continue
+            
+            logger.info(f"[Azure QnA] Updating batch {batch_num + 1}/{update_batches}: {len(payload)} QnAs")
+            
+            # Retry logic for updates
+            update_success = False
+            for retry in range(max_retries):
+                try:
+                    resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=180)
+                    
+                    if resp.status_code in (200, 202):
+                        operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+                        if operation_location:
+                            operation_locations.append(operation_location)
+                            wait_result = _wait_for_operation(project_name, operation_location, max_wait=300)
+                            if "error" in wait_result:
+                                logger.warning(f"[Azure QnA] Update batch {batch_num + 1} operation check failed: {wait_result.get('error')}")
+                        
+                        total_updated += len(payload)
+                        total_uploaded += len(payload)
+                        update_success = True
+                        logger.info(f"[Azure QnA] Update batch {batch_num + 1} completed successfully")
+                        break
+                    else:
+                        error_text = resp.text[:1000] if resp.text else "No error details"
+                        if retry < max_retries - 1:
+                            time.sleep(10)
+                            continue
+                        else:
+                            errors.append(f"Update batch {batch_num + 1}: Status {resp.status_code}: {error_text}")
+                            break
+                            
+                except requests.exceptions.RequestException as req_err:
+                    if retry < max_retries - 1:
+                        time.sleep(15)
+                        continue
+                    else:
+                        errors.append(f"Update batch {batch_num + 1}: {str(req_err)[:200]}")
+                        break
+            
+            if batch_num < update_batches - 1:
+                time.sleep(2)
+    
+    # Process adds
+    if qnas_to_add:
+        logger.info(f"[Azure QnA] Processing {len(qnas_to_add)} adds...")
+        add_batches = (len(qnas_to_add) + batch_size - 1) // batch_size
+        
+        for batch_num in range(add_batches):
+            start_idx = batch_num * batch_size
+            end_idx = min(start_idx + batch_size, len(qnas_to_add))
+            batch_qnas = qnas_to_add[start_idx:end_idx]
+            
+            # Add prefix to answers before creating payload
+            # Note: For bulk uploads, answers are already base64 encoded with prefix
+            payload = []
+            for qna in batch_qnas:
+                qna_copy = qna.copy()
+                answer = qna_copy.get("answer", "")
+                # Check metadata to see if answer is already base64 encoded
+                metadata = qna_copy.get("metadata", {})
+                is_base64 = metadata.get("base64_encoded") == "true"
+                if is_base64 and _is_base64_encoded(answer):
+                    # If base64, decode, add prefix if needed, then re-encode
+                    try:
+                        decoded = base64.b64decode(answer).decode('utf-8')
+                        decoded = _add_answer_prefix(decoded)  # This function checks for existing prefix
+                        qna_copy["answer"] = base64.b64encode(decoded.encode('utf-8')).decode('ascii')
+                    except Exception:
+                        # If decoding fails, assume prefix is already there
+                        qna_copy["answer"] = answer
+                else:
+                    # If not base64, add prefix to HTML
+                    qna_copy["answer"] = _add_answer_prefix(answer)
+                payload.append({"op": "add", "value": qna_copy})
+            
+            logger.info(f"[Azure QnA] Adding batch {batch_num + 1}/{add_batches}: {len(batch_qnas)} QnAs")
+            
+            # Retry logic
+            for retry in range(max_retries):
+                try:
+                    resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=180)
+                    
+                    if resp.status_code in (200, 202):
+                        operation_location = resp.headers.get("operation-location") or resp.headers.get("Operation-Location")
+                        if operation_location:
+                            operation_locations.append(operation_location)
+                            wait_result = _wait_for_operation(project_name, operation_location, max_wait=300)
+                            if "error" in wait_result:
+                                logger.warning(f"[Azure QnA] Add batch {batch_num + 1} operation check failed: {wait_result.get('error')}")
+                        
+                        total_added += len(batch_qnas)
+                        total_uploaded += len(batch_qnas)
+                        logger.info(f"[Azure QnA] Add batch {batch_num + 1} completed successfully")
+                        break
+                    else:
+                        error_text = resp.text[:1000] if resp.text else "No error details"
+                        if retry < max_retries - 1:
+                            time.sleep(10)
+                            continue
+                        else:
+                            errors.append(f"Add batch {batch_num + 1}: Status {resp.status_code}: {error_text}")
+                            break
+                            
+                except requests.exceptions.RequestException as req_err:
+                    if retry < max_retries - 1:
+                        time.sleep(15)
+                        continue
+                    else:
+                        errors.append(f"Add batch {batch_num + 1}: {str(req_err)[:200]}")
+                        break
+            
+            if batch_num < add_batches - 1:
+                time.sleep(2)
+    
+    total_batches = (len(qnas_to_update) + batch_size - 1) // batch_size + (len(qnas_to_add) + batch_size - 1) // batch_size
+    elapsed_time = time.time() - start_time
+    success = len(errors) == 0
+    
+    logger.info(f"[Azure QnA] Batch upload completed in {elapsed_time:.3f}s: uploaded={total_uploaded}/{len(qnas)} (updated={total_updated}, added={total_added}), batches={total_batches}, errors={len(errors)}")
+    
+    return {
+        "ok": success,
+        "total_uploaded": total_uploaded,
+        "total_updated": total_updated,
+        "total_added": total_added,
+        "total_batches": total_batches,
+        "errors": errors,
+        "operation_locations": operation_locations,
+        "elapsed_time": elapsed_time
+    }

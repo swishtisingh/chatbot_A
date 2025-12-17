@@ -3,14 +3,16 @@ from __future__ import annotations
 import base64
 import logging
 import re
+import os
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
 from pydantic import BaseModel
 
 from app.services.admin_service import admin_guard, super_guard
 from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
+from app.services.blob_client import upload_file_with_sas
 
 logger = logging.getLogger(__name__)
 
@@ -444,5 +446,192 @@ def remove_qna(
         raise
     except Exception as exc:
         logger.exception(f"[Admin QnA] Unexpected error: {exc}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
+
+
+@router.post("/admin/qna/bulk-upload")
+async def bulk_upload_qnas(
+    file: UploadFile = File(...),
+    language: str = Query("en", description="Language: en or ja"),
+    _: str = Depends(super_guard),
+):
+    """
+    Bulk upload QnA pairs from Excel file using batch PATCH /qnas.
+    
+    Process:
+    1. Validate Excel file
+    2. Parse Excel to QnA format
+    3. Upload QnAs in batches using PATCH /qnas
+    4. Deploy project
+    
+    Excel file should have columns:
+    - "Question(s)" or "Question" (required)
+    - "Answer" (required)
+    - Other columns will be added to metadata
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    from app.services.azure_qna import parse_excel_to_qnas, batch_upload_qnas, deploy_project
+    
+    project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
+    
+    if not project_name:
+        raise HTTPException(status_code=400, detail=f"Azure QnA project not configured for language: {language}")
+    
+    # Validate file
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="No file provided")
+    
+    file_ext = os.path.splitext(file.filename)[1].lower()
+    if file_ext not in [".xlsx", ".xls"]:
+        raise HTTPException(status_code=400, detail="Only Excel files (.xlsx, .xls) are supported")
+    
+    # Check file size (max 50MB)
+    file_content = await file.read()
+    file_size_mb = len(file_content) / (1024 * 1024)
+    if file_size_mb > 50:
+        raise HTTPException(status_code=400, detail=f"File size ({file_size_mb:.2f}MB) exceeds maximum (50MB)")
+    
+    logger.info(f"[Admin QnA] Bulk upload started: file={file.filename}, size={file_size_mb:.2f}MB, project={project_name}, language={language}")
+    
+    try:
+        # Step 1: Parse Excel file
+        logger.info(f"[Admin QnA] Parsing Excel file...")
+        parse_result = parse_excel_to_qnas(
+            excel_data=file_content,
+            source_name=f"bulk_upload_{language}",
+            filename=file.filename
+        )
+        
+        if "error" in parse_result:
+            error_msg = parse_result.get("error", "Unknown error")
+            logger.error(f"[Admin QnA] Excel parsing error: {error_msg}")
+            raise HTTPException(status_code=400, detail=f"Failed to parse Excel file: {error_msg}")
+        
+        qnas = parse_result.get("qnas", [])
+        parse_errors = parse_result.get("errors", [])
+        duplicate_questions = parse_result.get("duplicate_questions", [])
+        duplicates_skipped = parse_result.get("duplicates_skipped", 0)
+        valid_rows = parse_result.get("valid_rows", 0)
+        total_rows = parse_result.get("total_rows", 0)
+        
+        if not qnas:
+            raise HTTPException(status_code=400, detail="No valid QnA pairs found in Excel file. Please check the file format.")
+        
+        logger.info(f"[Admin QnA] Parsed {valid_rows} valid QnA pairs from {total_rows} rows")
+        if parse_errors:
+            logger.warning(f"[Admin QnA] Found {len(parse_errors)} warnings during parsing")
+        if duplicates_skipped > 0:
+            logger.warning(f"[Admin QnA] Skipped {duplicates_skipped} duplicate questions within Excel file")
+        
+        # Step 2: Upload to Azure Blob Storage (for audit trail)
+        try:
+            logger.info(f"[Admin QnA] Uploading file to blob storage for audit trail...")
+            blob_name = f"qna-imports/{language}/{file.filename}"
+            blob_url = upload_file_with_sas(
+                file_data=file_content,
+                blob_name=blob_name,
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if file_ext == ".xlsx" else "application/vnd.ms-excel",
+                sas_expiry_hours=24
+            )
+            logger.info(f"[Admin QnA] File uploaded to blob: {blob_url[:100]}...")
+        except Exception as blob_err:
+            logger.warning(f"[Admin QnA] Failed to upload to blob storage (non-critical): {blob_err}")
+            # Continue even if blob upload fails
+        
+        # Step 3: Batch upload QnAs using PATCH /qnas (with replace_existing=True to update duplicates)
+        logger.info(f"[Admin QnA] Uploading {len(qnas)} QnA pairs in batches (will replace existing questions)...")
+        upload_result = batch_upload_qnas(
+            project_name=project_name,
+            qnas=qnas,
+            batch_size=100,
+            max_retries=3,
+            replace_existing=True  # Replace existing QnAs instead of skipping
+        )
+        
+        if not upload_result.get("ok"):
+            upload_errors = upload_result.get("errors", [])
+            total_uploaded = upload_result.get("total_uploaded", 0)
+            error_msg = f"Batch upload partially failed: {total_uploaded}/{len(qnas)} uploaded. Errors: {', '.join(upload_errors[:3])}"
+            logger.error(f"[Admin QnA] {error_msg}")
+            raise HTTPException(
+                status_code=500,
+                detail=error_msg
+            )
+        
+        total_uploaded = upload_result.get("total_uploaded", 0)
+        total_updated = upload_result.get("total_updated", 0)
+        total_added = upload_result.get("total_added", 0)
+        total_batches = upload_result.get("total_batches", 0)
+        logger.info(f"[Admin QnA] Successfully processed {total_uploaded} QnA pairs: {total_updated} updated, {total_added} added, in {total_batches} batches")
+        
+        # Step 4: Deploy project
+        logger.info(f"[Admin QnA] Deploying project after successful upload...")
+        deploy_result = deploy_project(project_name=project_name, deployment_name="production")
+        
+        if "error" in deploy_result:
+            logger.warning(f"[Admin QnA] Deployment failed after upload: {deploy_result.get('error')}")
+            # Still return success for upload, but include deployment warning
+            return {
+                "status": "success",
+                "fileName": file.filename,
+                "imported": True,  # Frontend expects this boolean field
+                "uploaded": total_uploaded,  # Also include count for reference
+                "updated": total_updated,  # Number of QnAs updated (replaced)
+                "added": total_added,  # Number of new QnAs added
+                "totalRows": total_rows,
+                "validRows": valid_rows,
+                "batches": total_batches,
+                "deployed": False,
+                "deployment_warning": f"Upload succeeded but deployment failed: {deploy_result.get('error')}",
+                "errors": parse_errors,
+                "warnings": parse_errors + duplicate_questions if duplicate_questions else parse_errors,
+                "duplicatesSkipped": duplicates_skipped
+            }
+        
+        # Success - return summary
+        logger.info(f"[Admin QnA] Bulk upload completed successfully")
+        return {
+            "status": "success",
+            "fileName": file.filename,
+            "imported": True,  # Frontend expects this boolean field
+            "uploaded": total_uploaded,  # Also include count for reference
+            "updated": total_updated,  # Number of QnAs updated (replaced)
+            "added": total_added,  # Number of new QnAs added
+            "totalRows": total_rows,
+            "validRows": valid_rows,
+            "batches": total_batches,
+            "deployed": True,
+            "errors": parse_errors,
+            "warnings": parse_errors + duplicate_questions if duplicate_questions else (parse_errors if parse_errors else []),
+            "duplicatesSkipped": duplicates_skipped
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception(f"[Admin QnA] Bulk upload error: {exc}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
+        
+        # Success - return summary
+        logger.info(f"[Admin QnA] Bulk upload completed successfully")
+        return {
+            "status": "success",
+            "fileName": file.filename,
+            "imported": True,  # Frontend expects this boolean field
+            "uploaded": total_uploaded,  # Also include count for reference
+            "totalRows": total_rows,
+            "validRows": valid_rows,
+            "batches": total_batches,
+            "deployed": True,
+            "errors": parse_errors,
+            "warnings": parse_errors if parse_errors else []
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception(f"[Admin QnA] Bulk upload error: {exc}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
 

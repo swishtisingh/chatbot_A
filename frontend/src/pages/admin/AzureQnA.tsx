@@ -1,12 +1,12 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiSearch } from "react-icons/fi";
-import { Pencil, Trash2, Plus } from "lucide-react";
+import { Pencil, Trash2, Plus, Upload } from "lucide-react";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import Snackbar from "./components/Snackbar";
 import QnAEditModal from "./components/QnAEditModal";
-import { getQnAs, updateQnA, deleteQnA, addQnA, QnAPair } from "../../services/adminDashboardService";
+import { getQnAs, updateQnA, deleteQnA, addQnA, bulkUploadQnA, QnAPair } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
@@ -43,6 +43,14 @@ const AzureQnA: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const pageSize = 100;
   const isManualUpdateRef = useRef(false); // Track if we're doing a manual update
+  
+  // Bulk upload state
+  const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadResult, setUploadResult] = useState<any>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const adminEmail = getAdminEmail();
   const language = selectedLanguage === "Japanese" ? "ja" : "en";
@@ -146,6 +154,88 @@ const AzureQnA: React.FC = () => {
   const handleAdd = () => {
     setEditingQnA(null);
     setIsEditModalOpen(true);
+  };
+
+  const handleBulkUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    const fileExt = file.name.split('.').pop()?.toLowerCase();
+    if (fileExt !== 'xlsx' && fileExt !== 'xls') {
+      setSnackbar({ open: true, message: "Only Excel files (.xlsx, .xls) are supported", variant: "error" });
+      return;
+    }
+
+    // Validate file size (50MB max)
+    if (file.size > 50 * 1024 * 1024) {
+      setSnackbar({ open: true, message: "File size exceeds maximum (50MB)", variant: "error" });
+      return;
+    }
+
+    setIsBulkUploadOpen(true);
+    setIsUploading(true);
+    setIsProcessing(false);
+    setUploadProgress(0);
+    setUploadResult(null);
+
+    try {
+      const result = await bulkUploadQnA({
+        file,
+        language,
+        adminEmail,
+        onProgress: (progress) => {
+          setUploadProgress(progress);
+          // When upload reaches 100%, show processing state
+          if (progress >= 100) {
+            setIsUploading(false);
+            setIsProcessing(true);
+          }
+        }
+      });
+
+      setUploadResult(result);
+      setIsUploading(false);
+      setIsProcessing(false);
+      
+      if (result.status === 'success' && result.imported) {
+        setSnackbar({ 
+          open: true, 
+          message: result.deployed 
+            ? "Bulk upload completed successfully" 
+            : `Upload succeeded but deployment failed: ${result.deployment_warning || 'Unknown error'}`,
+          variant: result.deployed ? "success" : "error" 
+        });
+        
+        // Refresh QnA list after successful upload (always refresh, not just when deployed)
+        setTimeout(() => {
+          isManualUpdateRef.current = true;
+          setPage(1);
+          fetchQnAs(true, 1);
+        }, 1000);
+      } else {
+        setSnackbar({ 
+          open: true, 
+          message: result.errors?.join(', ') || "Bulk upload failed", 
+          variant: "error" 
+        });
+      }
+    } catch (err: any) {
+      setIsUploading(false);
+      setIsProcessing(false);
+      const errorMessage = err.message || "Bulk upload failed";
+      setSnackbar({ open: true, message: errorMessage, variant: "error" });
+      setUploadResult({ status: 'error', errors: [errorMessage] });
+    } finally {
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
   const handleEdit = (qna: QnAPair) => {
@@ -439,6 +529,14 @@ const AzureQnA: React.FC = () => {
               </button>
             </div>
             <button
+              onClick={handleBulkUploadClick}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-3 sm:px-4 md:px-5 py-2 sm:py-2 md:py-2.5 text-sm hover:opacity-95 whitespace-nowrap flex-shrink-0 w-full sm:w-auto"
+            >
+              <Upload className="w-4 h-4 flex-shrink-0" />
+              <span className="hidden md:inline">{t("bulkUpload")}</span>
+              <span className="md:hidden">{t("upload")}</span>
+            </button>
+            <button
               onClick={handleAdd}
               className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-3 sm:px-4 md:px-5 py-2 sm:py-2 md:py-2.5 text-sm hover:opacity-95 whitespace-nowrap flex-shrink-0 w-full sm:w-auto"
             >
@@ -446,6 +544,13 @@ const AzureQnA: React.FC = () => {
               <span className="hidden md:inline">{t("addQnaPair")}</span>
               <span className="md:hidden">{t("add")}</span>
             </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={handleFileSelect}
+              className="hidden"
+            />
           </div>
         </div>
 
@@ -511,6 +616,95 @@ const AzureQnA: React.FC = () => {
       )}
 
       {loading && <Loader message={t("loading")} fullscreen />}
+
+      {/* Bulk Upload Modal */}
+      {isBulkUploadOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg p-4 sm:p-6 max-w-md w-full">
+            <h3 className="text-base sm:text-lg font-semibold mb-4">{t("bulkUploadQnAPairs")}</h3>
+            
+            {isUploading || isProcessing ? (
+              <div className="py-16">
+                <div className="flex flex-col items-center justify-center">
+                  {/* Minimal smooth loader */}
+                  <div className="mb-6">
+                    <svg className="animate-spin h-12 w-12 text-[#083F4B]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                  </div>
+                  <p className="text-base text-gray-700 font-medium">
+                    {t("uploadingQnAPleaseWait")}
+                  </p>
+                </div>
+              </div>
+            ) : uploadResult ? (
+              <div className="space-y-4">
+                {uploadResult.status === 'success' ? (
+                  <>
+                    <div className="flex items-center gap-2 text-green-600">
+                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                      </svg>
+                      <span className="font-semibold">{t("uploadSuccessful")}</span>
+                    </div>
+                    <div className="space-y-3 text-sm">
+                      <p className="text-gray-600"><strong>{t("file")}:</strong> {uploadResult.fileName}</p>
+                      <div className="flex items-center gap-2">
+                        <span className="text-green-600 font-semibold">✓ {t("successfulRecords")}:</span>
+                        <span className="font-bold text-green-700">{uploadResult.uploaded || uploadResult.validRows || 0}</span>
+                      </div>
+                      {(uploadResult.errors && uploadResult.errors.length > 0) || (uploadResult.totalRows && uploadResult.totalRows > (uploadResult.uploaded || uploadResult.validRows || 0)) ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-red-600 font-semibold">✗ {t("failedRecords")}:</span>
+                          <span className="font-bold text-red-700">
+                            {(uploadResult.totalRows || 0) - (uploadResult.uploaded || uploadResult.validRows || 0)}
+                          </span>
+                        </div>
+                      ) : null}
+                      {uploadResult.deployment_warning && (
+                        <p className="text-yellow-600 text-xs bg-yellow-50 p-2 rounded"><strong>{t("warning")}:</strong> {uploadResult.deployment_warning}</p>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 text-red-600">
+                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                      </svg>
+                      <span className="font-semibold">{t("uploadFailed")}</span>
+                    </div>
+                    <div className="text-sm text-red-600">
+                      {uploadResult.errors && uploadResult.errors.length > 0 ? (
+                        <ul className="list-disc list-inside space-y-1">
+                          {uploadResult.errors.map((error: string, idx: number) => (
+                            <li key={idx}>{error}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>{t("unknownErrorOccurred")}</p>
+                      )}
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    onClick={() => {
+                      setIsBulkUploadOpen(false);
+                      setUploadResult(null);
+                      setUploadProgress(0);
+                    }}
+                    className="px-4 py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95 text-sm"
+                  >
+                    {t("close")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

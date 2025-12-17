@@ -79,6 +79,8 @@ zstandard
 jiter
 langsmith
 xlsxwriter
+pandas
+openpyxl
 rapidfuzz
 email-validator
 alembic

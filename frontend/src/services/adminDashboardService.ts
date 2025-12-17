@@ -822,3 +822,74 @@ export async function deleteQnA(params: DeleteQnAParams): Promise<{ ok: boolean 
   
   return await res.json();
 }
+
+export interface BulkUploadQnAParams {
+  file: File;
+  language?: string;
+  adminEmail: string;
+  onProgress?: (progress: number) => void;
+}
+
+export interface BulkUploadQnAResponse {
+  status: 'success' | 'error';
+  fileName: string;
+  imported: boolean;
+  deployed: boolean;
+  deployment_warning?: string;
+  errors: string[];
+}
+
+export async function bulkUploadQnA(params: BulkUploadQnAParams): Promise<BulkUploadQnAResponse> {
+  const { file, language = 'en', adminEmail, onProgress } = params;
+  const url = `${API_BASE_URL}/admin/qna/bulk-upload?language=${language}`;
+  
+  const formData = new FormData();
+  formData.append('file', file);
+  
+  // Use XMLHttpRequest for progress tracking
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    
+    // Track upload progress
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable && onProgress) {
+        const percentComplete = (e.loaded / e.total) * 100;
+        onProgress(percentComplete);
+      }
+    });
+    
+    // Handle completion
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const response = JSON.parse(xhr.responseText);
+          resolve(response);
+        } catch (e) {
+          reject(new Error('Failed to parse response'));
+        }
+      } else {
+        try {
+          const error = JSON.parse(xhr.responseText);
+          reject(new Error(error.detail || `Upload failed: ${xhr.status}`));
+        } catch (e) {
+          reject(new Error(`Upload failed: ${xhr.status}`));
+        }
+      }
+    });
+    
+    // Handle errors
+    xhr.addEventListener('error', () => {
+      reject(new Error('Network error during upload'));
+    });
+    
+    // Handle abort
+    xhr.addEventListener('abort', () => {
+      reject(new Error('Upload cancelled'));
+    });
+    
+    // Start request
+    xhr.open('POST', url);
+    xhr.setRequestHeader('x-admin-email', adminEmail);
+    xhr.send(formData);
+  });
+}

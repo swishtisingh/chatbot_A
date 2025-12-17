@@ -246,7 +246,22 @@ export const translations = {
     validationError: "Validation error. Please ensure all fields are filled correctly.",
     networkError: "Network connection error. Please check your internet connection and try again.",
     connectionError: "Unable to connect to the server. Please check your internet connection.",
-    serviceUnavailable: "Service is temporarily unavailable. Please try again later."
+    serviceUnavailable: "Service is temporarily unavailable. Please try again later.",
+    
+    // Bulk Upload Modal
+    bulkUpload: "Bulk Upload",
+    upload: "Upload",
+    bulkUploadQnAPairs: "Bulk Upload QnA Pairs",
+    uploadingQnAPleaseWait: "Uploading QnA, please wait...",
+    thisMayTakeAFewMoments: "This may take a few moments",
+    uploadSuccessful: "Upload Successful!",
+    uploadFailed: "Upload Failed",
+    file: "File",
+    successfulRecords: "Successful records",
+    failedRecords: "Failed records",
+    warning: "Warning",
+    close: "Close",
+    unknownErrorOccurred: "An unknown error occurred during upload."
 
   },
 
@@ -496,8 +511,22 @@ export const translations = {
     validationError: "検証エラー。すべてのフィールドが正しく入力されていることを確認してください。",
     networkError: "ネットワーク接続エラー。インターネット接続を確認してもう一度お試しください。",
     connectionError: "サーバーに接続できません。インターネット接続を確認してください。",
-    serviceUnavailable: "サービスが一時的に利用できません。しばらくしてからもう一度お試しください。"
+    serviceUnavailable: "サービスが一時的に利用できません。しばらくしてからもう一度お試しください。",
     
+    // Bulk Upload Modal
+    bulkUpload: "一括アップロード",
+    upload: "アップロード",
+    bulkUploadQnAPairs: "QnAペアの一括アップロード",
+    uploadingQnAPleaseWait: "QnAをアップロード中です。お待ちください...",
+    thisMayTakeAFewMoments: "しばらくお待ちください",
+    uploadSuccessful: "アップロード成功！",
+    uploadFailed: "アップロード失敗",
+    file: "ファイル",
+    successfulRecords: "成功したレコード",
+    failedRecords: "失敗したレコード",
+    warning: "警告",
+    close: "閉じる",
+    unknownErrorOccurred: "アップロード中に不明なエラーが発生しました。"
  
   }
 };
