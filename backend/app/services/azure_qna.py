@@ -154,16 +154,34 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
             break
     
     used_answer_text = False
+    # Check if Answer_Text column exists and has value
+    answer_text_value = None
     if answer_text_col and pd.notna(row.get(answer_text_col)):
-        # Use Answer_Text as the base (plain text, no HTML formatting)
         base_text = str(row[answer_text_col]).strip()
         if base_text and base_text.lower() != 'nan':
-            logger.info(f"[Structured Links] Using Answer_Text column as base: '{base_text[:50]}...'")
-            result_html = base_text
-            used_answer_text = True
+            answer_text_value = base_text
+    
+    # Determine which base to use:
+    # - If Answer_Text exists AND original HTML has no formatting (plain text), use Answer_Text
+    # - If Answer_Text exists AND original HTML has formatting, prefer formatted HTML (unless link pairs exist)
+    # - If no Answer_Text, use original HTML
+    has_html_formatting = re.search(r'<[^>]+>', answer_html) is not None
+    
+    if answer_text_value:
+        # Check if we have link pairs - if yes, we need Answer_Text for link replacement
+        # First, check if link pairs exist (we'll check this later, but for now assume we might need Answer_Text)
+        # If original HTML has formatting, prefer it unless we have link pairs
+        if has_html_formatting:
+            # Original HTML has formatting - check if we need Answer_Text for links
+            # We'll decide after checking for link pairs
+            logger.debug(f"[Structured Links] Answer_Text provided but original HTML has formatting, will check for link pairs first")
+            result_html = answer_html  # Use formatted HTML initially
+            used_answer_text = False
         else:
-            result_html = answer_html
-            logger.debug(f"[Structured Links] Answer_Text column exists but is empty, using converted HTML")
+            # Original HTML is plain text, use Answer_Text
+            logger.info(f"[Structured Links] Using Answer_Text column as base: '{answer_text_value[:50]}...'")
+            result_html = answer_text_value
+            used_answer_text = True
     else:
         # Use the existing HTML answer (from Excel formatting conversion)
         result_html = answer_html
@@ -210,12 +228,44 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
             elif link_text or link_url:
                 logger.warning(f"[Structured Links] Link pair {i} incomplete: text={link_text is not None}, url={link_url is not None}")
     
-    # If no link pairs found, return original HTML
+    # Now decide which base to use based on link pairs:
+    # - If link pairs exist AND Answer_Text exists, use Answer_Text (needed for link replacement)
+    # - If no link pairs, prefer formatted HTML from Excel (preserves formatting like bold, italic, etc.)
+    # - If no formatted HTML, use Answer_Text if available
+    has_html_formatting = re.search(r'<[^>]+>', answer_html) is not None
+    
+    if link_pairs and answer_text_value:
+        # Link pairs exist - need Answer_Text for link replacement
+        logger.info(f"[Structured Links] Link pairs found, using Answer_Text column as base: '{answer_text_value[:50]}...'")
+        result_html = answer_text_value
+        used_answer_text = True
+    elif answer_text_value and not has_html_formatting:
+        # No link pairs, but original HTML is plain text - use Answer_Text
+        logger.info(f"[Structured Links] Using Answer_Text column as base (no formatting in original): '{answer_text_value[:50]}...'")
+        result_html = answer_text_value
+        used_answer_text = True
+    elif has_html_formatting:
+        # Use the formatted HTML from Excel (preserves formatting like bold, italic, etc.)
+        result_html = answer_html
+        if answer_text_value:
+            logger.info(f"[Structured Links] Answer_Text provided but preserving formatted HTML from Excel (no link pairs)")
+        else:
+            logger.debug(f"[Structured Links] Using formatted HTML from Excel conversion")
+    else:
+        # No formatting, no Answer_Text - use original HTML
+        result_html = answer_html
+        logger.debug(f"[Structured Links] Using converted HTML")
+    
+    # If no link pairs found, still need to convert lists if using Answer_Text
     if not link_pairs:
-        logger.debug(f"[Structured Links] No link pairs found, returning original HTML")
-        # If we used Answer_Text and it has no HTML tags, wrap in <p>
-        if used_answer_text and not re.search(r'<[^>]+>', result_html):
-            return f"<p>{result_html}</p>"
+        logger.debug(f"[Structured Links] No link pairs found")
+        # Convert list patterns to HTML lists (especially important when using Answer_Text)
+        result_html = _convert_text_to_lists(result_html)
+        # If we used Answer_Text and it has no HTML tags after list conversion, wrap in <p>
+        has_lists = '<ul>' in result_html or '<ol>' in result_html
+        if used_answer_text and not re.search(r'<[^>]+>', result_html) and not has_lists:
+            result_html = f"<p>{result_html}</p>"
+        logger.info(f"[Structured Links] No link pairs, result: '{result_html[:100]}...'")
         return result_html
     
     # Process link pairs in order (1, 2, 3)
@@ -271,13 +321,183 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
         if not replacement_made:
             logger.warning(f"[Structured Links] Could not replace link text '{link_text[:30]}...' (all occurrences inside existing <a> tags)")
     
+    # Convert list patterns to HTML lists BEFORE wrapping in <p> tags
+    # This ensures lists are properly detected even when using Answer_Text
+    processed_html = _convert_text_to_lists(processed_html)
+    
     # If the result doesn't have any HTML tags and we started with plain text, wrap in <p>
-    if used_answer_text and not re.search(r'<[^>]+>', processed_html):
+    # But only if no lists were detected (lists are block elements, don't need <p> wrapper)
+    has_lists_after_conversion = '<ul>' in processed_html or '<ol>' in processed_html
+    if used_answer_text and not re.search(r'<[^>]+>', processed_html) and not has_lists_after_conversion:
         processed_html = f"<p>{processed_html}</p>"
         logger.debug(f"[Structured Links] Wrapped plain text result in <p> tag")
+    elif has_lists_after_conversion:
+        logger.info(f"[Structured Links] Lists detected after conversion, not wrapping entire content in <p>")
     
     logger.info(f"[Structured Links] Processed {len(link_pairs)} link pairs, result: '{processed_html[:100]}...'")
     return processed_html
+
+
+def _convert_text_to_lists(html_text: str) -> str:
+    """
+    Convert text with list patterns (bullets and numbered items) to HTML lists.
+    
+    Detects and converts:
+    - Unordered lists: Lines starting with '- ', '• ', '* ' (with optional leading whitespace)
+    - Ordered lists: Lines starting with '1. ', '2. ', '3. ', etc. (with optional leading whitespace)
+    
+    Handles mixed content (text paragraphs + lists) and preserves existing HTML formatting.
+    
+    Args:
+        html_text: HTML string (may contain formatting tags like <b>, <i>, <a>, etc.)
+    
+    Returns:
+        HTML string with list patterns converted to <ul>, <ol>, and <li> tags
+    """
+    import re
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    if not html_text or not html_text.strip():
+        return html_text
+    
+    # Patterns for detecting list items
+    # Unordered: - , • , *  (with optional leading whitespace, may have HTML tags before marker)
+    unordered_pattern = re.compile(r'^(\s*)([-•*])\s+(.+)$', re.MULTILINE)
+    # Ordered: 1. , 2. , 3. , etc. (with optional leading whitespace)
+    ordered_pattern = re.compile(r'^(\s*)(\d+)\.\s+(.+)$', re.MULTILINE)
+    
+    # First, check if text already contains properly formatted list tags - if so, don't process
+    # BUT: if the text is wrapped in <p> tags and contains list patterns, we should still process it
+    # Only skip if there are actual <ul>/<ol>/<li> tags that are NOT inside <p> tags
+    if '<ul>' in html_text or '<ol>' in html_text or '<li>' in html_text:
+        # Check if lists are inside <p> tags (which means they're plain text that needs conversion)
+        # Pattern: <p>...- ...</p> or <p>...1. ...</p>
+        if re.search(r'<p[^>]*>.*?[-•*]\s+', html_text, re.DOTALL) or re.search(r'<p[^>]*>.*?\d+\.\s+', html_text, re.DOTALL):
+            logger.info(f"[List Converter] Found list patterns inside <p> tags, will extract and convert")
+            # Continue processing - don't return early
+        elif re.search(r'<p[^>]*>.*?<[uo]l>', html_text, re.DOTALL):
+            # Lists are inside <p> tags - need to extract them
+            logger.info(f"[List Converter] Found list tags inside <p> tags, will extract and convert")
+            # Continue processing
+        else:
+            # Lists are properly formatted (outside <p> tags)
+            logger.debug(f"[List Converter] HTML already contains properly formatted list tags, skipping conversion")
+            return html_text
+    
+    # Normalize line breaks - convert <br> tags to newlines for processing
+    # Also handle <p> tags by converting them to newlines temporarily
+    # BUT: Preserve HTML tags - don't strip them!
+    text_for_processing = html_text
+    text_for_processing = text_for_processing.replace('<br>', '\n').replace('<br/>', '\n').replace('<br />', '\n')
+    # Remove closing </p> tags and convert opening <p> tags to newlines
+    # This allows us to process multi-line content that was wrapped in <p> tags
+    text_for_processing = re.sub(r'</p>\s*', '\n', text_for_processing)
+    text_for_processing = re.sub(r'<p[^>]*>\s*', '\n', text_for_processing)
+    
+    # Split into lines
+    lines = text_for_processing.split('\n')
+    
+    if len(lines) <= 1:
+        # Single line or no content, no lists possible
+        return html_text
+    
+    result_parts = []
+    current_list_type = None  # 'ul' or 'ol'
+    
+    for line in lines:
+        # Don't strip the line yet - we need to preserve HTML tags
+        # Only strip for checking if empty
+        line_stripped = line.strip()
+        
+        if not line_stripped:
+            # Empty line - close current list if open
+            if current_list_type is not None:
+                result_parts.append(f'</{current_list_type}>')
+                current_list_type = None
+            continue
+        
+        # Check for unordered list item
+        # Pattern should match: optional whitespace, optional HTML tags, bullet marker, content
+        # Updated pattern to allow HTML tags before bullet marker
+        unordered_match = re.match(r'^(\s*)(?:<[^>]+>)*\s*([-•*])\s+(.+)$', line)
+        # Check for ordered list item  
+        ordered_match = re.match(r'^(\s*)(?:<[^>]+>)*\s*(\d+)\.\s+(.+)$', line)
+        
+        if unordered_match:
+            # Found unordered list item
+            # Group 3 contains the content (after bullet marker)
+            # Don't strip - preserve HTML tags and formatting
+            content = unordered_match.group(3)
+            
+            # Close previous list if type changed
+            if current_list_type == 'ol':
+                result_parts.append('</ol>')
+                current_list_type = None
+            
+            # Start unordered list if not already started
+            if current_list_type != 'ul':
+                if current_list_type is not None:
+                    result_parts.append(f'</{current_list_type}>')
+                result_parts.append('<ul>')
+                current_list_type = 'ul'
+            
+            # Add list item (preserve any HTML formatting in content - don't strip!)
+            result_parts.append(f'<li>{content}</li>')
+            
+        elif ordered_match:
+            # Found ordered list item
+            # Group 3 contains the content (after number)
+            # Don't strip - preserve HTML tags and formatting
+            content = ordered_match.group(3)
+            
+            # Close previous list if type changed
+            if current_list_type == 'ul':
+                result_parts.append('</ul>')
+                current_list_type = None
+            
+            # Start ordered list if not already started
+            if current_list_type != 'ol':
+                if current_list_type is not None:
+                    result_parts.append(f'</{current_list_type}>')
+                result_parts.append('<ol>')
+                current_list_type = 'ol'
+            
+            # Add list item (preserve any HTML formatting in content)
+            result_parts.append(f'<li>{content}</li>')
+            
+        else:
+            # Not a list item - regular text
+            # Close any open list first
+            if current_list_type is not None:
+                result_parts.append(f'</{current_list_type}>')
+                current_list_type = None
+            
+            # Add non-empty lines as paragraphs
+            # Check if line already has HTML block tags (don't wrap again)
+            # Use original line (not stripped) to preserve formatting
+            if re.match(r'^\s*<(ul|ol|li|p|div|h[1-6])', line, re.IGNORECASE):
+                result_parts.append(line)
+            elif re.search(r'<[^>]+>', line):
+                # Line contains HTML tags (like <b>, <i>, <a>, etc.) - preserve as-is, wrap in <p>
+                result_parts.append(f'<p>{line}</p>')
+            else:
+                # Plain text - wrap in <p> tag
+                result_parts.append(f'<p>{line_stripped}</p>')
+    
+    # Close any remaining open list
+    if current_list_type is not None:
+        result_parts.append(f'</{current_list_type}>')
+    
+    result = ''.join(result_parts)
+    
+    # If no lists were detected, return original HTML
+    if '<ul>' not in result and '<ol>' not in result:
+        logger.debug(f"[List Converter] No lists detected, returning original HTML")
+        return html_text
+    
+    logger.info(f"[List Converter] Converted text to HTML lists: '{result[:150]}...'")
+    return result
 
 
 def _rgb_to_hex(color_value) -> Optional[str]:
@@ -730,6 +950,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                 if html_parts:
                     html_result = "".join(html_parts)
                     final_html = f"<p>{html_result}</p>"
+                    # Convert list patterns before returning
+                    final_html = _convert_text_to_lists(final_html)
                     logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML rich text converted to HTML: '{final_html[:100]}...'")
                     return final_html
                 else:
@@ -863,6 +1085,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                                                     if html_parts:
                                                         html_result = "".join(html_parts)
                                                         final_html = f"<p>{html_result}</p>"
+                                                        # Convert list patterns before returning
+                                                        final_html = _convert_text_to_lists(final_html)
                                                         logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared string rich text converted to HTML: '{final_html[:100]}...'")
                                                         return final_html
                                                     else:
@@ -932,6 +1156,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                                                         if not has_formatting:
                                                             html_result = f"<p>{html_result}</p>"
                                                         
+                                                        # Convert list patterns before returning
+                                                        html_result = _convert_text_to_lists(html_result)
                                                         logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared string with cell-level formatting: '{html_result[:100]}...'")
                                                         return html_result
                                             else:
@@ -970,6 +1196,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
             html_result = process_rich_text_runs(rich_text_attr, "cell.rich_text")
             if html_result:
                 final_html = f"<p>{html_result}</p>"
+                # Convert list patterns before returning
+                final_html = _convert_text_to_lists(final_html)
                 logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Rich text converted to HTML: '{final_html[:100]}...'")
                 return final_html
             else:
@@ -1002,6 +1230,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
             html_result = process_rich_text_runs(rich_text_attr, "cell.rich_text")
             if html_result:
                 final_html = f"<p>{html_result}</p>"
+                # Convert list patterns before returning
+                final_html = _convert_text_to_lists(final_html)
                 logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Rich text converted to HTML: '{final_html[:100]}...'")
                 return final_html
             else:
@@ -1026,6 +1256,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
             html_result = process_rich_text_runs(internal_value, "cell._value (CellRichText)")
             if html_result:
                 final_html = f"<p>{html_result}</p>"
+                # Convert list patterns before returning
+                final_html = _convert_text_to_lists(final_html)
                 logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Internal CellRichText converted to HTML: '{final_html[:100]}...'")
                 return final_html
     
@@ -1045,6 +1277,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
         html_result = process_rich_text_runs(cell_value, "cell.value (CellRichText)")
         if html_result:
             final_html = f"<p>{html_result}</p>"
+            # Convert list patterns before returning
+            final_html = _convert_text_to_lists(final_html)
             logger.info(f"[Excel HTML Converter] Cell {cell_coord}: CellRichText converted to HTML: '{final_html[:100]}...'")
             return final_html
     else:
@@ -1097,10 +1331,18 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
     else:
         logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: No cell.font attribute")
     
-    # If no formatting detected, wrap in <p> tag
-    if not has_formatting:
+    # Convert list patterns to HTML lists (before final <p> wrapping)
+    html_result = _convert_text_to_lists(html_result)
+    
+    # Check if list conversion added list tags
+    has_lists = '<ul>' in html_result or '<ol>' in html_result
+    
+    # If no formatting detected and no lists, wrap in <p> tag
+    if not has_formatting and not has_lists:
         html_result = f"<p>{html_result}</p>"
         logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: No formatting detected, wrapped in <p> tag")
+    elif has_lists:
+        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Lists detected and converted: '{html_result[:100]}...'")
     else:
         logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Final HTML with formatting: '{html_result[:100]}...'")
     
