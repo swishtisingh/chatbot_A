@@ -658,6 +658,18 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                                                         plain_text = t_elem.text or ""
                                                         logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Shared string has plain text (no runs): '{plain_text[:50]}...'")
                                                         
+                                                        # Check for hyperlink FIRST (before applying other formatting)
+                                                        # Hyperlinks should be converted to <a> tags, not <u> tags
+                                                        hyperlink_url = None
+                                                        if cell and hasattr(cell, 'hyperlink'):
+                                                            try:
+                                                                if cell.hyperlink:
+                                                                    hyperlink_url = cell.hyperlink.target if hasattr(cell.hyperlink, 'target') else str(cell.hyperlink)
+                                                                    if hyperlink_url:
+                                                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found hyperlink in shared string cell: {hyperlink_url}")
+                                                            except Exception as hl_err:
+                                                                logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: Error checking hyperlink: {hl_err}")
+                                                        
                                                         # Apply cell-level formatting if available (for fully formatted cells)
                                                         # Check cell font properties for bold, italic, underline, color
                                                         html_result = plain_text
@@ -678,7 +690,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                                                                 has_formatting = True
                                                                 font_info["italic"] = True
                                                             
-                                                            if font.underline:
+                                                            # Only apply underline if there's NO hyperlink (hyperlinks are often underlined, but we use <a> tag instead)
+                                                            if font.underline and not hyperlink_url:
                                                                 html_result = f"<u>{html_result}</u>"
                                                                 has_formatting = True
                                                                 font_info["underline"] = True
@@ -691,6 +704,12 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                                                             
                                                             if font_info:
                                                                 logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Applied cell-level formatting to shared string: {font_info}")
+                                                        
+                                                        # Apply hyperlink if found (wraps all formatting)
+                                                        if hyperlink_url:
+                                                            html_result = f'<a href="{hyperlink_url}">{html_result}</a>'
+                                                            has_formatting = True
+                                                            logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Applied hyperlink to shared string: {hyperlink_url}")
                                                         
                                                         # Wrap in <p> tag if no formatting, otherwise return as-is
                                                         if not has_formatting:
