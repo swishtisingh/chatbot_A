@@ -72,7 +72,7 @@ def _add_answer_prefix(answer: str, is_base64: bool = False) -> str:
     
     Returns:
         Answer with prefix added (if not already present)
-        Format: prefix + <br> + answer (both as HTML, will be encoded together)
+        Format: <b>Q) {{input.text}}</b> <p></p> + answer (both as HTML, will be encoded together)
     """
     prefix = "<b>Q) {{input.text}}</b>"
     
@@ -83,8 +83,201 @@ def _add_answer_prefix(answer: str, is_base64: bool = False) -> str:
     if answer_stripped.startswith(prefix_stripped):
         return answer
     
-    # Add prefix with line break - HTML tags will handle spacing
-    return prefix + "<br>" + answer
+    # Add prefix with empty paragraph tag: <b>Q) {{input.text}}</b> <p></p>
+    prefix_with_p = f"{prefix} <p></p>"
+    
+    # Add prefix before the answer
+    return prefix_with_p + answer
+
+
+def _sanitize_metadata_value(value: str) -> str:
+    """
+    Sanitize metadata value to remove characters disallowed by Azure QnA.
+    
+    Azure QnA disallows ':' and '|' characters in metadata values.
+    These characters are replaced with safe alternatives.
+    
+    Args:
+        value: Metadata value string
+    
+    Returns:
+        Sanitized metadata value with disallowed characters replaced
+    """
+    if not value:
+        return value
+    
+    # Replace disallowed characters
+    # ':' -> '-' (common alternative)
+    # '|' -> ',' (common alternative)
+    sanitized = str(value).replace(':', '-').replace('|', ',')
+    
+    return sanitized
+
+
+def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list) -> str:
+    """
+    Process structured link columns (Answer_Text, Link_Text_X, Link_URL_X) and replace
+    link texts with HTML anchor tags.
+    
+    This function supports multiple partial hyperlinks in a single answer using structured columns.
+    Excel does not support partial clickable hyperlinks, so business users use columns like:
+    - Answer_Text: Plain text answer (optional, if not present uses converted HTML)
+    - Link_Text_1, Link_URL_1: First link pair
+    - Link_Text_2, Link_URL_2: Second link pair
+    - Link_Text_3, Link_URL_3: Third link pair
+    
+    Processing Rules:
+    - If Answer_Text exists, use it as base (plain text)
+    - Otherwise, use the HTML from Excel formatting conversion
+    - Replace only the first occurrence of each Link_Text_X
+    - Do NOT replace text inside already generated <a> tags
+    - Process links in numeric order (1, 2, 3)
+    
+    Args:
+        answer_html: The HTML answer (from Excel formatting conversion or plain text)
+        row: pandas Series representing the current row
+        df_columns: List of column names in the dataframe
+    
+    Returns:
+        HTML string with link texts replaced by <a> tags
+    """
+    import logging
+    import re
+    logger = logging.getLogger(__name__)
+    
+    # Check if Answer_Text column exists - if so, use it as the base text
+    answer_text_col = None
+    for col in df_columns:
+        col_lower = str(col).strip().lower()
+        if col_lower in ['answer_text', 'answer text']:
+            answer_text_col = col
+            break
+    
+    used_answer_text = False
+    if answer_text_col and pd.notna(row.get(answer_text_col)):
+        # Use Answer_Text as the base (plain text, no HTML formatting)
+        base_text = str(row[answer_text_col]).strip()
+        if base_text and base_text.lower() != 'nan':
+            logger.info(f"[Structured Links] Using Answer_Text column as base: '{base_text[:50]}...'")
+            result_html = base_text
+            used_answer_text = True
+        else:
+            result_html = answer_html
+            logger.debug(f"[Structured Links] Answer_Text column exists but is empty, using converted HTML")
+    else:
+        # Use the existing HTML answer (from Excel formatting conversion)
+        result_html = answer_html
+        logger.debug(f"[Structured Links] No Answer_Text column found, using converted HTML")
+    
+    # Find all Link_Text_X and Link_URL_X pairs (X = 1, 2, 3)
+    link_pairs = []
+    for i in range(1, 4):  # Support up to 3 link pairs
+        link_text_col = None
+        link_url_col = None
+        
+        # Find Link_Text_X column (case-insensitive, flexible naming)
+        for col in df_columns:
+            col_lower = str(col).strip().lower()
+            if col_lower in [f'link_text_{i}', f'link text {i}', f'linktext{i}', f'link_text{i}']:
+                link_text_col = col
+                break
+        
+        # Find Link_URL_X column (case-insensitive, flexible naming)
+        for col in df_columns:
+            col_lower = str(col).strip().lower()
+            if col_lower in [f'link_url_{i}', f'link url {i}', f'linkurl{i}', f'link_url{i}', f'link_{i}']:
+                link_url_col = col
+                break
+        
+        # If both columns exist and have values, add to link pairs
+        if link_text_col and link_url_col:
+            link_text = None
+            link_url = None
+            
+            if pd.notna(row.get(link_text_col)):
+                link_text_val = str(row[link_text_col]).strip()
+                if link_text_val and link_text_val.lower() != 'nan':
+                    link_text = link_text_val
+            
+            if pd.notna(row.get(link_url_col)):
+                link_url_val = str(row[link_url_col]).strip()
+                if link_url_val and link_url_val.lower() != 'nan':
+                    link_url = link_url_val
+            
+            if link_text and link_url:
+                link_pairs.append((i, link_text, link_url))
+                logger.info(f"[Structured Links] Found link pair {i}: text='{link_text[:30]}...', url='{link_url[:50]}...'")
+            elif link_text or link_url:
+                logger.warning(f"[Structured Links] Link pair {i} incomplete: text={link_text is not None}, url={link_url is not None}")
+    
+    # If no link pairs found, return original HTML
+    if not link_pairs:
+        logger.debug(f"[Structured Links] No link pairs found, returning original HTML")
+        # If we used Answer_Text and it has no HTML tags, wrap in <p>
+        if used_answer_text and not re.search(r'<[^>]+>', result_html):
+            return f"<p>{result_html}</p>"
+        return result_html
+    
+    # Process link pairs in order (1, 2, 3)
+    # Replace link texts with HTML anchors, avoiding text inside existing <a> tags
+    processed_html = result_html
+    
+    # Process each link pair in order
+    for link_num, link_text, link_url in link_pairs:
+        # Verify link_text exists in the answer
+        if link_text not in processed_html:
+            logger.warning(f"[Structured Links] Link text '{link_text[:30]}...' not found in answer, skipping")
+            continue
+        
+        # Find all positions where link_text appears
+        positions = []
+        search_start = 0
+        while True:
+            pos = processed_html.find(link_text, search_start)
+            if pos == -1:
+                break
+            positions.append(pos)
+            search_start = pos + 1
+        
+        if not positions:
+            logger.warning(f"[Structured Links] Link text '{link_text[:30]}...' not found in processed HTML, skipping")
+            continue
+        
+        # Check each position to see if it's inside an <a> tag
+        replacement_made = False
+        for pos in positions:
+            # Check if this position is inside an <a> tag
+            text_before = processed_html[:pos]
+            
+            # Count unclosed <a> tags before this position
+            open_a_tags = len(re.findall(r'<a\s+[^>]*>', text_before, re.IGNORECASE))
+            close_a_tags = len(re.findall(r'</a>', text_before, re.IGNORECASE))
+            
+            # If there are unclosed <a> tags, this text is inside a link - skip it
+            if open_a_tags > close_a_tags:
+                logger.debug(f"[Structured Links] Link text at position {pos} is inside existing <a> tag, skipping")
+                continue
+            
+            # This occurrence is safe to replace
+            # Replace only the first occurrence (as per requirements)
+            # Escape URL for HTML (basic escaping)
+            escaped_url = link_url.replace('"', '&quot;').replace("'", '&#39;')
+            link_html = f'<a href="{escaped_url}">{link_text}</a>'
+            processed_html = processed_html[:pos] + link_html + processed_html[pos + len(link_text):]
+            logger.info(f"[Structured Links] Replaced link text '{link_text[:30]}...' with <a> tag at position {pos}")
+            replacement_made = True
+            break  # Only replace first occurrence
+        
+        if not replacement_made:
+            logger.warning(f"[Structured Links] Could not replace link text '{link_text[:30]}...' (all occurrences inside existing <a> tags)")
+    
+    # If the result doesn't have any HTML tags and we started with plain text, wrap in <p>
+    if used_answer_text and not re.search(r'<[^>]+>', processed_html):
+        processed_html = f"<p>{processed_html}</p>"
+        logger.debug(f"[Structured Links] Wrapped plain text result in <p> tag")
+    
+    logger.info(f"[Structured Links] Processed {len(link_pairs)} link pairs, result: '{processed_html[:100]}...'")
+    return processed_html
 
 
 def _rgb_to_hex(color_value) -> Optional[str]:
@@ -461,6 +654,18 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
             is_elements = cell_element.findall(f'.//{ns}is')
             if is_elements:
                 logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found {len(is_elements)} <is> (inline string) elements in XML")
+                
+                # Check if cell has hyperlink (for partial hyperlinks like "Visit our website")
+                hyperlink_url = None
+                if cell and hasattr(cell, 'hyperlink'):
+                    try:
+                        if cell.hyperlink:
+                            hyperlink_url = cell.hyperlink.target if hasattr(cell.hyperlink, 'target') else str(cell.hyperlink)
+                            if hyperlink_url:
+                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: Found hyperlink in cell with inline string: {hyperlink_url}")
+                    except Exception as hl_err:
+                        logger.debug(f"[Excel HTML Converter] Cell {cell_coord}: Error checking hyperlink: {hl_err}")
+                
                 # Process <r> (run) elements within <is>
                 html_parts = []
                 for is_elem in is_elements:
@@ -476,6 +681,8 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                             # Check for <rPr> (run properties) which contains formatting
                             rpr_elem = run_elem.find(f'.//{ns}rPr')
                             tags = []
+                            is_hyperlink_run = False
+                            
                             if rpr_elem is not None:
                                 # Check for bold
                                 bold_elem = rpr_elem.find(f'.//{ns}b')
@@ -492,8 +699,13 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                                 # Check for underline
                                 underline_elem = rpr_elem.find(f'.//{ns}u')
                                 if underline_elem is not None:
-                                    tags.append('u')
-                                    logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Found underline formatting")
+                                    # If cell has hyperlink and this run is underlined, treat as hyperlink instead of underline
+                                    if hyperlink_url:
+                                        is_hyperlink_run = True
+                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Underlined run is part of hyperlink (not plain underline)")
+                                    else:
+                                        tags.append('u')
+                                        logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Found underline formatting")
                                 
                                 # Check for color
                                 color_elem = rpr_elem.find(f'.//{ns}color')
@@ -504,9 +716,14 @@ def _convert_excel_cell_to_html(cell: Cell, default_text: str = "", worksheet=No
                                         run_text = f'<span style="color: {color_hex}">{run_text}</span>'
                                         logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Found color {color_hex}")
                             
-                            # Apply formatting tags
+                            # Apply formatting tags (bold, italic, but NOT underline if it's a hyperlink)
                             for tag in tags:
                                 run_text = f"<{tag}>{run_text}</{tag}>"
+                            
+                            # Apply hyperlink if this run is part of a hyperlink
+                            if is_hyperlink_run and hyperlink_url:
+                                run_text = f'<a href="{hyperlink_url}">{run_text}</a>'
+                                logger.info(f"[Excel HTML Converter] Cell {cell_coord}: XML Run {run_idx}: Applied hyperlink to run: {hyperlink_url}")
                             
                             html_parts.append(run_text)
                 
@@ -2395,7 +2612,12 @@ def parse_excel_to_qnas(
     
     Expected Excel columns:
     - "Question(s)" or "Question" (required): The question text
-    - "Answer" (required): The answer text
+    - "Answer" (required): The answer text (or "Answer_Text" for structured links)
+    - Optional structured link columns (for multiple partial hyperlinks):
+      - "Answer_Text": Plain text answer (if present, used instead of "Answer" column)
+      - "Link_Text_1", "Link_URL_1": First link pair (optional)
+      - "Link_Text_2", "Link_URL_2": Second link pair (optional)
+      - "Link_Text_3", "Link_URL_3": Third link pair (optional)
     - Optional: Other columns will be added to metadata
     
     Args:
@@ -2576,6 +2798,10 @@ def parse_excel_to_qnas(
                 if not answer_html or answer_html == "<p></p>":
                     continue
                 
+                # Process structured link columns (Answer_Text, Link_Text_X, Link_URL_X)
+                # This happens AFTER Excel formatting conversion but BEFORE prefix addition
+                answer_html = _process_structured_links(answer_html, row, list(df.columns))
+                
                 # Normalize question for duplicate checking (lowercase, strip whitespace)
                 question_normalized = question.lower().strip()
                 
@@ -2600,10 +2826,29 @@ def parse_excel_to_qnas(
                 chunks = _chunk_base64_answer(encoded_answer, chunk_size=20000)
                 
                 # Build metadata from other columns
+                # Exclude structured link columns from metadata (they're processed separately)
+                excluded_cols = [question_col, answer_col, 'Answer_Text', 'Answer Text']
+                # Also exclude Link_Text_X and Link_URL_X columns
+                for i in range(1, 4):
+                    excluded_cols.extend([f'Link_Text_{i}', f'Link Text {i}', f'LinkText{i}', f'Link_Text{i}'])
+                    excluded_cols.extend([f'Link_URL_{i}', f'Link URL {i}', f'LinkURL{i}', f'Link_URL{i}', f'Link_{i}'])
+                
                 metadata = {}
                 for col in df.columns:
-                    if col not in [question_col, answer_col] and pd.notna(row[col]):
-                        metadata[str(col).lower().replace(' ', '_')] = str(row[col])
+                    # Skip excluded columns
+                    col_lower = str(col).strip().lower()
+                    if col in excluded_cols or col_lower in [c.lower() for c in excluded_cols]:
+                        continue
+                    
+                    if pd.notna(row[col]):
+                        # Sanitize metadata value to remove disallowed characters (:, |)
+                        raw_value = str(row[col])
+                        sanitized_value = _sanitize_metadata_value(raw_value)
+                        metadata[str(col).lower().replace(' ', '_')] = sanitized_value
+                        
+                        # Log if sanitization occurred
+                        if raw_value != sanitized_value:
+                            logger.debug(f"[Excel Parser] Row {idx + 2}: Sanitized metadata value for '{col}': '{raw_value[:50]}...' -> '{sanitized_value[:50]}...'")
                 
                 # Always set base64_encoded since we always encode now
                 metadata['base64_encoded'] = 'true'
