@@ -174,22 +174,30 @@ const LoginPage = ({ onLogin, selectedLanguage, onLanguageChange }) => {
         sessionStorage.setItem('userData', JSON.stringify(response.data));
       } else {
         // Fallback for local dev without OAuth
-        sessionStorage.setItem('userEmail', 'u-admin-000000000000000000000001');
-        sessionStorage.setItem('userinfo', 'sub-admin-1');
+        const fallbackUserId = import.meta.env.VITE_DEV_FALLBACK_USER_ID;
+        const fallbackEmail = import.meta.env.VITE_DEV_FALLBACK_USER_EMAIL;
+        const fallbackUsername = import.meta.env.VITE_DEV_FALLBACK_USERNAME;
+
+        sessionStorage.setItem('userEmail', fallbackEmail);
+        sessionStorage.setItem('userinfo', fallbackUserId);
         sessionStorage.setItem('userData', JSON.stringify({
-          user: 'sub-admin-1',
-          email: 'u-admin-000000000000000000000001',
-          preferredUsername: 'admin1@example.com'
+          user: fallbackUserId,
+          email: fallbackEmail,
+          preferredUsername: fallbackUsername
         }));
       }
     } catch (error) {
       // OAuth not available, use fallback for local dev
-      sessionStorage.setItem('userEmail', 'local-dev-user-id');
-      sessionStorage.setItem('userinfo', 'admin@localhost.com');
+      const localUserId = import.meta.env.VITE_LOCAL_DEV_USER_ID;
+      const localEmail = import.meta.env.VITE_LOCAL_DEV_USER_EMAIL;
+      const localUsername = import.meta.env.VITE_LOCAL_DEV_USERNAME;
+
+      sessionStorage.setItem('userEmail', localEmail);
+      sessionStorage.setItem('userinfo', localUsername);
       sessionStorage.setItem('userData', JSON.stringify({
-        user: 'local-dev-user',
-        email: 'local-dev-user-id',
-        preferredUsername: 'admin@localhost.com'
+        user: localUserId,
+        email: localEmail,
+        preferredUsername: localUsername
       }));
     }
 
