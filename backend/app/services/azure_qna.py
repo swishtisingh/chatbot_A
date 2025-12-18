@@ -1473,6 +1473,44 @@ def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
     return base64_encoded, True
 
 
+def _safe_base64_decode_to_bytes(s: str) -> bytes:
+    """
+    Safely decode a base64-like string to bytes.
+
+    This helper sanitizes the input by removing whitespace and non-ASCII
+    characters (which can cause UnicodeEncodeError when encoding to ASCII),
+    fixes padding, and uses base64 decoding with validate=False so that
+    stray non-base64 characters are ignored rather than raising.
+
+    Args:
+        s: Input string that may contain base64 text
+
+    Returns:
+        Decoded bytes
+    """
+    import re
+
+    if not s:
+        return b""
+
+    # Remove whitespace (newlines, spaces) which may appear in exported base64
+    stripped = re.sub(r"\s+", "", s)
+
+    # Keep only ASCII characters (base64 is ASCII). This avoids UnicodeEncodeError
+    ascii_only = ''.join(ch for ch in stripped if ord(ch) < 128)
+
+    # Remove any characters that are clearly not part of base64 alphabet
+    ascii_only = re.sub(r"[^A-Za-z0-9+/=]", '', ascii_only)
+
+    # Fix padding to be multiple of 4
+    missing_padding = len(ascii_only) % 4
+    if missing_padding:
+        ascii_only += '=' * (4 - missing_padding)
+
+    # Use validate=False to be tolerant of stray characters (we already sanitized)
+    return base64.b64decode(ascii_only, validate=False)
+
+
 def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> str:
     """
     Decode answer from base64 if it was encoded.
@@ -1505,7 +1543,7 @@ def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> 
             if missing_padding:
                 answer_fixed = answer + '=' * (4 - missing_padding)
 
-            answer_bytes = base64.b64decode(answer_fixed.encode('ascii'))
+            answer_bytes = _safe_base64_decode_to_bytes(answer_fixed)
 
             # Try UTF-8 decode first, fallback to latin-1 if fails
             try:
@@ -1540,7 +1578,7 @@ def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> 
                 if missing_padding:
                     answer_fixed = answer_fixed + '=' * (4 - missing_padding)
 
-                decoded_bytes = base64.b64decode(answer_fixed.encode('ascii'))
+                decoded_bytes = _safe_base64_decode_to_bytes(answer_fixed)
 
                 # Try UTF-8 first, fallback to latin-1
                 try:
@@ -1612,7 +1650,7 @@ def _reconstruct_chunked_answer(qnas: List[Dict], base_question: str) -> str:
 
     # Decode from base64
     try:
-        answer_bytes = base64.b64decode(base64_str.encode('ascii'))
+        answer_bytes = _safe_base64_decode_to_bytes(base64_str)
         return answer_bytes.decode('utf-8')
     except Exception as e:
         logging.warning(f"Failed to reconstruct chunked answer: {e}")

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFi
 from pydantic import BaseModel
 
 from app.services.admin_service import admin_guard, super_guard
-from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project
+from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project, _safe_base64_decode_to_bytes
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 from app.services.blob_client import upload_file_with_sas
@@ -71,8 +71,15 @@ def decode_base64_answer(answer: str, metadata: Optional[dict] = None) -> str:
             if answer.startswith("HTML64:"):
                 b64_content = answer[len("HTML64:"):].strip()
             
-            # Decode base64
-            html_bytes = base64.b64decode(b64_content)
+            # Decode base64. First try the simple path; if the string contains
+            # non-ASCII characters this can raise UnicodeEncodeError, so
+            # fall back to a safe, tolerant decoder that strips unsafe chars
+            # and fixes padding.
+            try:
+                html_bytes = base64.b64decode(b64_content)
+            except Exception:
+                html_bytes = _safe_base64_decode_to_bytes(b64_content)
+
             html_str = html_bytes.decode("utf-8", errors="ignore")
             logger.debug(f"[Admin QnA] Decoded base64 answer (length: {len(html_str)})")
             return html_str
