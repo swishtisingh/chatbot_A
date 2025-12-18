@@ -434,6 +434,7 @@ def get_answer_rag(
         }
 
     try:
+        print(f"\n[RAG] Querying CQA: project={project_name}, query='{query[:50]}...'")
         topic_override = topic_for_question_exact(query)
         qna_response = query_kb(
             query,
@@ -442,14 +443,24 @@ def get_answer_rag(
             timeout=10.0,
             topic=topic_override,
         )
+
+        print(f"[RAG] CQA response received: {qna_response.keys() if qna_response else 'None'}")
+
         if qna_response and isinstance(qna_response.get("answers"), list) and qna_response["answers"]:
+            print(f"[RAG] Found {len(qna_response['answers'])} answers")
             best_answer = max(qna_response["answers"], key=lambda a: float(a.get("confidenceScore") or 0.0))
             answer_text = (best_answer.get("answer") or "").strip()
             confidence = float(best_answer.get("confidenceScore") or 0.0)
             qna_id = best_answer.get("id")
             metadata = best_answer.get("metadata") or {}
 
+            print(f"[RAG] Best answer: id={qna_id}, confidence={confidence}")
+            print(f"[RAG] Answer text (first 100 chars): {answer_text[:100]}...")
+            print(f"[RAG] Metadata: {metadata}")
+
             cleaned = clean_qna_answer(answer_text)
+            print(f"[RAG] Cleaned answer (first 100 chars): {cleaned[:100]}...")
+
             meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
             meta_copy["_pipeline"] = {
                 "workflow": "cqa_only_rag_disabled",
@@ -464,8 +475,15 @@ def get_answer_rag(
                 "qnaId": qna_id,
                 "metadata": meta_copy,
             }
+        else:
+            print(f"[RAG] ⚠️  No answers found in CQA response")
+            if qna_response:
+                print(f"[RAG] Response details: {qna_response}")
     except Exception as e:
+        print(f"[RAG] ❌ CQA lookup error: {type(e).__name__}: {str(e)}")
         logger.exception("CQA lookup failed while RAG disabled: %s", e)
+        import traceback
+        print(f"[RAG] Traceback: {traceback.format_exc()}")
 
     return {
         "answer": "I do not have enough information.",

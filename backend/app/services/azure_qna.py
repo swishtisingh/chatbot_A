@@ -1418,9 +1418,19 @@ def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") ->
 
     if should_decode:
         try:
-            answer_bytes = base64.b64decode(answer.encode('ascii'))
-            return answer_bytes.decode('utf-8')
+            # Fix padding if needed (base64 strings should be multiple of 4)
+            answer_fixed = answer
+            missing_padding = len(answer) % 4
+            if missing_padding:
+                answer_fixed = answer + '=' * (4 - missing_padding)
+                print(f"[Base64 Decode] Fixed padding: added {4 - missing_padding} '=' chars")
+
+            answer_bytes = base64.b64decode(answer_fixed.encode('ascii'))
+            decoded = answer_bytes.decode('utf-8')
+            print(f"[Base64 Decode] ✓ Successfully decoded answer (length: {len(decoded)})")
+            return decoded
         except Exception as e:
+            print(f"[Base64 Decode] ❌ Failed to decode: {type(e).__name__}: {e}")
             logging.warning(f"Failed to decode base64 answer: {e}")
             return answer
 
@@ -1431,13 +1441,21 @@ def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") ->
         import re
         if re.match(r'^[A-Za-z0-9+/]+=*$', answer.strip()):
             try:
-                decoded_bytes = base64.b64decode(answer.encode('ascii'))
+                # Fix padding if needed
+                answer_fixed = answer.strip()
+                missing_padding = len(answer_fixed) % 4
+                if missing_padding:
+                    answer_fixed = answer_fixed + '=' * (4 - missing_padding)
+
+                decoded_bytes = base64.b64decode(answer_fixed.encode('ascii'))
                 decoded_str = decoded_bytes.decode('utf-8')
                 # Check if decoded string looks like HTML (contains tags)
                 if '<' in decoded_str and '>' in decoded_str:
+                    print(f"[Base64 Decode] ✓ Auto-detected and decoded base64 answer")
                     logging.info("Auto-detected and decoded base64 answer")
                     return decoded_str
-            except Exception:
+            except Exception as e:
+                print(f"[Base64 Decode] Auto-detection failed: {e}")
                 pass
 
     return answer
@@ -1514,19 +1532,28 @@ def query_kb(
     Query Azure Custom QnA; return response JSON or error payload.
     """
     try:
+        print(f"\n[query_kb] Starting CQA query")
+        print(f"[query_kb]   Project: {project_name}")
+        print(f"[query_kb]   Question: '{question[:80]}...'")
+        print(f"[query_kb]   Top: {top}, Timeout: {timeout}s")
+
         endpoint = os.getenv("AZURE_QNA_ENDPOINT", "").rstrip("/")
         key = os.getenv("AZURE_QNA_KEY", "")
         deployment = os.getenv("AZURE_QNA_DEPLOYMENT", "production")
 
         if not endpoint or not key:
+            print(f"[query_kb] ❌ Missing credentials")
             return {"error": "Missing Azure QnA credentials"}
         if not project_name:
+            print(f"[query_kb] ❌ Missing project_name")
             return {"error": "Missing project_name"}
 
         url = (
             f"{endpoint}/language/:query-knowledgebases"
             f"?projectName={project_name}&deploymentName={deployment}&api-version=2021-10-01"
         )
+        print(f"[query_kb]   URL: {url[:100]}...")
+
         headers = {
             "Ocp-Apim-Subscription-Key": key,
             "Content-Type": "application/json",
@@ -1537,6 +1564,7 @@ def query_kb(
         meta_items: List[dict] = list(metadata or [])
         if topic:
             meta_items.append({"key": "topic", "value": topic})
+            print(f"[query_kb]   Topic filter: {topic}")
         if meta_items:
             payload["filters"] = {
                 "metadataFilter": {
@@ -1545,29 +1573,50 @@ def query_kb(
                 }
             }
 
+        print(f"[query_kb] Sending request...")
         resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+        print(f"[query_kb] Response status: {resp.status_code}")
+
         if resp.status_code == 200:
             result = resp.json()
+            print(f"[query_kb] ✓ Got response with {len(result.get('answers', []))} answers")
 
             # Decode base64 answers if they were encoded
             if "answers" in result:
-                for answer_obj in result["answers"]:
+                for idx, answer_obj in enumerate(result["answers"], 1):
                     answer_text = answer_obj.get("answer", "")
                     answer_metadata = answer_obj.get("metadata", {})
                     answer_source = answer_obj.get("source", "")
+                    confidence = answer_obj.get("confidenceScore", 0.0)
+
+                    print(f"[query_kb]   Answer {idx}: id={answer_obj.get('id')}, confidence={confidence}, source={answer_source}")
+                    print(f"[query_kb]   Answer text length: {len(answer_text)}")
+                    print(f"[query_kb]   Metadata: {answer_metadata}")
 
                     # Decode if base64 encoded
                     decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata, answer_source)
                     answer_obj["answer"] = decoded_answer
 
+                    if decoded_answer != answer_text:
+                        print(f"[query_kb]   ✓ Answer was decoded from base64")
+
+            print(f"[query_kb] ✅ Returning result\n")
             return result
+
         if resp.status_code == 408:
+            print(f"[query_kb] ❌ Request timeout")
             return {"error": f"Request timed out after {timeout} seconds"}
+
+        print(f"[query_kb] ❌ Error status {resp.status_code}: {resp.text[:200]}")
         return {"error": f"Azure QnA returned status {resp.status_code}", "details": resp.text}
 
     except requests.Timeout:
+        print(f"[query_kb] ❌ Request timeout exception")
         return {"error": f"Request timed out after {timeout} seconds"}
     except Exception as exc:
+        print(f"[query_kb] ❌ Exception: {type(exc).__name__}: {exc}")
+        import traceback
+        print(f"[query_kb] Traceback: {traceback.format_exc()}")
         return {"error": f"Azure QnA query failed: {exc}"}
 
 
