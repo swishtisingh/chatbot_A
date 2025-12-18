@@ -1,12 +1,12 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiSearch } from "react-icons/fi";
-import { Pencil, Trash2, Plus, Upload } from "lucide-react";
+import { Pencil, Trash2, Plus, Upload, Download } from "lucide-react";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import Snackbar from "./components/Snackbar";
 import QnAEditModal from "./components/QnAEditModal";
-import { getQnAs, updateQnA, deleteQnA, addQnA, bulkUploadQnA, QnAPair } from "../../services/adminDashboardService";
+import { getQnAs, updateQnA, deleteQnA, addQnA, bulkUploadQnA, exportQnA, QnAPair } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
@@ -51,6 +51,9 @@ const AzureQnA: React.FC = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Export state
+  const [isExporting, setIsExporting] = useState(false);
 
   const adminEmail = getAdminEmail();
   const language = selectedLanguage === "Japanese" ? "ja" : "en";
@@ -158,6 +161,26 @@ const AzureQnA: React.FC = () => {
 
   const handleBulkUploadClick = () => {
     fileInputRef.current?.click();
+  };
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      await exportQnA({
+        language,
+        adminEmail,
+      });
+      setIsExporting(false);
+      setSnackbar({
+        open: true,
+        message: t("exportSuccessful") || "QnA exported successfully",
+        variant: "success",
+      });
+    } catch (err: any) {
+      setIsExporting(false);
+      const errorMessage = err.message || t("failedToExportQna") || "Failed to export QnA";
+      setSnackbar({ open: true, message: errorMessage, variant: "error" });
+    }
   };
 
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -537,6 +560,15 @@ const AzureQnA: React.FC = () => {
               <span className="md:hidden">{t("upload")}</span>
             </button>
             <button
+              onClick={handleExport}
+              disabled={isExporting || loading}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-3 sm:px-4 md:px-5 py-2 sm:py-2 md:py-2.5 text-sm hover:opacity-95 whitespace-nowrap flex-shrink-0 w-full sm:w-auto"
+            >
+              <Download className="w-4 h-4 flex-shrink-0" />
+              <span className="hidden md:inline">{t("exportQna")}</span>
+              <span className="md:hidden">{t("export")}</span>
+            </button>
+            <button
               onClick={handleAdd}
               className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-3 sm:px-4 md:px-5 py-2 sm:py-2 md:py-2.5 text-sm hover:opacity-95 whitespace-nowrap flex-shrink-0 w-full sm:w-auto"
             >
@@ -615,7 +647,31 @@ const AzureQnA: React.FC = () => {
         </div>
       )}
 
-      {loading && <Loader message={t("loading")} fullscreen />}
+      {loading && !isExporting && <Loader message={t("loading")} fullscreen />}
+
+      {/* Export Modal */}
+      {isExporting && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg p-4 sm:p-6 max-w-md w-full">
+            <h3 className="text-base sm:text-lg font-semibold mb-4">{t("exportQna")}</h3>
+            
+            <div className="py-16">
+              <div className="flex flex-col items-center justify-center">
+                {/* Minimal smooth loader */}
+                <div className="mb-6">
+                  <svg className="animate-spin h-12 w-12 text-[#083F4B]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                </div>
+                <p className="text-base text-gray-700 font-medium">
+                  {t("exportingQnAPleaseWait") || "Exporting QnA, please wait..."}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bulk Upload Modal */}
       {isBulkUploadOpen && (
@@ -654,12 +710,29 @@ const AzureQnA: React.FC = () => {
                         <span className="text-green-600 font-semibold">✓ {t("successfulRecords")}:</span>
                         <span className="font-bold text-green-700">{uploadResult.uploaded || uploadResult.validRows || 0}</span>
                       </div>
-                      {(uploadResult.errors && uploadResult.errors.length > 0) || (uploadResult.totalRows && uploadResult.totalRows > (uploadResult.uploaded || uploadResult.validRows || 0)) ? (
-                        <div className="flex items-center gap-2">
-                          <span className="text-red-600 font-semibold">✗ {t("failedRecords")}:</span>
-                          <span className="font-bold text-red-700">
-                            {(uploadResult.totalRows || 0) - (uploadResult.uploaded || uploadResult.validRows || 0)}
-                          </span>
+                      {(uploadResult.failed && uploadResult.failed > 0) || (uploadResult.failedQnas && uploadResult.failedQnas.length > 0) || (uploadResult.errors && uploadResult.errors.length > 0) || (uploadResult.totalRows && uploadResult.totalRows > (uploadResult.uploaded || uploadResult.validRows || 0)) ? (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-red-600 font-semibold">✗ {t("failedRecords")}:</span>
+                            <span className="font-bold text-red-700">
+                              {uploadResult.failed || uploadResult.failedQnas?.length || ((uploadResult.totalRows || 0) - (uploadResult.uploaded || uploadResult.validRows || 0))}
+                            </span>
+                          </div>
+                          {uploadResult.failedQnas && uploadResult.failedQnas.length > 0 && (
+                            <div className="mt-2 p-3 bg-red-50 border border-red-200 rounded-md max-h-60 overflow-y-auto">
+                              <p className="text-xs font-semibold text-red-800 mb-2">{t("failedQuestions")}:</p>
+                              <ul className="list-disc list-inside space-y-1 text-xs text-red-700">
+                                {uploadResult.failedQnas.map((failedQna: any, idx: number) => (
+                                  <li key={idx} className="break-words">
+                                    <span className="font-medium">"{failedQna.question || 'Unknown question'}"</span>
+                                    {failedQna.error && (
+                                      <span className="text-red-600 text-xs ml-1">({failedQna.error.substring(0, 100)}{failedQna.error.length > 100 ? '...' : ''})</span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
                         </div>
                       ) : null}
                       {uploadResult.deployment_warning && (
