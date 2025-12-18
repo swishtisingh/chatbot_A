@@ -832,12 +832,41 @@ export interface BulkUploadQnAParams {
 }
 
 export interface BulkUploadQnAResponse {
-  status: 'success' | 'error';
+  status: 'success' | 'error' | 'partial';
   fileName: string;
   imported: boolean;
   deployed: boolean;
   deployment_warning?: string;
   errors: string[];
+  uploaded?: number;
+  updated?: number;
+  added?: number;
+  failed?: number;
+  totalRows?: number;
+  validRows?: number;
+  batches?: number;
+  uploadErrors?: string[];
+  failedQnas?: any[];
+  warnings?: string[];
+  duplicatesSkipped?: number;
+}
+
+export interface BulkUploadJobResponse {
+  jobId: string;
+  status: string;
+  message?: string;
+}
+
+export interface BulkUploadStatusResponse {
+  jobId: string;
+  status: 'pending' | 'parsing' | 'uploading_blob' | 'uploading_qnas' | 'deploying' | 'completed' | 'failed';
+  progress: number;
+  result?: BulkUploadQnAResponse;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+  filename?: string;
+  language?: string;
 }
 
 export interface ExportQnAParams {
@@ -877,21 +906,22 @@ export async function exportQnA(params: ExportQnAParams): Promise<void> {
   URL.revokeObjectURL(urlObject);
 }
 
-export async function bulkUploadQnA(params: BulkUploadQnAParams): Promise<BulkUploadQnAResponse> {
+export async function bulkUploadQnA(params: BulkUploadQnAParams): Promise<BulkUploadJobResponse> {
   const { file, language = 'en', adminEmail, onProgress } = params;
   const url = `${API_BASE_URL}/admin/qna/bulk-upload?language=${language}`;
   
   const formData = new FormData();
   formData.append('file', file);
   
-  // Use XMLHttpRequest for progress tracking
+  // Use XMLHttpRequest for progress tracking (file upload progress only)
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     
-    // Track upload progress
+    // Track file upload progress (not processing progress)
     xhr.upload.addEventListener('progress', (e) => {
       if (e.lengthComputable && onProgress) {
-        const percentComplete = (e.loaded / e.total) * 100;
+        // File upload is typically fast, so we'll cap it at 10% of total progress
+        const percentComplete = (e.loaded / e.total) * 10;
         onProgress(percentComplete);
       }
     });
@@ -930,4 +960,26 @@ export async function bulkUploadQnA(params: BulkUploadQnAParams): Promise<BulkUp
     xhr.setRequestHeader('x-admin-email', adminEmail);
     xhr.send(formData);
   });
+}
+
+export async function getBulkUploadStatus(
+  jobId: string,
+  adminEmail: string
+): Promise<BulkUploadStatusResponse> {
+  const url = `${API_BASE_URL}/admin/qna/bulk-upload/${jobId}/status`;
+  
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to get upload status: ${res.status}` }));
+    throw new Error(error.detail || `Failed to get upload status: ${res.status}`);
+  }
+  
+  return await res.json();
 }

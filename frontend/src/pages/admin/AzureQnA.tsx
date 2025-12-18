@@ -6,7 +6,7 @@ import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import Snackbar from "./components/Snackbar";
 import QnAEditModal from "./components/QnAEditModal";
-import { getQnAs, updateQnA, deleteQnA, addQnA, bulkUploadQnA, exportQnA, QnAPair } from "../../services/adminDashboardService";
+import { getQnAs, updateQnA, deleteQnA, addQnA, bulkUploadQnA, getBulkUploadStatus, exportQnA, QnAPair } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
@@ -50,6 +50,9 @@ const AzureQnA: React.FC = () => {
   const [uploadResult, setUploadResult] = useState<any>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string>("");
+  const [currentJobId, setCurrentJobId] = useState<string | null>(null);
+  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Export state
@@ -183,6 +186,103 @@ const AzureQnA: React.FC = () => {
     }
   };
 
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingIntervalRef.current) {
+        clearInterval(pollingIntervalRef.current);
+      }
+    };
+  }, []);
+
+  const pollUploadStatus = async (jobId: string) => {
+    try {
+      const status = await getBulkUploadStatus(jobId, adminEmail);
+      
+      setUploadProgress(status.progress);
+      setUploadStatus(status.status);
+      
+      // Update status messages based on current status
+      if (status.status === 'parsing') {
+        setIsUploading(false);
+        setIsProcessing(true);
+      } else if (status.status === 'uploading_blob' || status.status === 'uploading_qnas') {
+        setIsUploading(false);
+        setIsProcessing(true);
+      } else if (status.status === 'deploying') {
+        setIsUploading(false);
+        setIsProcessing(true);
+      } else if (status.status === 'completed') {
+        setIsUploading(false);
+        setIsProcessing(false);
+        
+        // Stop polling
+        if (pollingIntervalRef.current) {
+          clearInterval(pollingIntervalRef.current);
+          pollingIntervalRef.current = null;
+        }
+        
+        // Set result
+        if (status.result) {
+          setUploadResult(status.result);
+          
+          if (status.result.status === 'success' && status.result.imported) {
+            setSnackbar({ 
+              open: true, 
+              message: status.result.deployed 
+                ? "Bulk upload completed successfully" 
+                : `Upload succeeded but deployment failed: ${status.result.deployment_warning || 'Unknown error'}`,
+              variant: status.result.deployed ? "success" : "error" 
+            });
+            
+            // Refresh QnA list after successful upload
+            setTimeout(() => {
+              isManualUpdateRef.current = true;
+              setPage(1);
+              fetchQnAs(true, 1);
+            }, 1000);
+          } else {
+            setSnackbar({ 
+              open: true, 
+              message: status.result.errors?.join(', ') || "Bulk upload completed with errors", 
+              variant: "error" 
+            });
+          }
+        }
+        
+        setCurrentJobId(null);
+        return;
+      } else if (status.status === 'failed') {
+        setIsUploading(false);
+        setIsProcessing(false);
+        
+        // Stop polling
+        if (pollingIntervalRef.current) {
+          clearInterval(pollingIntervalRef.current);
+          pollingIntervalRef.current = null;
+        }
+        
+        const errorMessage = status.error || "Bulk upload failed";
+        setSnackbar({ open: true, message: errorMessage, variant: "error" });
+        setUploadResult({ status: 'error', errors: [errorMessage] });
+        setCurrentJobId(null);
+        return;
+      }
+    } catch (err: any) {
+      // If polling fails, stop polling and show error
+      if (pollingIntervalRef.current) {
+        clearInterval(pollingIntervalRef.current);
+        pollingIntervalRef.current = null;
+      }
+      setIsUploading(false);
+      setIsProcessing(false);
+      const errorMessage = err.message || "Failed to check upload status";
+      setSnackbar({ open: true, message: errorMessage, variant: "error" });
+      setUploadResult({ status: 'error', errors: [errorMessage] });
+      setCurrentJobId(null);
+    }
+  };
+
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -205,54 +305,50 @@ const AzureQnA: React.FC = () => {
     setIsProcessing(false);
     setUploadProgress(0);
     setUploadResult(null);
+    setUploadStatus("pending");
 
     try {
-      const result = await bulkUploadQnA({
+      // Start upload and get job ID
+      const jobResponse = await bulkUploadQnA({
         file,
         language,
         adminEmail,
         onProgress: (progress) => {
-          setUploadProgress(progress);
-          // When upload reaches 100%, show processing state
-          if (progress >= 100) {
-            setIsUploading(false);
-            setIsProcessing(true);
-          }
+          // File upload progress (0-10%)
+          setUploadProgress(Math.min(progress, 10));
         }
       });
 
-      setUploadResult(result);
+      const jobId = jobResponse.jobId;
+      setCurrentJobId(jobId);
+      setUploadStatus("pending");
+      setUploadProgress(10); // File uploaded, now processing
+
+      // Start polling for status
       setIsUploading(false);
-      setIsProcessing(false);
+      setIsProcessing(true);
       
-      if (result.status === 'success' && result.imported) {
-        setSnackbar({ 
-          open: true, 
-          message: result.deployed 
-            ? "Bulk upload completed successfully" 
-            : `Upload succeeded but deployment failed: ${result.deployment_warning || 'Unknown error'}`,
-          variant: result.deployed ? "success" : "error" 
-        });
-        
-        // Refresh QnA list after successful upload (always refresh, not just when deployed)
-        setTimeout(() => {
-          isManualUpdateRef.current = true;
-          setPage(1);
-          fetchQnAs(true, 1);
-        }, 1000);
-      } else {
-        setSnackbar({ 
-          open: true, 
-          message: result.errors?.join(', ') || "Bulk upload failed", 
-          variant: "error" 
-        });
-      }
+      // Poll immediately first time
+      await pollUploadStatus(jobId);
+      
+      // Then poll every 10 seconds
+      pollingIntervalRef.current = setInterval(() => {
+        pollUploadStatus(jobId);
+      }, 10000);
+      
     } catch (err: any) {
       setIsUploading(false);
       setIsProcessing(false);
       const errorMessage = err.message || "Bulk upload failed";
       setSnackbar({ open: true, message: errorMessage, variant: "error" });
       setUploadResult({ status: 'error', errors: [errorMessage] });
+      
+      // Stop polling if it was started
+      if (pollingIntervalRef.current) {
+        clearInterval(pollingIntervalRef.current);
+        pollingIntervalRef.current = null;
+      }
+      setCurrentJobId(null);
     } finally {
       // Reset file input
       if (fileInputRef.current) {
@@ -680,17 +776,45 @@ const AzureQnA: React.FC = () => {
             <h3 className="text-base sm:text-lg font-semibold mb-4">{t("bulkUploadQnAPairs")}</h3>
             
             {isUploading || isProcessing ? (
-              <div className="py-16">
-                <div className="flex flex-col items-center justify-center">
+              <div className="py-8">
+                <div className="flex flex-col items-center justify-center space-y-4">
                   {/* Minimal smooth loader */}
-                  <div className="mb-6">
+                  <div>
                     <svg className="animate-spin h-12 w-12 text-[#083F4B]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
                   </div>
-                  <p className="text-base text-gray-700 font-medium">
-                    {t("uploadingQnAPleaseWait")}
+                  
+                  {/* Progress bar */}
+                  <div className="w-full">
+                    <div className="flex justify-between items-center mb-2">
+                      <p className="text-sm text-gray-700 font-medium">
+                        {isUploading ? "Uploading file..." : 
+                         uploadStatus === 'parsing' ? `Parsing Excel file... (${uploadProgress}% complete)` :
+                         uploadStatus === 'uploading_blob' ? "Uploading to storage..." :
+                         uploadStatus === 'uploading_qnas' ? `Uploading QnA pairs... (${uploadProgress}% complete)` :
+                         uploadStatus === 'deploying' ? "Deploying project..." :
+                         "Processing..."}
+                      </p>
+                      <span className="text-sm text-gray-600 font-semibold">{uploadProgress}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2.5">
+                      <div 
+                        className="bg-[#083F4B] h-2.5 rounded-full transition-all duration-300 ease-out"
+                        style={{ width: `${uploadProgress}%` }}
+                      ></div>
+                    </div>
+                    {uploadStatus === 'parsing' && uploadProgress > 0 && uploadProgress < 15 && (
+                      <p className="text-xs text-gray-500 mt-1">Reading and processing Excel rows...</p>
+                    )}
+                    {uploadStatus === 'uploading_qnas' && uploadProgress > 20 && uploadProgress < 80 && (
+                      <p className="text-xs text-gray-500 mt-1">Uploading batches to Azure QnA...</p>
+                    )}
+                  </div>
+                  
+                  <p className="text-sm text-gray-500">
+                    {t("uploadingQnAPleaseWait") || "Please wait while we process your file..."}
                   </p>
                 </div>
               </div>
@@ -767,6 +891,13 @@ const AzureQnA: React.FC = () => {
                       setIsBulkUploadOpen(false);
                       setUploadResult(null);
                       setUploadProgress(0);
+                      setUploadStatus("");
+                      setCurrentJobId(null);
+                      // Stop polling if still active
+                      if (pollingIntervalRef.current) {
+                        clearInterval(pollingIntervalRef.current);
+                        pollingIntervalRef.current = null;
+                      }
                     }}
                     className="px-4 py-2 bg-[#083F4B] text-white rounded-md hover:opacity-95 text-sm"
                   >
