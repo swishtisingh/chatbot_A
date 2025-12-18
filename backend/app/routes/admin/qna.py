@@ -878,7 +878,8 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
     """
     from app.services.azure_qna import (
         _build_question_to_qna_map, _get_authoring_url, _get_authoring_headers,
-        _add_answer_prefix, _is_base64_encoded, _truncate_metadata_value
+        _add_answer_prefix, _is_base64_encoded, _truncate_metadata_value,
+        _wait_for_operation
     )
     import requests
     import time
@@ -1008,6 +1009,14 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                 try:
                     response = requests.patch(url, json=payload, headers=headers, params=params, timeout=60)
                     if response.status_code in [200, 202, 207]:
+                        # CRITICAL: Wait for Azure operation to complete before next batch
+                        operation_location = response.headers.get("operation-location") or response.headers.get("Operation-Location")
+                        if operation_location:
+                            logger.info(f"[Admin QnA] [Job {job_id}] Batch {batch_num + 1} accepted, waiting for operation to complete...")
+                            wait_result = _wait_for_operation(project_name, operation_location, max_wait=300)
+                            if "error" in wait_result:
+                                logger.warning(f"[Admin QnA] [Job {job_id}] Batch {batch_num + 1} operation check failed: {wait_result.get('error')}")
+
                         batch_success = True
                         batch_uploaded = len(payload)
                         total_uploaded += batch_uploaded
@@ -1043,10 +1052,10 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                         error_msg = f"Batch {batch_num + 1} failed (HTTP {response.status_code}): {full_error}"
                         
                         # Check if error indicates KB is already processing (should wait, not retry immediately)
-                        if "already" in full_error.lower() and ("deploying" in full_error.lower() or "importing" in full_error.lower() or "processing" in full_error.lower()):
+                        if "already" in full_error.lower() and ("deploying" in full_error.lower() or "importing" in full_error.lower() or "processing" in full_error.lower() or "updated" in full_error.lower() or "updating" in full_error.lower()):
                             logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg} - KB is busy, waiting longer before retry...")
                             if retry < max_retries - 1:
-                                time.sleep(10 + (2 ** retry))  # Longer wait for busy KB
+                                time.sleep(15 + (3 ** retry))  # Longer wait for busy KB: 18, 24, 42 seconds
                                 continue
                         
                         if retry < max_retries - 1:
@@ -1090,7 +1099,7 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                         "updated_at": datetime.utcnow().isoformat()
                     })
                     logger.info(f"[Admin QnA] [Job {job_id}] Batch {batch_num + 1}/{update_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
-    
+
     # Process adds in batches
     if qnas_to_add:
         add_batches = (len(qnas_to_add) + batch_size - 1) // batch_size
@@ -1139,6 +1148,14 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                 try:
                     response = requests.patch(url, json=payload, headers=headers, params=params, timeout=60)
                     if response.status_code in [200, 202, 207]:
+                        # CRITICAL: Wait for Azure operation to complete before next batch
+                        operation_location = response.headers.get("operation-location") or response.headers.get("Operation-Location")
+                        if operation_location:
+                            logger.info(f"[Admin QnA] [Job {job_id}] Add batch {batch_num + 1} accepted, waiting for operation to complete...")
+                            wait_result = _wait_for_operation(project_name, operation_location, max_wait=300)
+                            if "error" in wait_result:
+                                logger.warning(f"[Admin QnA] [Job {job_id}] Add batch {batch_num + 1} operation check failed: {wait_result.get('error')}")
+
                         batch_success = True
                         batch_uploaded = len(payload)
                         total_uploaded += batch_uploaded
@@ -1174,10 +1191,10 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                         error_msg = f"Add batch {batch_num + 1} failed (HTTP {response.status_code}): {full_error}"
                         
                         # Check if error indicates KB is already processing (should wait, not retry immediately)
-                        if "already" in full_error.lower() and ("deploying" in full_error.lower() or "importing" in full_error.lower() or "processing" in full_error.lower()):
+                        if "already" in full_error.lower() and ("deploying" in full_error.lower() or "importing" in full_error.lower() or "processing" in full_error.lower() or "updated" in full_error.lower() or "updating" in full_error.lower()):
                             logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg} - KB is busy, waiting longer before retry...")
                             if retry < max_retries - 1:
-                                time.sleep(10 + (2 ** retry))  # Longer wait for busy KB
+                                time.sleep(15 + (3 ** retry))  # Longer wait for busy KB: 18, 24, 42 seconds
                                 continue
                         
                         if retry < max_retries - 1:
@@ -1219,7 +1236,7 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                         "updated_at": datetime.utcnow().isoformat()
                     })
                     logger.info(f"[Admin QnA] [Job {job_id}] Add batch {batch_num + 1}/{add_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
-    
+
     # Final progress update
     total_batches = (len(qnas_to_update) + batch_size - 1) // batch_size + (len(qnas_to_add) + batch_size - 1) // batch_size
     final_progress = 80 if total_processed == total_qnas else (20 + int((total_processed / total_qnas) * 60))
