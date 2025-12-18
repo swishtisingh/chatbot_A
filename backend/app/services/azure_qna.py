@@ -156,6 +156,7 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
     - Link_Text_1, Link_URL_1: First link pair
     - Link_Text_2, Link_URL_2: Second link pair
     - Link_Text_3, Link_URL_3: Third link pair
+    - Link_Text_N, Link_URL_N: Additional link pairs (dynamically detected, any number)
     
     Processing Rules:
     - If Answer_Text exists, use it as base (plain text)
@@ -218,9 +219,32 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
         result_html = answer_html
         logger.debug(f"[Structured Links] No Answer_Text column found, using converted HTML")
     
-    # Find all Link_Text_X and Link_URL_X pairs (X = 1, 2, 3)
+    # Dynamically find all Link_Text_X and Link_URL_X pairs (X can be any number)
     link_pairs = []
-    for i in range(1, 4):  # Support up to 3 link pairs
+    
+    # First, find all link column numbers dynamically by scanning all columns
+    link_numbers = set()
+    for col in df_columns:
+        col_lower = str(col).strip().lower()
+        # Match patterns like: link_text_1, link text 1, linktext1, link_text1, link_url_1, etc.
+        # Pattern to extract number from column names
+        match = re.search(r'link[_\s]*text[_\s]*(\d+)|link[_\s]*url[_\s]*(\d+)|link[_\s]*(\d+)', col_lower)
+        if match:
+            # Extract the number from any of the capture groups
+            num = match.group(1) or match.group(2) or match.group(3)
+            if num:
+                link_numbers.add(int(num))
+    
+    # Sort numbers to process in order
+    sorted_numbers = sorted(link_numbers)
+    
+    if not sorted_numbers:
+        logger.debug(f"[Structured Links] No link columns found in columns: {df_columns}")
+    else:
+        logger.info(f"[Structured Links] Found link column numbers: {sorted_numbers}")
+    
+    # Process each link number found
+    for i in sorted_numbers:
         link_text_col = None
         link_url_col = None
         
@@ -3019,6 +3043,7 @@ def parse_excel_to_qnas(
       - "Link_Text_1", "Link_URL_1": First link pair (optional)
       - "Link_Text_2", "Link_URL_2": Second link pair (optional)
       - "Link_Text_3", "Link_URL_3": Third link pair (optional)
+      - "Link_Text_N", "Link_URL_N": Additional link pairs (dynamically detected, supports any number)
     - Optional: Other columns will be added to metadata
     
     Args:
@@ -3229,10 +3254,13 @@ def parse_excel_to_qnas(
                 # Build metadata from other columns
                 # Exclude structured link columns from metadata (they're processed separately)
                 excluded_cols = [question_col, answer_col, 'Answer_Text', 'Answer Text']
-                # Also exclude Link_Text_X and Link_URL_X columns
-                for i in range(1, 4):
-                    excluded_cols.extend([f'Link_Text_{i}', f'Link Text {i}', f'LinkText{i}', f'Link_Text{i}'])
-                    excluded_cols.extend([f'Link_URL_{i}', f'Link URL {i}', f'LinkURL{i}', f'Link_URL{i}', f'Link_{i}'])
+                
+                # Dynamically exclude all Link_Text_X and Link_URL_X columns (any number)
+                for col in df.columns:
+                    col_lower = str(col).strip().lower()
+                    # Match patterns like: link_text_1, link text 1, linktext1, link_url_1, etc.
+                    if re.match(r'link[_\s]*(text|url)[_\s]*\d+|link[_\s]*\d+', col_lower):
+                        excluded_cols.append(col)
                 
                 metadata = {}
                 for col in df.columns:
@@ -3448,6 +3476,7 @@ def batch_upload_qnas(
     params = {"api-version": "2021-10-01"}
     
     errors = []
+    failed_qnas = []  # Track failed QnAs with their questions
     operation_locations = []
     total_uploaded = 0
     total_updated = 0
@@ -3540,7 +3569,17 @@ def batch_upload_qnas(
                             time.sleep(10)
                             continue
                         else:
-                            errors.append(f"Update batch {batch_num + 1}: Status {resp.status_code}: {error_text}")
+                            error_msg = f"Update batch {batch_num + 1}: Status {resp.status_code}: {error_text}"
+                            errors.append(error_msg)
+                            # Track failed QnAs with their questions
+                            for qna in batch_qnas:
+                                questions = qna.get("questions", [])
+                                question_text = questions[0] if questions else "Unknown question"
+                                failed_qnas.append({
+                                    "question": question_text,
+                                    "error": error_msg,
+                                    "type": "update"
+                                })
                             break
                             
                 except requests.exceptions.RequestException as req_err:
@@ -3548,7 +3587,17 @@ def batch_upload_qnas(
                         time.sleep(15)
                         continue
                     else:
-                        errors.append(f"Update batch {batch_num + 1}: {str(req_err)[:200]}")
+                        error_msg = f"Update batch {batch_num + 1}: {str(req_err)[:200]}"
+                        errors.append(error_msg)
+                        # Track failed QnAs with their questions
+                        for qna in batch_qnas:
+                            questions = qna.get("questions", [])
+                            question_text = questions[0] if questions else "Unknown question"
+                            failed_qnas.append({
+                                "question": question_text,
+                                "error": error_msg,
+                                "type": "update"
+                            })
                         break
             
             if batch_num < update_batches - 1:
@@ -3620,7 +3669,17 @@ def batch_upload_qnas(
                             time.sleep(10)
                             continue
                         else:
-                            errors.append(f"Add batch {batch_num + 1}: Status {resp.status_code}: {error_text}")
+                            error_msg = f"Add batch {batch_num + 1}: Status {resp.status_code}: {error_text}"
+                            errors.append(error_msg)
+                            # Track failed QnAs with their questions
+                            for qna in batch_qnas:
+                                questions = qna.get("questions", [])
+                                question_text = questions[0] if questions else "Unknown question"
+                                failed_qnas.append({
+                                    "question": question_text,
+                                    "error": error_msg,
+                                    "type": "add"
+                                })
                             break
                             
                 except requests.exceptions.RequestException as req_err:
@@ -3628,7 +3687,17 @@ def batch_upload_qnas(
                         time.sleep(15)
                         continue
                     else:
-                        errors.append(f"Add batch {batch_num + 1}: {str(req_err)[:200]}")
+                        error_msg = f"Add batch {batch_num + 1}: {str(req_err)[:200]}"
+                        errors.append(error_msg)
+                        # Track failed QnAs with their questions
+                        for qna in batch_qnas:
+                            questions = qna.get("questions", [])
+                            question_text = questions[0] if questions else "Unknown question"
+                            failed_qnas.append({
+                                "question": question_text,
+                                "error": error_msg,
+                                "type": "add"
+                            })
                         break
             
             if batch_num < add_batches - 1:
@@ -3647,6 +3716,7 @@ def batch_upload_qnas(
         "total_added": total_added,
         "total_batches": total_batches,
         "errors": errors,
+        "failed_qnas": failed_qnas,  # Include failed QnAs with their questions
         "operation_locations": operation_locations,
         "elapsed_time": elapsed_time
     }

@@ -565,21 +565,22 @@ async def bulk_upload_qnas(
             replace_existing=True  # Replace existing QnAs instead of skipping
         )
         
-        if not upload_result.get("ok"):
-            upload_errors = upload_result.get("errors", [])
-            total_uploaded = upload_result.get("total_uploaded", 0)
-            error_msg = f"Batch upload partially failed: {total_uploaded}/{len(qnas)} uploaded. Errors: {', '.join(upload_errors[:3])}"
-            logger.error(f"[Admin QnA] {error_msg}")
-            raise HTTPException(
-                status_code=500,
-                detail=error_msg
-            )
-        
         total_uploaded = upload_result.get("total_uploaded", 0)
         total_updated = upload_result.get("total_updated", 0)
         total_added = upload_result.get("total_added", 0)
         total_batches = upload_result.get("total_batches", 0)
+        upload_errors = upload_result.get("errors", [])
+        failed_qnas = upload_result.get("failed_qnas", [])  # Get failed QnAs with questions
+        
+        if not upload_result.get("ok"):
+            error_msg = f"Batch upload partially failed: {total_uploaded}/{len(qnas)} uploaded. Errors: {', '.join(upload_errors[:3])}"
+            logger.error(f"[Admin QnA] {error_msg}")
+            # Don't raise exception - return partial success with failed records
+            # This allows frontend to show which records failed
+        
         logger.info(f"[Admin QnA] Successfully processed {total_uploaded} QnA pairs: {total_updated} updated, {total_added} added, in {total_batches} batches")
+        if failed_qnas:
+            logger.warning(f"[Admin QnA] {len(failed_qnas)} QnA pairs failed to upload")
         
         # Step 4: Deploy project
         logger.info(f"[Admin QnA] Deploying project after successful upload...")
@@ -589,18 +590,21 @@ async def bulk_upload_qnas(
             logger.warning(f"[Admin QnA] Deployment failed after upload: {deploy_result.get('error')}")
             # Still return success for upload, but include deployment warning
             return {
-                "status": "success",
+                "status": "success" if not failed_qnas else "partial",
                 "fileName": file.filename,
                 "imported": True,  # Frontend expects this boolean field
                 "uploaded": total_uploaded,  # Also include count for reference
                 "updated": total_updated,  # Number of QnAs updated (replaced)
                 "added": total_added,  # Number of new QnAs added
+                "failed": len(failed_qnas),  # Number of failed records
                 "totalRows": total_rows,
                 "validRows": valid_rows,
                 "batches": total_batches,
                 "deployed": False,
                 "deployment_warning": f"Upload succeeded but deployment failed: {deploy_result.get('error')}",
                 "errors": parse_errors,
+                "uploadErrors": upload_errors,  # Upload-specific errors
+                "failedQnas": failed_qnas,  # Failed QnAs with their questions
                 "warnings": parse_errors + duplicate_questions if duplicate_questions else parse_errors,
                 "duplicatesSkipped": duplicates_skipped
             }
@@ -613,17 +617,20 @@ async def bulk_upload_qnas(
         # Success - return summary
         logger.info(f"[Admin QnA] Bulk upload completed successfully")
         return {
-            "status": "success",
+            "status": "success" if not failed_qnas else "partial",
             "fileName": file.filename,
             "imported": True,  # Frontend expects this boolean field
             "uploaded": total_uploaded,  # Also include count for reference
             "updated": total_updated,  # Number of QnAs updated (replaced)
             "added": total_added,  # Number of new QnAs added
+            "failed": len(failed_qnas),  # Number of failed records
             "totalRows": total_rows,
             "validRows": valid_rows,
             "batches": total_batches,
             "deployed": True,
             "errors": parse_errors,
+            "uploadErrors": upload_errors,  # Upload-specific errors
+            "failedQnas": failed_qnas,  # Failed QnAs with their questions
             "warnings": parse_errors + duplicate_questions if duplicate_questions else (parse_errors if parse_errors else []),
             "duplicatesSkipped": duplicates_skipped
         }
