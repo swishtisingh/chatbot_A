@@ -66,16 +66,24 @@ def _normalize_metadata_for_authoring(metadata: Any) -> List[Dict[str, str]]:
     """
     Normalize metadata into Azure CQA authoring format.
 
-    Authoring APIs expect metadata as a list of {"key": "...", "value": "..."}.
-    Sending metadata as a JSON object/dict can cause 400-level validation errors
-    (often reported as a bad argument) and triggers retry loops.
+    Authoring APIs expect metadata as a list of {"name": "...", "value": "..."}.
+    Note: Some Azure API versions may use "key" instead of "name", but current
+    authoring APIs use "name". Sending metadata as a JSON object/dict can cause
+    400-level validation errors (often reported as a bad argument).
     """
     as_dict = _metadata_to_dict(metadata)
     items: List[Dict[str, str]] = []
     for key, raw_value in as_dict.items():
+        # Skip None, empty string, or whitespace-only values (Azure may reject them)
+        if raw_value is None or (isinstance(raw_value, str) and not raw_value.strip()):
+            continue
+        # Sanitize and truncate metadata values
         value = _sanitize_metadata_value(str(raw_value))
         value = _truncate_metadata_value(value, max_length=500)
-        items.append({"key": str(key), "value": value})
+        # Only add if value is not empty after processing
+        if value and value.strip():
+            # Azure CQA authoring API expects "name" instead of "key" for metadata
+            items.append({"name": str(key), "value": value})
     return items
 
 
@@ -1950,38 +1958,53 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
             final_answer = _add_answer_prefix(final_answer)
         
         existing_metadata = _metadata_to_dict(existing_qna.get("metadata", {}))
-        final_metadata = metadata.copy() if metadata is not None else existing_metadata.copy()
+        # Normalize incoming metadata to dict format (handles both dict and list formats)
+        incoming_metadata = _metadata_to_dict(metadata) if metadata is not None else {}
+        # Merge: incoming metadata overrides existing metadata
+        final_metadata = existing_metadata.copy()
+        final_metadata.update(incoming_metadata)
+        
+        # Filter out system metadata keys that Azure rejects:
+        # - system_metadata_* (Azure rejects these)
+        # - lastModified (internal timestamp, not for filtering)
+        # - base64_encoded (internal flag, not for filtering)
+        # Azure QnA metadata is ONLY for search/filtering, not for internal logic
+        filtered_metadata = {
+            k: v for k, v in final_metadata.items() 
+            if not k.startswith('system_metadata_') 
+            and k not in ['lastModified', 'base64_encoded']
+        }
+        final_metadata = filtered_metadata
         
         # Truncate all metadata values to 500 characters (Azure QnA limit)
         truncated_metadata = {}
         for key, value in final_metadata.items():
-            truncated_metadata[key] = _truncate_metadata_value(_sanitize_metadata_value(value), max_length=500)
+            truncated_metadata[key] = _truncate_metadata_value(_sanitize_metadata_value(str(value)), max_length=500)
         final_metadata = truncated_metadata
-        
-        # Add lastModified timestamp to track when QnA was edited
-        # This helps sort edited items to the top of the list
-        # Use Unix timestamp (number as string) to avoid invalid characters (:, |) in Azure QnA metadata
-        final_metadata['lastModified'] = str(int(time.time() * 1000))  # milliseconds since epoch
 
         # Encode answer to base64 if it contains HTML/tables
+        # Note: We don't store base64_encoded flag in metadata (Azure rejects it)
         if answer is not None:
             encoded_answer, was_encoded = _encode_answer_to_base64(final_answer)
             if was_encoded:
-                final_metadata['base64_encoded'] = 'true'
                 final_answer = encoded_answer
                 logger.info(f"[Azure QnA] Answer contains HTML/tables, encoded to base64")
+
+        # Normalize metadata to list format
+        normalized_metadata = _normalize_metadata_for_authoring(final_metadata)
 
         updated_qna = {
             "id": qna_id_int,
             "answer": final_answer,
             "source": existing_qna.get("source", ""),
             "questions": questions if questions is not None else existing_qna.get("questions", []),
-            "metadata": _normalize_metadata_for_authoring(final_metadata),
         }
+        # Only include metadata if there are user-provided metadata entries
+        if normalized_metadata:
+            updated_qna["metadata"] = normalized_metadata
 
-        # Optional fields
-        if "dialog" in existing_qna:
-            updated_qna["dialog"] = existing_qna["dialog"]
+        # Note: Do not include dialog field in updates - Azure API may reject it
+        # Dialog is managed separately by Azure and should not be included in PATCH updates
 
         payload = [
             {
@@ -2198,24 +2221,37 @@ def add_qna(
         # Encode answer to base64 if it contains HTML/tables
         encoded_answer, was_encoded = _encode_answer_to_base64(answer)
 
-        if metadata is None:
-            metadata = {}
+        # Normalize incoming metadata to dict format (handles both dict and list formats)
+        incoming_metadata = _metadata_to_dict(metadata) if metadata is not None else {}
         
-        # Truncate all metadata values to 500 characters (Azure QnA limit)
+        # Filter out system metadata keys that Azure rejects:
+        # - system_metadata_* (Azure rejects these)
+        # - lastModified (internal timestamp, not for filtering)
+        # - base64_encoded (internal flag, not for filtering)
+        # Azure QnA metadata is ONLY for search/filtering, not for internal logic
+        filtered_metadata = {
+            k: v for k, v in incoming_metadata.items() 
+            if not k.startswith('system_metadata_') 
+            and k not in ['lastModified', 'base64_encoded']
+        }
+        
+        # Truncate and sanitize all metadata values to 500 characters (Azure QnA limit)
+        # Filter out empty values (Azure may reject them)
         truncated_metadata = {}
-        for key, value in metadata.items():
-            truncated_metadata[key] = _truncate_metadata_value(value, max_length=500)
+        for key, value in filtered_metadata.items():
+            if value is None:
+                continue
+            processed_value = _truncate_metadata_value(_sanitize_metadata_value(str(value)), max_length=500)
+            # Only include non-empty values
+            if processed_value and processed_value.strip():
+                truncated_metadata[key] = processed_value
         metadata = truncated_metadata
 
-        # Add lastModified timestamp to track when QnA was created/edited
-        # This helps sort newly added and edited items to the top of the list
-        # Use Unix timestamp (number as string) to avoid invalid characters (:, |) in Azure QnA metadata
-        metadata['lastModified'] = str(int(time.time() * 1000))  # milliseconds since epoch
-
-        # Mark if answer was base64 encoded
         if was_encoded:
-            metadata['base64_encoded'] = 'true'
             logger.info(f"[Azure QnA] Answer contains HTML/tables, encoded to base64 ({len(encoded_answer)} chars)")
+
+        # Normalize metadata to list format
+        normalized_metadata = _normalize_metadata_for_authoring(metadata)
 
         # Check if we need to chunk the answer
         chunks = _chunk_base64_answer(encoded_answer, chunk_size=20000)
@@ -2226,8 +2262,10 @@ def add_qna(
                 "questions": truncated_questions,
                 "answer": encoded_answer,
                 "source": source,
-                "metadata": _normalize_metadata_for_authoring(metadata),
             }
+            # Only include metadata if there are user-provided metadata entries
+            if normalized_metadata:
+                qna_payload["metadata"] = normalized_metadata
 
             payload = [{"op": "add", "value": qna_payload}]
 
@@ -2236,6 +2274,8 @@ def add_qna(
             params = {"api-version": "2021-10-01"}
 
             logger.info(f"[Azure QnA] Adding QnA: {len(truncated_questions)} questions, answer: {len(encoded_answer)} chars")
+            logger.info(f"[Azure QnA] Payload: {payload}")
+            logger.info(f"[Azure QnA] Metadata in payload: {normalized_metadata}")
 
             resp = requests.patch(url, headers=headers, json=payload, params=params, timeout=10.0)
             logger.info(f"[Azure QnA] Response status: {resp.status_code}")

@@ -591,7 +591,6 @@ async def export_qna_to_xlsx(
         for qna in all_qnas:
             questions = qna.get("questions", [])
             original_answer = qna.get("answer", "")
-            qna_id = qna.get("id", "")
             metadata = qna.get("metadata", {})
             total_processed += 1
 
@@ -599,29 +598,9 @@ async def export_qna_to_xlsx(
             if not isinstance(original_answer, str):
                 original_answer = str(original_answer) if original_answer else ""
             
-            # Ensure qna_id is a string for logging
-            qna_id_str = str(qna_id) if qna_id else "N/A"
-            
             # Check metadata for base64 flag
             meta_dict = _metadata_to_dict(metadata) if metadata else {}
             base64_flag = meta_dict.get('base64_encoded', '')
-            
-            # CONCISE LOGGING: Only log essential info, especially for "Tu parles" questions
-            is_tu_parles = any("Tu parles" in str(q) for q in questions) if questions else False
-            
-            if is_tu_parles:
-                print(f"\n[QnA Export] 🔍 'Tu parles' question detected - Detailed logging:")
-                print(f"[QnA Export]   QnA ID: {qna_id_str}")
-                print(f"[QnA Export]   Questions: {questions}")
-                print(f"[QnA Export]   📥 FROM AZURE - Answer (len={len(original_answer) if original_answer else 0}): {repr(original_answer)}")
-                print(f"[QnA Export]   📥 FROM AZURE - Metadata base64_encoded: {base64_flag}")
-                # Check if it looks like base64
-                if original_answer:
-                    answer_stripped_check = original_answer.strip().replace('\n', '').replace('\r', '').replace(' ', '').replace('\t', '')
-                    is_base64_like = bool(re.match(r'^[A-Za-z0-9+/]+=*$', answer_stripped_check)) and len(answer_stripped_check) >= 10
-                    print(f"[QnA Export]   📥 FROM AZURE - Looks like base64: {is_base64_like}")
-                    if is_base64_like:
-                        print(f"[QnA Export]   📥 FROM AZURE - Stripped base64: {answer_stripped_check}")
 
             # CRITICAL: Decode base64 answer if needed (answers are stored base64-encoded)
             # This is why export was showing blanks - we need to decode first!
@@ -633,13 +612,8 @@ async def export_qna_to_xlsx(
             is_html_like_original = '<' in original_answer and '>' in original_answer if original_answer else False
             
             if base64_flag and (base64_flag == 'true' or base64_flag is True or str(base64_flag).lower() == 'true'):
-                if is_tu_parles:
-                    print(f"[QnA Export]   Metadata confirms: base64_encoded=true")
-                
                 # Determine if we should force decode
                 if is_html_like_original:
-                    if is_tu_parles:
-                        print(f"[QnA Export]   ⚠️ Original answer looks like HTML (Azure may have already decoded it)")
                     should_force_decode = False
                 else:
                     # If it doesn't look like HTML but metadata says base64, try to decode anyway
@@ -652,10 +626,6 @@ async def export_qna_to_xlsx(
             if not isinstance(answer, str):
                 answer = str(answer) if answer else ""
             
-            if is_tu_parles:
-                print(f"[QnA Export]   🔄 STEP 1 - After decode: {repr(answer)}")
-                print(f"[QnA Export]   🔄 STEP 1 - Changed: {answer != original_answer}")
-            
             # Check if decoding happened
             if answer != original_answer:
                 base64_decoded_count += 1
@@ -663,14 +633,9 @@ async def export_qna_to_xlsx(
                 print(f"[QnA Export]   ✓ Base64 decoded! Length: {len(original_answer)} -> {len(answer)}")
                 print(f"[QnA Export]   Decoded answer preview: {decoded_preview}")
             else:
-                if is_tu_parles:
-                    print(f"[QnA Export]   No base64 decoding applied (answer unchanged)")
-                
                 # SPECIAL CASE: If metadata says base64_encoded=true but _decode_answer_from_base64 didn't decode it,
                 # we need to try more aggressive decoding. The answer might be base64 but not match the pattern check.
                 should_try_aggressive_decode = should_force_decode
-                if should_try_aggressive_decode and is_tu_parles:
-                    print(f"[QnA Export]   ⚠️ FORCING aggressive decode because metadata says base64_encoded=true")
                 
                 # AGGRESSIVE base64 detection: Try to decode if it looks like base64, regardless of metadata
                 # OR if metadata says it's base64 (even if it doesn't look like it)
@@ -689,9 +654,6 @@ async def export_qna_to_xlsx(
                         base64_ratio = base64_chars / len(answer_stripped) if answer_stripped else 0
                         if base64_ratio >= 0.8:  # 80% base64 characters
                             looks_like_base64 = True
-                            # Only log for "Tu parles" questions to reduce noise
-                            if is_tu_parles:
-                                print(f"[QnA Export]   Base64 heuristic: {base64_ratio*100:.1f}% base64 characters detected")
                     
                     # If metadata says it's base64 OR it looks like base64, try decoding
                     # IMPORTANT: If metadata says base64 but answer looks like HTML, Azure already decoded it
@@ -699,13 +661,9 @@ async def export_qna_to_xlsx(
                     is_html_like = '<' in original_answer and '>' in original_answer
                     
                     if should_try_aggressive_decode and is_html_like:
-                        if is_tu_parles:
-                            print(f"[QnA Export]   ⚠️ Metadata says base64 but answer looks like HTML - Azure already decoded it!")
                         # Answer is already decoded, proceed with it
+                        pass
                     elif looks_like_base64 or (should_try_aggressive_decode and not is_html_like):
-                        if should_try_aggressive_decode and not looks_like_base64 and is_tu_parles:
-                            print(f"[QnA Export]   ⚠️ FORCING base64 decode attempt (metadata says base64_encoded=true)")
-                        
                         try:
                             # Try multiple decode attempts with different cleaning methods
                             decode_attempts = [
@@ -728,23 +686,14 @@ async def export_qna_to_xlsx(
                                     # Decode
                                     decoded_bytes = base64.b64decode(clean_value, validate=True)
                                     decoded_str = decoded_bytes.decode('utf-8', errors='strict')
-                                    
-                                    if is_tu_parles:
-                                        print(f"[QnA Export]   ✓ Base64 decode successful using {attempt_name} method!")
                                     break
                                 except UnicodeDecodeError:
                                     try:
                                         decoded_str = decoded_bytes.decode('latin-1', errors='ignore')
-                                        if is_tu_parles:
-                                            print(f"[QnA Export]   ✓ Base64 decode successful using {attempt_name} method (latin-1)!")
                                         break
                                     except:
-                                        if is_tu_parles:
-                                            print(f"[QnA Export]   Base64 decode attempt ({attempt_name}) failed")
                                         continue
-                                except Exception as e:
-                                    if is_tu_parles:
-                                        print(f"[QnA Export]   Base64 decode attempt ({attempt_name}) failed: {type(e).__name__}")
+                                except Exception:
                                     continue
                             
                             if decoded_str:
@@ -755,42 +704,19 @@ async def export_qna_to_xlsx(
                                 has_readable_text = bool(re.search(r'[a-zA-ZÀ-ÿ]{2,}', decoded_str))
                                 
                                 if has_content and (is_html or is_shorter or has_readable_text):
-                                    if is_tu_parles:
-                                        print(f"[QnA Export]   ⚠️ AGGRESSIVE base64 decode SUCCESSFUL!")
-                                        print(f"[QnA Export]   Decoded: {repr(decoded_str)}")
                                     answer = decoded_str
                                     base64_decoded_count += 1
-                                elif is_tu_parles:
-                                    print(f"[QnA Export]   Base64 decode attempted but result doesn't look valid: {repr(decoded_str[:100])}")
-                            elif is_tu_parles:
-                                print(f"[QnA Export]   All base64 decode attempts failed")
-                        except Exception as e:
-                            if is_tu_parles:
-                                print(f"[QnA Export]   Manual base64 decode attempt failed: {type(e).__name__}: {str(e)[:100]}")
+                        except Exception:
+                            pass
             
-            # Final check: if answer is still empty or just whitespace after decoding, log it
-            if (not answer or not answer.strip()) and is_tu_parles:
-                print(f"[QnA Export]   ⚠️ WARNING: Answer is empty after decoding!")
-                print(f"[QnA Export]   Original answer: {repr(original_answer)}")
-
             # Remove the "Q) {{input.text}}" prefix from answer before processing
-            answer_before_prefix_removal = answer
             answer = _remove_answer_prefix(answer)
-            if is_tu_parles:
-                print(f"[QnA Export]   🔄 STEP 2 - After prefix removal: {repr(answer)}")
-                print(f"[QnA Export]   🔄 STEP 2 - Changed: {answer != answer_before_prefix_removal}")
 
             # Extract links and formatted text
-            # CRITICAL: Ensure answer has content before extraction
             if not answer or not answer.strip():
-                if is_tu_parles:
-                    print(f"[QnA Export]   ⚠️ WARNING: Answer is empty before extraction!")
                 extracted = {"answer_text": "", "links": [], "rich_segments": []}
             else:
                 extracted = _extract_links_and_text(answer)
-                if is_tu_parles:
-                    print(f"[QnA Export]   🔄 STEP 3 - After extraction answer_text: {repr(extracted.get('answer_text', ''))}")
-                    print(f"[QnA Export]   🔄 STEP 3 - answer_text length: {len(extracted.get('answer_text', ''))}")
             
             # CRITICAL: Fallback strategies to ensure we never lose the answer
             extracted_answer_text = extracted.get("answer_text", "").strip() if extracted.get("answer_text") else ""
@@ -846,17 +772,6 @@ async def export_qna_to_xlsx(
                         final_answer_text = re.sub(r'\s+', ' ', final_answer_text).strip() or answer.strip()
                     extracted["answer_text"] = final_answer_text
                 
-                if is_tu_parles:
-                    print(f"[QnA Export]   🔄 STEP 4 - Final answer_text for Excel: {repr(final_answer_text)}")
-                    print(f"[QnA Export]   🔄 STEP 4 - Final answer_text length: {len(final_answer_text)}")
-                    if not final_answer_text:
-                        print(f"[QnA Export]   ❌ PROBLEM: Final answer_text is EMPTY!")
-                        print(f"[QnA Export]   Original: {repr(original_answer)}")
-                        print(f"[QnA Export]   After decode: {repr(answer)}")
-                        print(f"[QnA Export]   Extracted: {repr(extracted.get('answer_text', ''))}")
-                    else:
-                        print(f"[QnA Export]   ✓ SUCCESS: Final answer_text has content")
-                
                 processed_qnas.append({
                     "question": question_str,
                     "answer_text": final_answer_text,
@@ -911,15 +826,6 @@ async def export_qna_to_xlsx(
             # Answer with rich text formatting
             answer_text_to_write = qna_data.get("answer_text", "") or ""
             
-            # Log for "Tu parles" questions
-            is_tu_parles_row = "Tu parles" in question_str if question_str else False
-            if is_tu_parles_row:
-                print(f"[QnA Export] 📝 Writing to Excel row {row}:")
-                print(f"[QnA Export]   Question: {repr(question_str)}")
-                print(f"[QnA Export]   Answer_text to write: {repr(answer_text_to_write)}")
-                print(f"[QnA Export]   Answer_text length: {len(answer_text_to_write)}")
-                print(f"[QnA Export]   Rich segments count: {len(qna_data.get('rich_segments', []))}")
-            
             # Write answer_text to Excel
             rich_segments = qna_data.get("rich_segments", [])
             has_formatting = any(seg.get('bold') or seg.get('italic') for seg in rich_segments) if rich_segments else False
@@ -944,22 +850,14 @@ async def export_qna_to_xlsx(
                 if len(rich_string_parts) >= 4:
                     try:
                         ws.write_rich_string(row, 1, *rich_string_parts, cell_format)
-                        if is_tu_parles_row:
-                            print(f"[QnA Export]   ✓ Wrote rich string to Excel (items: {len(rich_string_parts)})")
-                    except Exception as e:
-                        if is_tu_parles_row:
-                            print(f"[QnA Export]   ⚠️ Rich string write failed, using plain text: {str(e)[:100]}")
+                    except Exception:
+                        # Fallback to plain text if rich string fails
                         ws.write(row, 1, answer_text_to_write, cell_format)
                 else:
                     ws.write(row, 1, answer_text_to_write, cell_format)
             else:
                 # No formatting, write plain text
                 ws.write(row, 1, answer_text_to_write, cell_format)
-                if is_tu_parles_row:
-                    print(f"[QnA Export]   ✓ Wrote plain text to Excel")
-            
-            if is_tu_parles_row and not answer_text_to_write:
-                print(f"[QnA Export]   ❌ WARNING: answer_text_to_write is EMPTY when writing to Excel!")
 
             # Links
             col = 2
