@@ -502,21 +502,25 @@ async def remove_qna(
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
 
 
-def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, answer_col, answer_col_idx, 
+def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, answer_col, answer_col_idx,
                             worksheet, has_text_headers, source_name, seen_questions_shared, lock):
     """
     Parse a batch of Excel rows.
     This function processes a subset of rows and returns QnAs, errors, and duplicates.
+
+    NOTE: Duplicates within the Excel file are allowed - they will be handled during
+    the upload phase where replace_existing=True will update existing Azure QnAs.
+    Duplicates within the file are tracked for reporting but not rejected.
     """
     from app.services.azure_qna import (
-        _convert_excel_cell_to_html, _process_structured_links, 
+        _convert_excel_cell_to_html, _process_structured_links,
         _add_answer_prefix, _encode_answer_to_base64, _chunk_base64_answer,
         _sanitize_metadata_value, _truncate_metadata_value
     )
     import pandas as pd
     import re
     from openpyxl.utils import get_column_letter
-    
+
     qnas = []
     errors = []
     duplicate_questions = []
@@ -562,13 +566,14 @@ def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, an
             
             # Normalize question for duplicate checking
             question_normalized = question.lower().strip()
-            
+
             # Check for duplicates (thread-safe)
+            # NOTE: We allow duplicates - just track them for reporting
+            # The upload phase will handle updates via replace_existing=True
             with lock:
                 if question_normalized in seen_questions_shared:
-                    duplicate_questions.append(f"Row {idx + 2}: Duplicate question '{question[:50]}...'")
-                    errors.append(f"Row {idx + 2}: Duplicate question (already seen)")
-                    continue
+                    duplicate_questions.append(f"Row {idx + 2}: Duplicate question '{question[:50]}...' (will be processed as separate entry)")
+                # Always track this question
                 seen_questions_shared.add(question_normalized)
             
             # Truncate question to 1,000 characters
@@ -626,12 +631,12 @@ def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, an
                     chunk_metadata = metadata.copy()
                     chunk_metadata['chunk_index'] = str(chunk_index)
                     chunk_metadata['chunk_total'] = str(len(chunks))
-                    
+
                     if chunk_index == 0:
                         chunk_questions = [question]
                     else:
                         chunk_questions = [f"{base_question} [part {chunk_index + 1}]"]
-                    
+
                     qna_entry = {
                         "questions": chunk_questions,
                         "answer": chunk,
@@ -643,7 +648,7 @@ def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, an
         except Exception as row_err:
             errors.append(f"Row {idx + 2}: Error processing row: {str(row_err)[:200]}")
             logger.warning(f"[Excel Parser] Batch {batch_num}, Row {idx + 2}: Error: {row_err}")
-    
+
     return {
         "qnas": qnas,
         "errors": errors,
@@ -762,11 +767,11 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
         total_batches = (total_rows + batch_size - 1) // batch_size
         
         logger.info(f"[Admin QnA] [Job {job_id}] Parsing {total_rows} rows in {total_batches} batches using multithreading...")
-        
+
         # Shared state for duplicate detection (thread-safe)
-        seen_questions_shared = set()
+        seen_questions_shared = set()  # Track which questions we've seen for reporting
         lock = threading.Lock()
-        
+
         all_qnas = []
         all_errors = []
         all_duplicate_questions = []
@@ -822,7 +827,24 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
                     all_errors.append(f"Batch {batch_num}: {str(batch_err)[:200]}")
         
         logger.info(f"[Admin QnA] [Job {job_id}] Parsing complete: {len(all_qnas)} QnAs, {len(all_errors)} errors, {len(all_duplicate_questions)} duplicates")
-        
+
+        # De-duplicate QnAs within the parsed data (keep last occurrence)
+        # This prevents Azure from rejecting duplicate questions in the same batch
+        qna_map = {}
+        for qna in all_qnas:
+            questions = qna.get("questions", [])
+            if questions:
+                # Use first question as key (normalized)
+                question_normalized = questions[0].lower().strip()
+                # Last occurrence wins (overwrites previous)
+                qna_map[question_normalized] = qna
+
+        deduplicated_qnas = list(qna_map.values())
+        duplicates_merged = len(all_qnas) - len(deduplicated_qnas)
+
+        if duplicates_merged > 0:
+            logger.info(f"[Admin QnA] [Job {job_id}] Merged {duplicates_merged} duplicate questions (kept last occurrence)")
+
         # Update final parsing progress
         if job_id in _upload_jobs:
             _upload_jobs[job_id].update({
@@ -830,14 +852,15 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
                 "progress": 15,  # Parsing complete
                 "updated_at": datetime.utcnow().isoformat()
             })
-        
+
         return {
-            "qnas": all_qnas,
+            "qnas": deduplicated_qnas,
             "errors": all_errors,
             "duplicate_questions": all_duplicate_questions,
             "total_rows": total_rows,
-            "valid_rows": len(all_qnas),
-            "duplicates_skipped": len(all_duplicate_questions)
+            "valid_rows": len(deduplicated_qnas),
+            "duplicates_skipped": len(all_duplicate_questions),
+            "duplicates_merged": duplicates_merged
         }
         
     except Exception as exc:
