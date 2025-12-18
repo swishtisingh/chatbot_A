@@ -1398,25 +1398,48 @@ def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
     return base64_encoded, True
 
 
-def _decode_answer_from_base64(answer: str, metadata: Dict) -> str:
+def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") -> str:
     """
     Decode answer from base64 if it was encoded.
 
     Args:
         answer: The answer text (may be base64 encoded)
         metadata: Metadata dict containing 'encoded' flag
+        source: Source filename (e.g., 'Main_intents_en_base64.xlsx')
 
     Returns:
         Decoded answer string
     """
-    # Check if answer was base64 encoded (indicated by metadata flag)
-    if metadata.get('base64_encoded') == 'true':
+    # Check if answer was base64 encoded (indicated by metadata flag or source filename)
+    should_decode = (
+        metadata.get('base64_encoded') == 'true' or
+        'base64' in source.lower()
+    )
+
+    if should_decode:
         try:
             answer_bytes = base64.b64decode(answer.encode('ascii'))
             return answer_bytes.decode('utf-8')
         except Exception as e:
             logging.warning(f"Failed to decode base64 answer: {e}")
             return answer
+
+    # Fallback: Try to detect if it's base64 by attempting to decode
+    # Valid base64 should only contain A-Z, a-z, 0-9, +, /, and =
+    if answer and len(answer) > 20:
+        # Check if string looks like base64
+        import re
+        if re.match(r'^[A-Za-z0-9+/]+=*$', answer.strip()):
+            try:
+                decoded_bytes = base64.b64decode(answer.encode('ascii'))
+                decoded_str = decoded_bytes.decode('utf-8')
+                # Check if decoded string looks like HTML (contains tags)
+                if '<' in decoded_str and '>' in decoded_str:
+                    logging.info("Auto-detected and decoded base64 answer")
+                    return decoded_str
+            except Exception:
+                pass
+
     return answer
 
 
@@ -1531,9 +1554,10 @@ def query_kb(
                 for answer_obj in result["answers"]:
                     answer_text = answer_obj.get("answer", "")
                     answer_metadata = answer_obj.get("metadata", {})
+                    answer_source = answer_obj.get("source", "")
 
                     # Decode if base64 encoded
-                    decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata)
+                    decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata, answer_source)
                     answer_obj["answer"] = decoded_answer
 
             return result
@@ -1609,10 +1633,29 @@ def list_qnas(project_name: str, source: Optional[str] = None, top: int = 100, s
                 data = resp.json()
                 # API returns {"value": [...QnA pairs...], "nextLink": "..."}
                 if isinstance(data, dict) and "value" in data:
+                    # Decode base64 answers in the QnA list
+                    for qna_obj in data.get("value", []):
+                        answer_text = qna_obj.get("answer", "")
+                        answer_metadata = qna_obj.get("metadata", {})
+                        answer_source = qna_obj.get("source", "")
+
+                        # Decode if base64 encoded
+                        decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata, answer_source)
+                        qna_obj["answer"] = decoded_answer
+
                     logger.info(f"[Azure QnA] Successfully retrieved {len(data['value'])} QnA pairs")
                     return data
                 elif isinstance(data, list):
                     # Handle edge case where API returns array directly
+                    # Decode base64 answers
+                    for qna_obj in data:
+                        answer_text = qna_obj.get("answer", "")
+                        answer_metadata = qna_obj.get("metadata", {})
+                        answer_source = qna_obj.get("source", "")
+
+                        decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata, answer_source)
+                        qna_obj["answer"] = decoded_answer
+
                     return {"value": data, "nextLink": None}
                 else:
                     logger.warning(f"[Azure QnA] Unexpected response format: {type(data)}")

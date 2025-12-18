@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import io, xlsxwriter
 import asyncio
-from typing import Optional
+import re
+from typing import Optional, List, Dict, Any
 from datetime import date, datetime, timedelta
 from fastapi.responses import StreamingResponse
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from bs4 import BeautifulSoup
 
 from app.utils.lang import normalize_lang
 from app.services.admin_service import admin_guard, resolve_user_id
@@ -18,6 +20,8 @@ from app.services.user_manage import (
     export_failed_messages_for_session,
 )
 from app.services.insights import Granularity, top_queries_rows
+from app.services.azure_qna import list_qnas
+from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 
 router = APIRouter(tags=["admin"])
 
@@ -319,6 +323,264 @@ def export_top_queries_excel(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
+    """
+    Extract text with formatting and links from HTML content.
+
+    Returns:
+        Dict with:
+        - answer_text: Text with bold/italic markers
+        - links: List of dicts with 'text' and 'url'
+        - rich_segments: List for Excel rich text formatting
+    """
+    if not html_content or not html_content.strip():
+        return {"answer_text": "", "links": [], "rich_segments": []}
+
+    soup = BeautifulSoup(html_content, 'html.parser')
+
+    # Extract links
+    links = []
+    for a_tag in soup.find_all('a'):
+        link_text = a_tag.get_text(strip=True)
+        link_url = a_tag.get('href', '')
+        if link_text or link_url:
+            links.append({"text": link_text, "url": link_url})
+
+    # Build rich text segments for Excel formatting
+    rich_segments = []
+    answer_parts = []
+
+    def process_element(element, bold=False, italic=False):
+        """Recursively process elements to extract formatted text."""
+        if isinstance(element, str):
+            text = element.strip()
+            if text:
+                answer_parts.append(text)
+                rich_segments.append({
+                    'text': text,
+                    'bold': bold,
+                    'italic': italic
+                })
+        else:
+            # Check if current element adds formatting
+            is_bold = bold or element.name in ['b', 'strong']
+            is_italic = italic or element.name in ['i', 'em']
+
+            if element.name == 'a':
+                # For links, just get the text
+                link_text = element.get_text(strip=True)
+                if link_text:
+                    answer_parts.append(link_text)
+                    rich_segments.append({
+                        'text': link_text,
+                        'bold': is_bold,
+                        'italic': is_italic
+                    })
+            elif element.name in ['br']:
+                answer_parts.append('\n')
+                rich_segments.append({
+                    'text': '\n',
+                    'bold': False,
+                    'italic': False
+                })
+            elif element.name in ['p', 'div']:
+                # Process children, add newline after
+                for child in element.children:
+                    process_element(child, is_bold, is_italic)
+                if answer_parts and answer_parts[-1] != '\n':
+                    answer_parts.append('\n')
+                    rich_segments.append({
+                        'text': '\n',
+                        'bold': False,
+                        'italic': False
+                    })
+            else:
+                # Process children
+                for child in element.children:
+                    process_element(child, is_bold, is_italic)
+
+    # Process the entire document
+    for element in soup.children:
+        process_element(element)
+
+    # Clean up the answer text
+    answer_text = ' '.join(answer_parts).strip()
+    # Remove multiple spaces
+    answer_text = re.sub(r'\s+', ' ', answer_text)
+    # Clean up newlines
+    answer_text = re.sub(r'\n\s*\n+', '\n', answer_text)
+
+    return {
+        "answer_text": answer_text,
+        "links": links,
+        "rich_segments": rich_segments
+    }
+
+
+@router.get("/admin/export_qna")
+async def export_qna_to_xlsx(
+    lang: str = Query("en", description="en | ja"),
+    _: str = Depends(admin_guard),
+):
+    """
+    Export all QnA pairs from Azure Custom QnA to Excel.
+
+    Excel format:
+    - Question
+    - Answer_Text (cleaned HTML with bold/italic formatting preserved)
+    - Link_Text_1, Link_URL_1, Link_Text_2, Link_URL_2, ... (dynamic columns based on links)
+    """
+    # Determine project name based on language
+    lang_norm = normalize_lang(lang) or "en"
+    project_name = AZURE_QNA_PROJECT_JP if lang_norm == "ja" else AZURE_QNA_PROJECT_EN
+
+    if not project_name:
+        raise HTTPException(status_code=400, detail="Azure QnA project not configured")
+
+    try:
+        # Fetch all QnAs (pagination handled by Azure API)
+        all_qnas = []
+        skip = 0
+        batch_size = 100
+
+        while True:
+            result = list_qnas(project_name, top=batch_size, skip=skip)
+
+            if "error" in result:
+                raise HTTPException(status_code=500, detail=f"Failed to fetch QnAs: {result['error']}")
+
+            qnas = result.get("value", [])
+            if not qnas:
+                break
+
+            all_qnas.extend(qnas)
+            skip += batch_size
+
+            # Check if there are more results
+            if not result.get("nextLink"):
+                break
+
+        # Determine maximum number of links across all QnAs
+        max_links = 0
+        processed_qnas = []
+
+        for qna in all_qnas:
+            questions = qna.get("questions", [])
+            answer = qna.get("answer", "")
+            qna_id = qna.get("id", "")
+
+            # Extract links and formatted text
+            extracted = _extract_links_and_text(answer)
+
+            max_links = max(max_links, len(extracted["links"]))
+
+            # Store each question as a separate row
+            for question in questions:
+                processed_qnas.append({
+                    "id": qna_id,
+                    "question": question,
+                    "answer_text": extracted["answer_text"],
+                    "links": extracted["links"],
+                    "rich_segments": extracted["rich_segments"]
+                })
+
+        # Create Excel file
+        buf = io.BytesIO()
+        wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+        ws = wb.add_worksheet("QnA Export")
+
+        # Define formats
+        header_format = wb.add_format({
+            'bold': True,
+            'bg_color': '#E6F2F5',
+            'border': 1,
+            'align': 'center',
+            'valign': 'vcenter'
+        })
+        cell_format = wb.add_format({
+            'border': 1,
+            'text_wrap': True,
+            'valign': 'top'
+        })
+        bold_format = wb.add_format({'bold': True})
+        italic_format = wb.add_format({'italic': True})
+        bold_italic_format = wb.add_format({'bold': True, 'italic': True})
+
+        # Write headers
+        headers = ["QnA_ID", "Question", "Answer_Text"]
+        for i in range(max_links):
+            headers.append(f"Link_Text_{i+1}")
+            headers.append(f"Link_URL_{i+1}")
+
+        for col, header in enumerate(headers):
+            ws.write(0, col, header, header_format)
+
+        # Write data
+        row = 1
+        for qna_data in processed_qnas:
+            # QnA ID
+            ws.write(row, 0, qna_data["id"], cell_format)
+
+            # Question
+            ws.write(row, 1, qna_data["question"], cell_format)
+
+            # Answer with rich text formatting
+            if qna_data["rich_segments"]:
+                # Build rich string for Excel
+                rich_string_parts = []
+                for segment in qna_data["rich_segments"]:
+                    text = segment['text']
+                    if segment['bold'] and segment['italic']:
+                        rich_string_parts.append(bold_italic_format)
+                    elif segment['bold']:
+                        rich_string_parts.append(bold_format)
+                    elif segment['italic']:
+                        rich_string_parts.append(italic_format)
+                    else:
+                        rich_string_parts.append(text)
+                        continue
+                    rich_string_parts.append(text)
+
+                # Write rich text if we have formatting, otherwise plain text
+                if len(rich_string_parts) > 1:
+                    ws.write_rich_string(row, 2, *rich_string_parts, cell_format)
+                else:
+                    ws.write(row, 2, qna_data["answer_text"], cell_format)
+            else:
+                ws.write(row, 2, qna_data["answer_text"], cell_format)
+
+            # Links
+            col = 3
+            for link in qna_data["links"]:
+                ws.write(row, col, link["text"], cell_format)
+                ws.write(row, col + 1, link["url"], cell_format)
+                col += 2
+
+            row += 1
+
+        # Set column widths
+        ws.set_column(0, 0, 10)  # QnA_ID
+        ws.set_column(1, 1, 50)  # Question
+        ws.set_column(2, 2, 60)  # Answer_Text
+        for i in range(max_links):
+            ws.set_column(3 + i*2, 3 + i*2, 30)      # Link_Text
+            ws.set_column(3 + i*2 + 1, 3 + i*2 + 1, 50)  # Link_URL
+
+        wb.close()
+        buf.seek(0)
+
+        filename = f"qna_export_{lang_norm}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+
+        return StreamingResponse(
+            buf,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Export failed: {str(e)}")
 
 
 __all__ = ["router"]
