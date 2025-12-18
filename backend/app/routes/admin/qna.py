@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFi
 from pydantic import BaseModel
 
 from app.services.admin_service import admin_guard, super_guard
-from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project, _safe_base64_decode_to_bytes
+from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, deploy_project, _safe_base64_decode_to_bytes, _decode_answer_from_base64
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 from app.services.blob_client import upload_file_with_sas
@@ -39,56 +39,8 @@ def decode_base64_answer(answer: str, metadata: Optional[dict] = None) -> str:
     """
     if not answer:
         return answer
-    
-    # Check if metadata indicates base64 encoding (Azure may return list-of-items metadata)
-    meta_dict: dict = {}
-    if metadata and isinstance(metadata, dict):
-        meta_dict = metadata
-    elif metadata and isinstance(metadata, list):
-        for item in metadata:
-            if isinstance(item, dict) and "key" in item and "value" in item:
-                meta_dict[str(item["key"])] = str(item["value"])
-
-    is_base64_encoded = False
-    if meta_dict:
-        base64_flag = meta_dict.get("base64_encoded", "")
-        if base64_flag == "true" or base64_flag is True:
-            is_base64_encoded = True
-    
-    # Also check if answer looks like base64 (no HTML tags, base64-like string)
-    # Base64 strings are typically alphanumeric with +, /, = padding
-    looks_like_base64 = (
-        not ("<" in answer and ">" in answer) and  # No HTML tags
-        len(answer) > 20 and  # Reasonable length
-        all(c.isalnum() or c in "+/=" for c in answer.replace(" ", "").replace("\n", ""))  # Base64 chars
-    )
-    
-    if is_base64_encoded or looks_like_base64:
-        try:
-            # Try to decode base64
-            # Handle both "HTML64:" prefix and plain base64
-            b64_content = answer
-            if answer.startswith("HTML64:"):
-                b64_content = answer[len("HTML64:"):].strip()
-            
-            # Decode base64. First try the simple path; if the string contains
-            # non-ASCII characters this can raise UnicodeEncodeError, so
-            # fall back to a safe, tolerant decoder that strips unsafe chars
-            # and fixes padding.
-            try:
-                html_bytes = base64.b64decode(b64_content)
-            except Exception:
-                html_bytes = _safe_base64_decode_to_bytes(b64_content)
-
-            html_str = html_bytes.decode("utf-8", errors="ignore")
-            logger.debug(f"[Admin QnA] Decoded base64 answer (length: {len(html_str)})")
-            return html_str
-        except Exception as e:
-            logger.warning(f"[Admin QnA] Failed to decode base64 answer: {e}")
-            # If decoding fails, return original
-            return answer
-    
-    return answer
+    # Reuse the shared decoder with a guard to avoid false positives
+    return _decode_answer_from_base64(answer, metadata or {}, source="admin_qna")
 
 
 class UpdateQnARequest(BaseModel):

@@ -1536,12 +1536,21 @@ def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> 
     should_decode = (is_base64_flagged or 'base64' in source.lower())
 
     if should_decode:
+        # Some datasets incorrectly mark answers as base64 even when they are plain text/HTML.
+        # Decode only if the payload actually looks like base64; otherwise, leave as-is.
+        import re
+        stripped = re.sub(r"\s+", "", answer or "")
+        looks_base64 = bool(stripped) and re.fullmatch(r"[A-Za-z0-9+/=]+", stripped) and len(stripped) >= 8
+
+        if not looks_base64:
+            return answer
+
         try:
             # Fix padding if needed (base64 strings should be multiple of 4)
-            answer_fixed = answer
-            missing_padding = len(answer) % 4
+            answer_fixed = stripped
+            missing_padding = len(answer_fixed) % 4
             if missing_padding:
-                answer_fixed = answer + '=' * (4 - missing_padding)
+                answer_fixed = answer_fixed + '=' * (4 - missing_padding)
 
             answer_bytes = _safe_base64_decode_to_bytes(answer_fixed)
 

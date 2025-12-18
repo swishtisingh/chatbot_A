@@ -559,6 +559,11 @@ async def export_qna_to_xlsx(
 
             # Extract links and formatted text
             extracted = _extract_links_and_text(answer)
+            # Fallback: if parsing stripped everything but raw answer has content, use plain text
+            if (not extracted.get("answer_text")) and answer and answer.strip():
+                fallback_text = BeautifulSoup(answer, "html.parser").get_text(separator=" ", strip=True)
+                if fallback_text:
+                    extracted["answer_text"] = fallback_text
 
             max_links = max(max_links, len(extracted["links"]))
 
