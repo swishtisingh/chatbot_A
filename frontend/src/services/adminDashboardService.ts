@@ -840,6 +840,43 @@ export interface BulkUploadQnAResponse {
   errors: string[];
 }
 
+export interface ExportQnAParams {
+  language?: string;
+  adminEmail: string;
+}
+
+export async function exportQnA(params: ExportQnAParams): Promise<void> {
+  const { language = 'en', adminEmail } = params;
+  // Backend expects 'lang' parameter, convert 'en'/'ja' to match backend format
+  const lang = language === 'ja' ? 'ja' : 'en';
+  const url = `${API_BASE_URL}/admin/export_qna?lang=${lang}`;
+  
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    throw new Error(`Failed to export QnA: ${res.status}`);
+  }
+  
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  
+  // Extract filename from Content-Disposition header
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const defaultName = decodeURIComponent(match?.[1] || match?.[2] || `qna_export_${language}_${new Date().toISOString().split('T')[0]}.xlsx`);
+  a.download = defaultName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
 export async function bulkUploadQnA(params: BulkUploadQnAParams): Promise<BulkUploadQnAResponse> {
   const { file, language = 'en', adminEmail, onProgress } = params;
   const url = `${API_BASE_URL}/admin/qna/bulk-upload?language=${language}`;

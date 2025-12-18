@@ -325,6 +325,42 @@ def export_top_queries_excel(
     )
 
 
+def _remove_answer_prefix(html_content: str) -> str:
+    """
+    Remove the hardcoded prefix "Q) {{input.text}}" from answer content.
+    
+    Handles various formats:
+    - Plain text: "Q) {{input.text}} ..."
+    - HTML wrapped: "<b>Q) {{input.text}}</b> <p></p>..."
+    - With spaces: "Q) {{input.text}} ..."
+    
+    Args:
+        html_content: HTML content that may contain the prefix
+        
+    Returns:
+        HTML content with prefix removed
+    """
+    if not html_content:
+        return html_content
+    
+    # Pattern to match the prefix in various formats
+    # Matches: "Q) {{input.text}}" with optional HTML tags and whitespace
+    patterns = [
+        r'<b>Q\)\s*\{\{input\.text\}\}</b>\s*<p></p>\s*',  # HTML format: <b>Q) {{input.text}}</b> <p></p>
+        r'<b>Q\)\s*\{\{input\.text\}\}</b>\s*',  # HTML format: <b>Q) {{input.text}}</b>
+        r'Q\)\s*\{\{input\.text\}\}\s*',  # Plain text format
+    ]
+    
+    cleaned = html_content
+    for pattern in patterns:
+        cleaned = re.sub(pattern, '', cleaned, flags=re.IGNORECASE)
+    
+    # Also handle case where it's at the very start with leading whitespace
+    cleaned = re.sub(r'^\s*Q\)\s*\{\{input\.text\}\}\s*', '', cleaned, flags=re.IGNORECASE)
+    
+    return cleaned.strip()
+
+
 def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
     """
     Extract text with formatting and links from HTML content.
@@ -443,16 +479,17 @@ async def export_qna_to_xlsx(
         print(f"\n[QnA Export] 📊 Starting export for language: {lang_norm}")
         print(f"[QnA Export] Project: {project_name}")
 
-        # Fetch all QnAs (pagination handled by Azure API) - run in executor for async
+        # Fetch ALL QnAs using pagination to ensure complete dataset
         all_qnas = []
         skip = 0
-        batch_size = 100
-
+        batch_size = 100  # Azure QnA API supports up to 1000, but 100 is safer for reliability
+        max_iterations = 10000  # Safety limit to prevent infinite loops (10000 * 100 = 1M QnAs max)
+        
         loop = asyncio.get_event_loop()
 
         batch_num = 1
-        while True:
-            print(f"[QnA Export] Fetching batch {batch_num} (skip={skip})...")
+        while batch_num <= max_iterations:
+            print(f"[QnA Export] Fetching batch {batch_num} (skip={skip}, batch_size={batch_size})...")
 
             # Run blocking list_qnas in thread pool
             result = await loop.run_in_executor(
@@ -470,19 +507,38 @@ async def export_qna_to_xlsx(
 
             qnas = result.get("value", [])
             if not qnas:
-                print(f"[QnA Export] No more QnAs to fetch")
+                print(f"[QnA Export] No more QnAs to fetch (empty batch)")
                 break
 
             all_qnas.extend(qnas)
-            print(f"[QnA Export] ✓ Batch {batch_num} fetched: {len(qnas)} QnAs (Total: {len(all_qnas)})")
-            skip += batch_size
+            print(f"[QnA Export] ✓ Batch {batch_num} fetched: {len(qnas)} QnAs (Total accumulated: {len(all_qnas)})")
+            
+            # Check if there are more results
+            # Azure QnA API may not always return nextLink, so we check:
+            # 1. If nextLink exists, continue
+            # 2. If returned count equals batch_size, there might be more data (continue)
+            # 3. If returned count < batch_size, we've reached the end
+            next_link = result.get("nextLink")
+            returned_count = len(qnas)
+            
+            if next_link:
+                print(f"[QnA Export] nextLink found - more data available")
+            elif returned_count < batch_size:
+                print(f"[QnA Export] Partial batch ({returned_count} < {batch_size}) - all data fetched")
+                break
+            else:
+                # Full batch returned but no nextLink - might be more data, continue fetching
+                print(f"[QnA Export] Full batch returned but no nextLink - checking for more data...")
+            
+            # Increment skip for next batch
+            skip += len(qnas)  # Use actual count instead of batch_size to handle partial batches
             batch_num += 1
 
-            # Check if there are more results
-            if not result.get("nextLink"):
-                break
+        if batch_num > max_iterations:
+            print(f"[QnA Export] ⚠️ Warning: Reached max iterations limit ({max_iterations}). May not have fetched all data.")
+            raise HTTPException(status_code=500, detail=f"Export stopped: Too many QnAs (exceeded {max_iterations} batches). Please contact support.")
 
-        print(f"[QnA Export] Total QnAs fetched: {len(all_qnas)}")
+        print(f"[QnA Export] ✅ Complete dataset fetched: {len(all_qnas)} total QnA pairs")
 
         # Determine maximum number of links across all QnAs
         max_links = 0
@@ -493,15 +549,17 @@ async def export_qna_to_xlsx(
             answer = qna.get("answer", "")
             qna_id = qna.get("id", "")
 
+            # Remove the "Q) {{input.text}}" prefix from answer before processing
+            answer = _remove_answer_prefix(answer)
+
             # Extract links and formatted text
             extracted = _extract_links_and_text(answer)
 
             max_links = max(max_links, len(extracted["links"]))
 
-            # Store each question as a separate row
+            # Store each question as a separate row (without QnA_ID)
             for question in questions:
                 processed_qnas.append({
-                    "id": qna_id,
                     "question": question,
                     "answer_text": extracted["answer_text"],
                     "links": extracted["links"],
@@ -530,8 +588,8 @@ async def export_qna_to_xlsx(
         italic_format = wb.add_format({'italic': True})
         bold_italic_format = wb.add_format({'bold': True, 'italic': True})
 
-        # Write headers
-        headers = ["QnA_ID", "Question", "Answer_Text"]
+        # Write headers (without QnA_ID)
+        headers = ["Question", "Answer_Text"]
         for i in range(max_links):
             headers.append(f"Link_Text_{i+1}")
             headers.append(f"Link_URL_{i+1}")
@@ -542,11 +600,8 @@ async def export_qna_to_xlsx(
         # Write data
         row = 1
         for qna_data in processed_qnas:
-            # QnA ID
-            ws.write(row, 0, qna_data["id"], cell_format)
-
             # Question
-            ws.write(row, 1, qna_data["question"], cell_format)
+            ws.write(row, 0, qna_data["question"], cell_format)
 
             # Answer with rich text formatting
             if qna_data["rich_segments"]:
@@ -567,14 +622,14 @@ async def export_qna_to_xlsx(
 
                 # Write rich text if we have formatting, otherwise plain text
                 if len(rich_string_parts) > 1:
-                    ws.write_rich_string(row, 2, *rich_string_parts, cell_format)
+                    ws.write_rich_string(row, 1, *rich_string_parts, cell_format)
                 else:
-                    ws.write(row, 2, qna_data["answer_text"], cell_format)
+                    ws.write(row, 1, qna_data["answer_text"], cell_format)
             else:
-                ws.write(row, 2, qna_data["answer_text"], cell_format)
+                ws.write(row, 1, qna_data["answer_text"], cell_format)
 
             # Links
-            col = 3
+            col = 2
             for link in qna_data["links"]:
                 ws.write(row, col, link["text"], cell_format)
                 ws.write(row, col + 1, link["url"], cell_format)
@@ -583,12 +638,11 @@ async def export_qna_to_xlsx(
             row += 1
 
         # Set column widths
-        ws.set_column(0, 0, 10)  # QnA_ID
-        ws.set_column(1, 1, 50)  # Question
-        ws.set_column(2, 2, 60)  # Answer_Text
+        ws.set_column(0, 0, 50)  # Question
+        ws.set_column(1, 1, 60)  # Answer_Text
         for i in range(max_links):
-            ws.set_column(3 + i*2, 3 + i*2, 30)      # Link_Text
-            ws.set_column(3 + i*2 + 1, 3 + i*2 + 1, 50)  # Link_URL
+            ws.set_column(2 + i*2, 2 + i*2, 30)      # Link_Text
+            ws.set_column(2 + i*2 + 1, 2 + i*2 + 1, 50)  # Link_URL
 
         print(f"[QnA Export] Processing complete, writing Excel file...")
         wb.close()

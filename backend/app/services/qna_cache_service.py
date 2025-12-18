@@ -64,23 +64,51 @@ async def _fetch_all_qnas_async(project_name: str) -> List[Dict[str, Any]]:
     while batch_num <= max_iterations:
         print(f"[QnA Cache] Fetching batch {batch_num} (skip={skip}, batch_size={batch_size})...")
 
-        # Run blocking list_qnas in thread pool
-        result = await loop.run_in_executor(
-            None,
-            list_qnas,
-            project_name,
-            None,  # source
-            batch_size,
-            skip
-        )
+        # Retry logic for rate limiting (429 errors)
+        max_retries = 5
+        retry_count = 0
+        result = None
 
-        if "error" in result:
-            error_msg = result['error']
-            print(f"[QnA Cache] ❌ ERROR: Failed to fetch QnAs: {error_msg}")
-            logger.error(f"[QnA Cache] Failed to fetch QnAs: {error_msg}")
+        while retry_count < max_retries:
+            # Run blocking list_qnas in thread pool
+            result = await loop.run_in_executor(
+                None,
+                list_qnas,
+                project_name,
+                None,  # source
+                batch_size,
+                skip
+            )
+
+            # Check for rate limiting error (429)
+            if "error" in result:
+                error_msg = str(result['error'])
+                if "429" in error_msg or "rate limit" in error_msg.lower():
+                    retry_count += 1
+                    if retry_count < max_retries:
+                        # Exponential backoff: 2, 4, 8, 16 seconds
+                        wait_time = 2 ** retry_count
+                        print(f"[QnA Cache] ⚠️  Rate limited (429), retrying in {wait_time}s (attempt {retry_count}/{max_retries})...")
+                        await asyncio.sleep(wait_time)
+                        continue
+                    else:
+                        print(f"[QnA Cache] ❌ ERROR: Max retries reached after rate limiting")
+                        logger.error(f"[QnA Cache] Failed after {max_retries} retries: {error_msg}")
+                        break
+                else:
+                    # Non-rate-limit error, exit immediately
+                    print(f"[QnA Cache] ❌ ERROR: Failed to fetch QnAs: {error_msg}")
+                    logger.error(f"[QnA Cache] Failed to fetch QnAs: {error_msg}")
+                    break
+            else:
+                # Success, exit retry loop
+                break
+
+        # If we failed after all retries, exit main loop
+        if result and "error" in result:
             break
 
-        qnas = result.get("value", [])
+        qnas = result.get("value", []) if result else []
         if not qnas or len(qnas) == 0:
             print(f"[QnA Cache] No more QnAs to fetch (empty batch)")
             break
@@ -100,8 +128,8 @@ async def _fetch_all_qnas_async(project_name: str) -> List[Dict[str, Any]]:
         skip += batch_size
         batch_num += 1
 
-        # Small delay to avoid rate limiting
-        await asyncio.sleep(0.1)
+        # Add delay between batches to avoid rate limiting (2 seconds)
+        await asyncio.sleep(2)
 
     print(f"[QnA Cache] ✅ Successfully fetched {len(all_qnas)} QnAs from {project_name}")
     logger.info(f"[QnA Cache] Fetched {len(all_qnas)} QnAs from {project_name}")
