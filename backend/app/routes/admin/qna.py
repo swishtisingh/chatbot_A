@@ -471,6 +471,425 @@ async def remove_qna(
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
 
 
+def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, answer_col, answer_col_idx, 
+                            worksheet, has_text_headers, source_name, seen_questions_shared, lock):
+    """
+    Parse a batch of Excel rows.
+    This function processes a subset of rows and returns QnAs, errors, and duplicates.
+    """
+    from app.services.azure_qna import (
+        _convert_excel_cell_to_html, _process_structured_links, 
+        _add_answer_prefix, _encode_answer_to_base64, _chunk_base64_answer,
+        _sanitize_metadata_value, _truncate_metadata_value
+    )
+    import pandas as pd
+    import re
+    from openpyxl.utils import get_column_letter
+    
+    qnas = []
+    errors = []
+    duplicate_questions = []
+    header_offset = 1 if has_text_headers else 0
+    
+    for idx, row in batch_df.iterrows():
+        try:
+            question = str(row[question_col]).strip() if pd.notna(row[question_col]) else ""
+            
+            # Skip empty rows
+            if not question or question.lower() == 'nan':
+                continue
+            
+            # Get answer cell from openpyxl worksheet for formatting
+            excel_row_num = idx + header_offset + 1
+            
+            # Get answer cell object from openpyxl
+            answer_cell = None
+            cell_coord = None
+            if answer_col_idx is not None and excel_row_num <= worksheet.max_row:
+                answer_col_letter = get_column_letter(answer_col_idx + 1)
+                cell_coord = f"{answer_col_letter}{excel_row_num}"
+                try:
+                    answer_cell = worksheet[cell_coord]
+                except Exception:
+                    pass
+            
+            # Get default answer text from pandas
+            default_answer = str(row[answer_col]).strip() if pd.notna(row[answer_col]) else ""
+            
+            # Convert Excel cell formatting to HTML
+            if answer_cell:
+                answer_html = _convert_excel_cell_to_html(answer_cell, default_answer, worksheet=worksheet, cell_coord=cell_coord, excel_data=None)
+            else:
+                answer_html = f"<p>{default_answer}</p>" if default_answer else ""
+            
+            # Skip if answer is empty
+            if not answer_html or answer_html == "<p></p>":
+                continue
+            
+            # Process structured link columns
+            answer_html = _process_structured_links(answer_html, row, list(batch_df.columns))
+            
+            # Normalize question for duplicate checking
+            question_normalized = question.lower().strip()
+            
+            # Check for duplicates (thread-safe)
+            with lock:
+                if question_normalized in seen_questions_shared:
+                    duplicate_questions.append(f"Row {idx + 2}: Duplicate question '{question[:50]}...'")
+                    errors.append(f"Row {idx + 2}: Duplicate question (already seen)")
+                    continue
+                seen_questions_shared.add(question_normalized)
+            
+            # Truncate question to 1,000 characters
+            if len(question) > 1000:
+                question = question[:1000]
+                errors.append(f"Row {idx + 2}: Question truncated to 1000 characters")
+            
+            # Add prefix and encode
+            answer_html = _add_answer_prefix(answer_html)
+            encoded_answer, was_encoded = _encode_answer_to_base64(answer_html)
+            chunks = _chunk_base64_answer(encoded_answer, chunk_size=20000)
+            
+            # Build metadata from other columns
+            excluded_cols = [question_col, answer_col, 'Answer_Text', 'Answer Text']
+            for col in batch_df.columns:
+                col_lower = str(col).strip().lower()
+                if re.match(r'link[_\s]*(text|url)[_\s]*\d+|link[_\s]*\d+', col_lower):
+                    excluded_cols.append(col)
+            
+            metadata = {}
+            for col in batch_df.columns:
+                col_lower = str(col).strip().lower()
+                if col in excluded_cols or col_lower in [c.lower() for c in excluded_cols]:
+                    continue
+                
+                if pd.notna(row[col]):
+                    raw_value = str(row[col])
+                    sanitized_value = _sanitize_metadata_value(raw_value)
+                    truncated_value = _truncate_metadata_value(sanitized_value, max_length=500)
+                    metadata[str(col).lower().replace(' ', '_')] = truncated_value
+            
+            # Always set base64_encoded since we always encode now
+            metadata['base64_encoded'] = 'true'
+            
+            # Truncate all metadata values one more time to ensure compliance
+            final_metadata = {}
+            for key, value in metadata.items():
+                final_metadata[key] = _truncate_metadata_value(value, max_length=500)
+            metadata = final_metadata
+            
+            # Handle chunking if answer is too large
+            if len(chunks) == 1:
+                # Single QnA - no chunking needed
+                qna_entry = {
+                    "questions": [question],
+                    "answer": encoded_answer,
+                    "source": source_name,
+                    "metadata": metadata
+                }
+                qnas.append(qna_entry)
+            else:
+                # Multiple chunks - create separate QnAs
+                base_question = question
+                for chunk_index, chunk in enumerate(chunks):
+                    chunk_metadata = metadata.copy()
+                    chunk_metadata['chunk_index'] = str(chunk_index)
+                    chunk_metadata['chunk_total'] = str(len(chunks))
+                    
+                    if chunk_index == 0:
+                        chunk_questions = [question]
+                    else:
+                        chunk_questions = [f"{base_question} [part {chunk_index + 1}]"]
+                    
+                    qna_entry = {
+                        "questions": chunk_questions,
+                        "answer": chunk,
+                        "source": source_name,
+                        "metadata": chunk_metadata
+                    }
+                    qnas.append(qna_entry)
+            
+        except Exception as row_err:
+            errors.append(f"Row {idx + 2}: Error processing row: {str(row_err)[:200]}")
+            logger.warning(f"[Excel Parser] Batch {batch_num}, Row {idx + 2}: Error: {row_err}")
+    
+    return {
+        "qnas": qnas,
+        "errors": errors,
+        "duplicate_questions": duplicate_questions,
+        "batch_num": batch_num
+    }
+
+
+def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: str, job_id: str):
+    """
+    Parse Excel file with progress updates using batch-wise multithreading.
+    Processes rows in batches using ThreadPoolExecutor for parallel processing.
+    """
+    import pandas as pd
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from openpyxl.utils import get_column_letter
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import threading
+    
+    # Update initial parsing status
+    if job_id in _upload_jobs:
+        _upload_jobs[job_id].update({
+            "status": "parsing",
+            "progress": 5,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+    
+    try:
+        # Load workbook with openpyxl
+        workbook = load_workbook(BytesIO(excel_data), data_only=False, keep_links=True)
+        worksheet = workbook.active
+        
+        # Read Excel file with pandas
+        df_raw = pd.read_excel(BytesIO(excel_data), engine='openpyxl', header=None)
+        
+        # Check if first row looks like headers
+        has_text_headers = False
+        if len(df_raw) > 0:
+            first_row = df_raw.iloc[0]
+            has_text_headers = any(
+                pd.notna(val) and isinstance(val, str) and len(str(val).strip()) > 0 
+                for val in first_row.values
+            )
+            
+            if has_text_headers:
+                df_raw.columns = [str(val).strip() if pd.notna(val) else f"Column_{i}" for i, val in enumerate(first_row)]
+                df = df_raw[1:].reset_index(drop=True)
+            else:
+                df = df_raw.copy()
+                if len(df.columns) >= 2:
+                    df.columns = ['question', 'answer'] + [f"Column_{i}" for i in range(2, len(df.columns))]
+                else:
+                    df.columns = [f"Column_{i}" for i in range(len(df.columns))]
+        else:
+            df = df_raw
+        
+        # Clean up column names
+        df.columns = [str(col).strip() if pd.notna(col) and str(col).strip() != 'nan' else f"Column_{i}" 
+                      for i, col in enumerate(df.columns)]
+        df = df.dropna(axis=1, how='all')
+        
+        # Find question and answer columns
+        question_col = None
+        answer_col = None
+        for col in df.columns:
+            col_lower = str(col).strip().lower()
+            if col_lower in ['question(s)', 'question', 'questions', 'q', 'qno']:
+                question_col = col
+            elif col_lower in ['answer', 'answers', 'a', 'ans']:
+                answer_col = col
+        
+        # Infer columns if not found
+        if not question_col and len(df.columns) >= 1:
+            first_col = str(df.columns[0]).strip().lower()
+            if first_col not in ['unnamed: 0', 'index', 'id', 'no', 'number', 'unnamed', 'nan', 'column_0']:
+                question_col = df.columns[0]
+            elif first_col == 'column_0':
+                question_col = df.columns[0]
+        
+        if not answer_col and len(df.columns) >= 2:
+            second_col = str(df.columns[1]).strip().lower()
+            if second_col not in ['unnamed: 0', 'index', 'id', 'no', 'number', 'unnamed', 'nan', 'column_1']:
+                answer_col = df.columns[1]
+            elif second_col == 'column_1':
+                answer_col = df.columns[1]
+        
+        if not question_col:
+            return {
+                "error": f"Excel file must have a 'Question(s)' or 'Question' column. Found columns: {list(df.columns)}"
+            }
+        
+        if not answer_col:
+            return {
+                "error": f"Excel file must have an 'Answer' column. Found columns: {list(df.columns)}"
+            }
+        
+        # Find column indices
+        question_col_idx = None
+        answer_col_idx = None
+        for i, col in enumerate(df.columns):
+            if col == question_col:
+                question_col_idx = i
+            if col == answer_col:
+                answer_col_idx = i
+        
+        total_rows = len(df)
+        if total_rows == 0:
+            return {
+                "error": "Excel file has no data rows"
+            }
+        
+        # Split into batches for parallel processing
+        # Use batch size of 500 rows per thread for good balance
+        batch_size = 500
+        total_batches = (total_rows + batch_size - 1) // batch_size
+        
+        logger.info(f"[Admin QnA] [Job {job_id}] Parsing {total_rows} rows in {total_batches} batches using multithreading...")
+        
+        # Shared state for duplicate detection (thread-safe)
+        seen_questions_shared = set()
+        lock = threading.Lock()
+        
+        all_qnas = []
+        all_errors = []
+        all_duplicate_questions = []
+        
+        # Process batches in parallel using ThreadPoolExecutor
+        # Use min(8, total_batches) threads to avoid overwhelming the system
+        max_workers = min(8, total_batches)
+        
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            # Submit all batch tasks
+            future_to_batch = {}
+            for batch_num in range(total_batches):
+                start_idx = batch_num * batch_size
+                end_idx = min(start_idx + batch_size, total_rows)
+                batch_df = df.iloc[start_idx:end_idx].copy()
+                
+                future = executor.submit(
+                    _parse_excel_batch_rows,
+                    batch_df, batch_num + 1, total_batches,
+                    question_col, answer_col, answer_col_idx,
+                    worksheet, has_text_headers, source_name,
+                    seen_questions_shared, lock
+                )
+                future_to_batch[future] = batch_num + 1
+            
+            # Process completed batches and update progress
+            completed_batches = 0
+            for future in as_completed(future_to_batch):
+                batch_num = future_to_batch[future]
+                try:
+                    batch_result = future.result()
+                    all_qnas.extend(batch_result["qnas"])
+                    all_errors.extend(batch_result["errors"])
+                    all_duplicate_questions.extend(batch_result["duplicate_questions"])
+                    
+                    completed_batches += 1
+                    # Update progress: 5% (start) to 15% (complete)
+                    # Progress increases as batches complete
+                    progress = 5 + int((completed_batches / total_batches) * 10)
+                    progress = min(15, max(5, progress))
+                    
+                    if job_id in _upload_jobs:
+                        _upload_jobs[job_id].update({
+                            "status": "parsing",
+                            "progress": progress,
+                            "updated_at": datetime.utcnow().isoformat()
+                        })
+                    
+                    logger.info(f"[Admin QnA] [Job {job_id}] Batch {batch_num}/{total_batches} completed: {len(batch_result['qnas'])} QnAs parsed")
+                    
+                except Exception as batch_err:
+                    logger.error(f"[Admin QnA] [Job {job_id}] Batch {batch_num} failed: {batch_err}")
+                    all_errors.append(f"Batch {batch_num}: {str(batch_err)[:200]}")
+        
+        logger.info(f"[Admin QnA] [Job {job_id}] Parsing complete: {len(all_qnas)} QnAs, {len(all_errors)} errors, {len(all_duplicate_questions)} duplicates")
+        
+        # Update final parsing progress
+        if job_id in _upload_jobs:
+            _upload_jobs[job_id].update({
+                "status": "parsing",
+                "progress": 15,  # Parsing complete
+                "updated_at": datetime.utcnow().isoformat()
+            })
+        
+        return {
+            "qnas": all_qnas,
+            "errors": all_errors,
+            "duplicate_questions": all_duplicate_questions,
+            "total_rows": total_rows,
+            "valid_rows": len(all_qnas),
+            "duplicates_skipped": len(all_duplicate_questions)
+        }
+        
+    except Exception as exc:
+        logger.exception(f"[Admin QnA] [Job {job_id}] Excel parsing error: {exc}")
+        return {
+            "error": f"Failed to parse Excel file: {type(exc).__name__}: {exc}"
+        }
+
+
+def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, max_retries: int, replace_existing: bool, job_id: str):
+    """
+    Batch upload QnAs with progress updates.
+    Updates job progress as batches are processed.
+    """
+    from app.services.azure_qna import batch_upload_qnas
+    
+    total_qnas = len(qnas)
+    if total_qnas == 0:
+        if job_id in _upload_jobs:
+            _upload_jobs[job_id].update({
+                "status": "uploading_qnas",
+                "progress": 80,
+                "updated_at": datetime.utcnow().isoformat()
+            })
+        return {
+            "ok": True,
+            "total_uploaded": 0,
+            "total_updated": 0,
+            "total_added": 0,
+            "total_batches": 0,
+            "errors": [],
+            "failed_qnas": []
+        }
+    
+    # Calculate expected batches for progress estimation
+    expected_batches = (total_qnas + batch_size - 1) // batch_size
+    
+    # Update status to uploading - start at 20%
+    if job_id in _upload_jobs:
+        _upload_jobs[job_id].update({
+            "status": "uploading_qnas",
+            "progress": 20,  # Start of upload (20% = after parsing and blob upload)
+            "updated_at": datetime.utcnow().isoformat()
+        })
+    
+    # Call the actual batch upload function
+    # Note: batch_upload_qnas is a blocking operation that processes all batches
+    # We update progress after it completes based on results
+    upload_result = batch_upload_qnas(
+        project_name=project_name,
+        qnas=qnas,
+        batch_size=batch_size,
+        max_retries=max_retries,
+        replace_existing=replace_existing
+    )
+    
+    total_batches = upload_result.get("total_batches", 0)
+    total_uploaded = upload_result.get("total_uploaded", 0)
+    
+    # Calculate progress: 20% (start) to 80% (end of upload)
+    # Progress increases based on how many QnAs were successfully uploaded
+    if total_qnas > 0 and total_uploaded > 0:
+        # Calculate progress: 20% base + (uploaded/total * 60%) = up to 80%
+        upload_progress = 20 + int((total_uploaded / total_qnas) * 60)
+        upload_progress = min(80, max(20, upload_progress))
+    elif total_qnas > 0:
+        # If no QnAs were uploaded but we had some, something went wrong, but still show progress
+        upload_progress = 20
+    else:
+        upload_progress = 80
+    
+    # Update progress after upload completes
+    if job_id in _upload_jobs:
+        _upload_jobs[job_id].update({
+            "status": "uploading_qnas",
+            "progress": upload_progress,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+        logger.info(f"[Admin QnA] [Job {job_id}] Upload progress updated: {upload_progress}% ({total_uploaded}/{total_qnas} QnAs)")
+    
+    return upload_result
+
+
 async def _process_bulk_upload_background(
     job_id: str,
     file_content: bytes,
@@ -484,26 +903,20 @@ async def _process_bulk_upload_background(
     Updates job status as it progresses.
     Runs blocking operations in thread pool executor to avoid blocking the event loop.
     """
-    from app.services.azure_qna import parse_excel_to_qnas, batch_upload_qnas, deploy_project
+    from app.services.azure_qna import deploy_project
     
     loop = asyncio.get_event_loop()
     
     try:
-        # Update status: parsing
-        _upload_jobs[job_id].update({
-            "status": "parsing",
-            "progress": 5,
-            "updated_at": datetime.utcnow().isoformat()
-        })
-        
-        # Step 1: Parse Excel file (run in thread pool - blocking operation)
+        # Step 1: Parse Excel file with progress updates (run in thread pool)
         logger.info(f"[Admin QnA] [Job {job_id}] Parsing Excel file...")
         parse_result = await loop.run_in_executor(
             None,
-            parse_excel_to_qnas,
+            _parse_excel_with_progress,
             file_content,
             f"bulk_upload_{language}",
-            filename
+            filename,
+            job_id
         )
         
         if "error" in parse_result:
@@ -538,7 +951,7 @@ async def _process_bulk_upload_background(
         # Update status: uploading to blob
         _upload_jobs[job_id].update({
             "status": "uploading_blob",
-            "progress": 10,
+            "progress": 18,
             "updated_at": datetime.utcnow().isoformat()
         })
         
@@ -560,24 +973,17 @@ async def _process_bulk_upload_background(
             logger.warning(f"[Admin QnA] [Job {job_id}] Failed to upload to blob storage (non-critical): {blob_err}")
             # Continue even if blob upload fails
         
-        # Update status: uploading QnAs
-        _upload_jobs[job_id].update({
-            "status": "uploading_qnas",
-            "progress": 20,
-            "updated_at": datetime.utcnow().isoformat()
-        })
-        
-        # Step 3: Batch upload QnAs using PATCH /qnas (with replace_existing=True to update duplicates)
-        # Run in thread pool - this is a blocking operation that can take a long time
+        # Step 3: Batch upload QnAs with progress updates (run in thread pool)
         logger.info(f"[Admin QnA] [Job {job_id}] Uploading {len(qnas)} QnA pairs in batches (will replace existing questions)...")
         upload_result = await loop.run_in_executor(
             None,
-            batch_upload_qnas,
+            _batch_upload_with_progress,
             project_name,
             qnas,
             100,  # batch_size
             3,    # max_retries
-            True  # replace_existing
+            True, # replace_existing
+            job_id
         )
         
         total_uploaded = upload_result.get("total_uploaded", 0)
@@ -587,15 +993,14 @@ async def _process_bulk_upload_background(
         upload_errors = upload_result.get("errors", [])
         failed_qnas = upload_result.get("failed_qnas", [])
         
-        # Update progress based on batches
-        progress = min(80, 20 + int((total_batches / max(len(qnas) / 100, 1)) * 60))
+        logger.info(f"[Admin QnA] [Job {job_id}] Successfully processed {total_uploaded} QnA pairs: {total_updated} updated, {total_added} added, in {total_batches} batches")
+        
+        # Update status: deploying
         _upload_jobs[job_id].update({
             "status": "deploying",
-            "progress": progress,
+            "progress": 85,
             "updated_at": datetime.utcnow().isoformat()
         })
-        
-        logger.info(f"[Admin QnA] [Job {job_id}] Successfully processed {total_uploaded} QnA pairs: {total_updated} updated, {total_added} added, in {total_batches} batches")
         
         # Step 4: Deploy project - run in thread pool (blocking operation)
         logger.info(f"[Admin QnA] [Job {job_id}] Deploying project after successful upload...")

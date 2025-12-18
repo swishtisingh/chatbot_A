@@ -331,10 +331,10 @@ const AzureQnA: React.FC = () => {
       // Poll immediately first time
       await pollUploadStatus(jobId);
       
-      // Then poll every 15 seconds
+      // Then poll every 10 seconds
       pollingIntervalRef.current = setInterval(() => {
         pollUploadStatus(jobId);
-      }, 15000);
+      }, 10000);
       
     } catch (err: any) {
       setIsUploading(false);
@@ -791,9 +791,9 @@ const AzureQnA: React.FC = () => {
                     <div className="flex justify-between items-center mb-2">
                       <p className="text-sm text-gray-700 font-medium">
                         {isUploading ? "Uploading file..." : 
-                         uploadStatus === 'parsing' ? "Parsing Excel file..." :
+                         uploadStatus === 'parsing' ? `Parsing Excel file... (${uploadProgress}% complete)` :
                          uploadStatus === 'uploading_blob' ? "Uploading to storage..." :
-                         uploadStatus === 'uploading_qnas' ? "Uploading QnA pairs..." :
+                         uploadStatus === 'uploading_qnas' ? `Uploading QnA pairs... (${uploadProgress}% complete)` :
                          uploadStatus === 'deploying' ? "Deploying project..." :
                          "Processing..."}
                       </p>
@@ -805,6 +805,12 @@ const AzureQnA: React.FC = () => {
                         style={{ width: `${uploadProgress}%` }}
                       ></div>
                     </div>
+                    {uploadStatus === 'parsing' && uploadProgress > 0 && uploadProgress < 15 && (
+                      <p className="text-xs text-gray-500 mt-1">Reading and processing Excel rows...</p>
+                    )}
+                    {uploadStatus === 'uploading_qnas' && uploadProgress > 20 && uploadProgress < 80 && (
+                      <p className="text-xs text-gray-500 mt-1">Uploading batches to Azure QnA...</p>
+                    )}
                   </div>
                   
                   <p className="text-sm text-gray-500">
