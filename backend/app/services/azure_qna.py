@@ -28,6 +28,37 @@ class QnAError(RuntimeError):
     pass
 
 
+def _truncate_metadata_value(value: str, max_length: int = 500) -> str:
+    """
+    Truncate metadata value to comply with Azure QnA's 500 character limit.
+    
+    Azure QnA has a hard limit of 500 characters per metadata value.
+    This function truncates values that exceed this limit and logs a warning.
+    
+    Args:
+        value: Metadata value string
+        max_length: Maximum allowed length (default: 500 for Azure QnA)
+    
+    Returns:
+        Truncated metadata value (max 500 characters)
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    if not value:
+        return value
+    
+    value_str = str(value)
+    if len(value_str) > max_length:
+        truncated = value_str[:max_length]
+        logger.warning(
+            f"[Azure QnA] Metadata value truncated from {len(value_str)} to {max_length} characters: '{value_str[:50]}...'"
+        )
+        return truncated
+    
+    return value_str
+
+
 def _is_base64_encoded(text: str) -> bool:
     """
     Check if a string is base64 encoded.
@@ -1671,6 +1702,12 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         
         final_metadata = metadata.copy() if metadata is not None else existing_qna.get("metadata", {}).copy()
         
+        # Truncate all metadata values to 500 characters (Azure QnA limit)
+        truncated_metadata = {}
+        for key, value in final_metadata.items():
+            truncated_metadata[key] = _truncate_metadata_value(value, max_length=500)
+        final_metadata = truncated_metadata
+        
         # Add lastModified timestamp to track when QnA was edited
         # This helps sort edited items to the top of the list
         # Use Unix timestamp (number as string) to avoid invalid characters (:, |) in Azure QnA metadata
@@ -1913,6 +1950,12 @@ def add_qna(
 
         if metadata is None:
             metadata = {}
+        
+        # Truncate all metadata values to 500 characters (Azure QnA limit)
+        truncated_metadata = {}
+        for key, value in metadata.items():
+            truncated_metadata[key] = _truncate_metadata_value(value, max_length=500)
+        metadata = truncated_metadata
 
         # Add lastModified timestamp to track when QnA was created/edited
         # This helps sort newly added and edited items to the top of the list
@@ -2010,6 +2053,13 @@ def add_qna(
                 chunk_metadata['chunk_index'] = str(chunk_index)
                 chunk_metadata['chunk_total'] = str(len(chunks))
                 chunk_metadata['chunk_base'] = base_question
+                
+                # Truncate all metadata values to 500 characters (Azure QnA limit)
+                # This ensures chunk_metadata values don't exceed the limit
+                truncated_chunk_metadata = {}
+                for key, value in chunk_metadata.items():
+                    truncated_chunk_metadata[key] = _truncate_metadata_value(value, max_length=500)
+                chunk_metadata = truncated_chunk_metadata
 
                 # For chunks after the first, append chunk number to question
                 if chunk_index == 0:
@@ -3086,14 +3136,24 @@ def parse_excel_to_qnas(
                         # Sanitize metadata value to remove disallowed characters (:, |)
                         raw_value = str(row[col])
                         sanitized_value = _sanitize_metadata_value(raw_value)
-                        metadata[str(col).lower().replace(' ', '_')] = sanitized_value
+                        # Truncate metadata value to 500 characters (Azure QnA limit)
+                        truncated_value = _truncate_metadata_value(sanitized_value, max_length=500)
+                        metadata[str(col).lower().replace(' ', '_')] = truncated_value
                         
-                        # Log if sanitization occurred
+                        # Log if sanitization or truncation occurred
                         if raw_value != sanitized_value:
                             logger.debug(f"[Excel Parser] Row {idx + 2}: Sanitized metadata value for '{col}': '{raw_value[:50]}...' -> '{sanitized_value[:50]}...'")
+                        if len(sanitized_value) > 500:
+                            logger.warning(f"[Excel Parser] Row {idx + 2}: Truncated metadata value for '{col}' from {len(sanitized_value)} to 500 characters")
                 
                 # Always set base64_encoded since we always encode now
                 metadata['base64_encoded'] = 'true'
+                
+                # Truncate all metadata values one more time to ensure compliance (in case base64_encoded was added)
+                final_metadata = {}
+                for key, value in metadata.items():
+                    final_metadata[key] = _truncate_metadata_value(value, max_length=500)
+                metadata = final_metadata
                 
                 # Handle chunking if answer is too large
                 if len(chunks) == 1:
@@ -3320,12 +3380,18 @@ def batch_upload_qnas(
                     answer = _add_answer_prefix(answer)
                 
                 # Build update payload (keep existing fields, update with new values)
+                update_metadata = qna.get("metadata", {})
+                # Truncate all metadata values to 500 characters (Azure QnA limit)
+                truncated_update_metadata = {}
+                for key, value in update_metadata.items():
+                    truncated_update_metadata[key] = _truncate_metadata_value(value, max_length=500)
+                
                 update_value = {
                     "id": qna_id,
                     "answer": answer,
                     "questions": qna.get("questions"),
                     "source": qna.get("source", "Editorial"),
-                    "metadata": qna.get("metadata", {})
+                    "metadata": truncated_update_metadata
                 }
                 
                 # Add lastModified timestamp
@@ -3397,6 +3463,14 @@ def batch_upload_qnas(
                 answer = qna_copy.get("answer", "")
                 # Check metadata to see if answer is already base64 encoded
                 metadata = qna_copy.get("metadata", {})
+                
+                # Truncate all metadata values to 500 characters (Azure QnA limit)
+                truncated_metadata = {}
+                for key, value in metadata.items():
+                    truncated_metadata[key] = _truncate_metadata_value(value, max_length=500)
+                qna_copy["metadata"] = truncated_metadata
+                metadata = truncated_metadata
+                
                 is_base64 = metadata.get("base64_encoded") == "true"
                 if is_base64 and _is_base64_encoded(answer):
                     # If base64, decode, add prefix if needed, then re-encode
