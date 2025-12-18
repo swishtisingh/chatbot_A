@@ -1577,9 +1577,18 @@ def query_kb(
         resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
         print(f"[query_kb] Response status: {resp.status_code}")
 
+        # Log raw response for debugging
+        print(f"[query_kb] Raw response body:")
+        print(f"{resp.text}")
+        print(f"[query_kb] ---End of raw response---")
+
         if resp.status_code == 200:
             result = resp.json()
             print(f"[query_kb] ✓ Got response with {len(result.get('answers', []))} answers")
+            print(f"[query_kb] Full parsed JSON response:")
+            import json
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            print(f"[query_kb] ---End of parsed response---")
 
             # Decode base64 answers if they were encoded
             if "answers" in result:
