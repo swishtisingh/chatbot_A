@@ -19,8 +19,8 @@ from pathlib import Path
 
 # Configuration
 BACKEND_URL = "http://localhost:8000"
-EXCEL_FILE_PATH = "/Users/abhishek/Downloads/KB_JP.xlsx"
-LANGUAGE = "ja"  # "en" or "ja"
+EXCEL_FILE_PATH = "/Users/abhishek/Downloads/KB_EN.xlsx"
+LANGUAGE = "en"  # "en" or "ja"
 ADMIN_EMAIL = "admin@example.com"  # Replace with your admin email
 POLL_INTERVAL = 2  # seconds between status checks
 

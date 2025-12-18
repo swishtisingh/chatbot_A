@@ -1486,7 +1486,16 @@ def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> 
         Decoded answer string
     """
     meta_dict = _metadata_to_dict(metadata)
-    should_decode = (meta_dict.get('base64_encoded') == 'true' or 'base64' in source.lower())
+
+    # Check base64_encoded flag - handle both string "true" and boolean True
+    base64_flag = meta_dict.get('base64_encoded', '')
+    is_base64_flagged = (
+        base64_flag == 'true' or
+        base64_flag is True or
+        str(base64_flag).lower() == 'true'
+    )
+
+    should_decode = (is_base64_flagged or 'base64' in source.lower())
 
     if should_decode:
         try:
@@ -1506,9 +1515,12 @@ def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> 
                 decoded = answer_bytes.decode('latin-1', errors='ignore')
                 logging.warning(f"Base64 answer decoded using latin-1 fallback")
 
+            logging.debug(f"[Base64 Decode] Successfully decoded answer (len: {len(answer)} -> {len(decoded)})")
             return decoded
-        except Exception:
-            # Silently return original answer if decode fails (not base64 or corrupt)
+        except Exception as e:
+            # Log the error for debugging
+            logging.warning(f"[Base64 Decode] Failed to decode base64 answer: {type(e).__name__}: {str(e)[:100]}, metadata: {meta_dict}")
+            # Return original answer if decode fails (not base64 or corrupt)
             return answer
 
     # Fallback: Try to detect if it's base64 by attempting to decode
@@ -1516,10 +1528,14 @@ def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> 
     if answer and len(answer) > 20:
         # Check if string looks like base64
         import re
-        if re.match(r'^[A-Za-z0-9+/]+=*$', answer.strip()):
+        answer_stripped = answer.strip()
+
+        # Check if it matches base64 pattern (allow whitespace within for multiline base64)
+        answer_no_whitespace = answer_stripped.replace('\n', '').replace('\r', '').replace(' ', '')
+        if re.match(r'^[A-Za-z0-9+/]+=*$', answer_no_whitespace) and len(answer_no_whitespace) > 20:
             try:
                 # Fix padding if needed
-                answer_fixed = answer.strip()
+                answer_fixed = answer_no_whitespace
                 missing_padding = len(answer_fixed) % 4
                 if missing_padding:
                     answer_fixed = answer_fixed + '=' * (4 - missing_padding)
@@ -1532,12 +1548,15 @@ def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> 
                 except UnicodeDecodeError:
                     decoded_str = decoded_bytes.decode('latin-1', errors='ignore')
 
-                # Check if decoded string looks like HTML (contains tags)
-                if '<' in decoded_str and '>' in decoded_str:
+                # Check if decoded string looks like HTML (contains tags) or is significantly different
+                if ('<' in decoded_str and '>' in decoded_str) or len(decoded_str) < len(answer) * 0.7:
+                    logging.info(f"[Base64 Decode] Heuristic detection successful - decoded base64 answer without metadata flag")
                     return decoded_str
-            except Exception:
+            except Exception as e:
+                logging.debug(f"[Base64 Decode] Heuristic decode failed: {type(e).__name__}")
                 pass
 
+    logging.debug(f"[Base64 Decode] No decoding needed - returning original answer")
     return answer
 
 
