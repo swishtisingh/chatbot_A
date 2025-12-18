@@ -281,7 +281,7 @@ def get_qnas(
 
 
 @router.patch("/admin/qna/{qna_id}")
-def patch_qna(
+async def patch_qna(
     qna_id: str,
     body: UpdateQnARequest,
     language: str = Query("en", description="Language: en or ja"),
@@ -290,14 +290,14 @@ def patch_qna(
     """Update a QnA pair."""
     import logging
     logger = logging.getLogger(__name__)
-    
+
     project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
-    
+
     if not project_name:
         raise HTTPException(status_code=400, detail=f"Azure QnA project not configured for language: {language}")
-    
+
     logger.info(f"[Admin QnA] Updating QnA: qna_id={qna_id}, project={project_name}, language={language}")
-    
+
     try:
         result = update_qna(
             project_name=project_name,
@@ -306,7 +306,7 @@ def patch_qna(
             answer=body.answer,
             metadata=body.metadata,
         )
-        
+
         if "error" in result:
             error_msg = result.get("error", "Unknown error")
             error_details = result.get("details", "")
@@ -315,11 +315,11 @@ def patch_qna(
                 status_code=500,
                 detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
             )
-        
+
         # Deploy project after successful update
         logger.info(f"[Admin QnA] QnA updated successfully, deploying project: {project_name}")
         deploy_result = deploy_project(project_name=project_name, deployment_name="production")
-        
+
         if "error" in deploy_result:
             # Log deployment error but don't fail the update operation
             logger.warning(f"[Admin QnA] Deployment failed after update: {deploy_result.get('error')}")
@@ -328,7 +328,12 @@ def patch_qna(
         else:
             logger.info(f"[Admin QnA] Project deployed successfully after update")
             result["deployed"] = True
-        
+
+        # Trigger async sync to MD file
+        print(f"\n[Admin QnA] ✏️  UPDATE completed - Triggering MD file sync (lang={language})")
+        from app.services.qna_sync_service import trigger_sync_on_change
+        await trigger_sync_on_change(language.lower())
+
         return result
     except HTTPException:
         raise
@@ -338,7 +343,7 @@ def patch_qna(
 
 
 @router.post("/admin/qna")
-def create_qna(
+async def create_qna(
     body: AddQnARequest,
     language: str = Query("en", description="Language: en or ja"),
     _: str = Depends(super_guard),
@@ -346,20 +351,20 @@ def create_qna(
     """Add a new QnA pair."""
     import logging
     logger = logging.getLogger(__name__)
-    
+
     project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
-    
+
     if not project_name:
         raise HTTPException(status_code=400, detail=f"Azure QnA project not configured for language: {language}")
-    
+
     if not body.questions or len(body.questions) == 0:
         raise HTTPException(status_code=400, detail="At least one question is required")
-    
+
     if not body.answer or not body.answer.strip():
         raise HTTPException(status_code=400, detail="Answer is required")
-    
+
     logger.info(f"[Admin QnA] Adding QnA: project={project_name}, language={language}, questions_count={len(body.questions)}")
-    
+
     try:
         result = add_qna(
             project_name=project_name,
@@ -368,7 +373,7 @@ def create_qna(
             source=body.source or "Editorial",
             metadata=body.metadata,
         )
-        
+
         if "error" in result:
             error_msg = result.get("error", "Unknown error")
             error_details = result.get("details", "")
@@ -377,11 +382,11 @@ def create_qna(
                 status_code=500,
                 detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
             )
-        
+
         # Deploy project after successful add
         logger.info(f"[Admin QnA] QnA added successfully, deploying project: {project_name}")
         deploy_result = deploy_project(project_name=project_name, deployment_name="production")
-        
+
         if "error" in deploy_result:
             # Log deployment error but don't fail the add operation
             logger.warning(f"[Admin QnA] Deployment failed after add: {deploy_result.get('error')}")
@@ -390,7 +395,12 @@ def create_qna(
         else:
             logger.info(f"[Admin QnA] Project deployed successfully after add")
             result["deployed"] = True
-        
+
+        # Trigger async sync to MD file
+        print(f"\n[Admin QnA] ➕ CREATE completed - Triggering MD file sync (lang={language})")
+        from app.services.qna_sync_service import trigger_sync_on_change
+        await trigger_sync_on_change(language.lower())
+
         return result
     except HTTPException:
         raise
@@ -400,7 +410,7 @@ def create_qna(
 
 
 @router.delete("/admin/qna/{qna_id}")
-def remove_qna(
+async def remove_qna(
     qna_id: str,
     language: str = Query("en", description="Language: en or ja"),
     _: str = Depends(super_guard),
@@ -408,17 +418,17 @@ def remove_qna(
     """Delete a QnA pair."""
     import logging
     logger = logging.getLogger(__name__)
-    
+
     project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
-    
+
     if not project_name:
         raise HTTPException(status_code=400, detail=f"Azure QnA project not configured for language: {language}")
-    
+
     logger.info(f"[Admin QnA] Deleting QnA: qna_id={qna_id}, project={project_name}, language={language}")
-    
+
     try:
         result = delete_qna(project_name=project_name, qna_id=qna_id)
-        
+
         if "error" in result:
             error_msg = result.get("error", "Unknown error")
             error_details = result.get("details", "")
@@ -427,11 +437,11 @@ def remove_qna(
                 status_code=500,
                 detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
             )
-        
+
         # Deploy project after successful delete
         logger.info(f"[Admin QnA] QnA deleted successfully, deploying project: {project_name}")
         deploy_result = deploy_project(project_name=project_name, deployment_name="production")
-        
+
         if "error" in deploy_result:
             # Log deployment error but don't fail the delete operation
             logger.warning(f"[Admin QnA] Deployment failed after delete: {deploy_result.get('error')}")
@@ -440,7 +450,12 @@ def remove_qna(
         else:
             logger.info(f"[Admin QnA] Project deployed successfully after delete")
             result["deployed"] = True
-        
+
+        # Trigger async sync to MD file
+        print(f"\n[Admin QnA] ➖ DELETE completed - Triggering MD file sync (lang={language})")
+        from app.services.qna_sync_service import trigger_sync_on_change
+        await trigger_sync_on_change(language.lower())
+
         return result
     except HTTPException:
         raise
@@ -590,6 +605,11 @@ async def bulk_upload_qnas(
                 "duplicatesSkipped": duplicates_skipped
             }
         
+        # Trigger async sync to MD file
+        print(f"\n[Admin QnA] 📦 BULK UPLOAD completed - Triggering MD file sync (lang={language})")
+        from app.services.qna_sync_service import trigger_sync_on_change
+        await trigger_sync_on_change(language.lower())
+
         # Success - return summary
         logger.info(f"[Admin QnA] Bulk upload completed successfully")
         return {
@@ -607,28 +627,7 @@ async def bulk_upload_qnas(
             "warnings": parse_errors + duplicate_questions if duplicate_questions else (parse_errors if parse_errors else []),
             "duplicatesSkipped": duplicates_skipped
         }
-        
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.exception(f"[Admin QnA] Bulk upload error: {exc}")
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
-        
-        # Success - return summary
-        logger.info(f"[Admin QnA] Bulk upload completed successfully")
-        return {
-            "status": "success",
-            "fileName": file.filename,
-            "imported": True,  # Frontend expects this boolean field
-            "uploaded": total_uploaded,  # Also include count for reference
-            "totalRows": total_rows,
-            "validRows": valid_rows,
-            "batches": total_batches,
-            "deployed": True,
-            "errors": parse_errors,
-            "warnings": parse_errors if parse_errors else []
-        }
-        
+
     except HTTPException:
         raise
     except Exception as exc:

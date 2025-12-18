@@ -88,3 +88,4 @@ pyodbc
 sqlalchemy[sqlcipher]
 
 azure-storage-blob>=12.0.0
+aiofiles

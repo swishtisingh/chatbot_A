@@ -440,27 +440,49 @@ async def export_qna_to_xlsx(
         raise HTTPException(status_code=400, detail="Azure QnA project not configured")
 
     try:
-        # Fetch all QnAs (pagination handled by Azure API)
+        print(f"\n[QnA Export] 📊 Starting export for language: {lang_norm}")
+        print(f"[QnA Export] Project: {project_name}")
+
+        # Fetch all QnAs (pagination handled by Azure API) - run in executor for async
         all_qnas = []
         skip = 0
         batch_size = 100
 
+        loop = asyncio.get_event_loop()
+
+        batch_num = 1
         while True:
-            result = list_qnas(project_name, top=batch_size, skip=skip)
+            print(f"[QnA Export] Fetching batch {batch_num} (skip={skip})...")
+
+            # Run blocking list_qnas in thread pool
+            result = await loop.run_in_executor(
+                None,
+                list_qnas,
+                project_name,
+                None,  # source
+                batch_size,
+                skip
+            )
 
             if "error" in result:
+                print(f"[QnA Export] ❌ Error fetching QnAs: {result['error']}")
                 raise HTTPException(status_code=500, detail=f"Failed to fetch QnAs: {result['error']}")
 
             qnas = result.get("value", [])
             if not qnas:
+                print(f"[QnA Export] No more QnAs to fetch")
                 break
 
             all_qnas.extend(qnas)
+            print(f"[QnA Export] ✓ Batch {batch_num} fetched: {len(qnas)} QnAs (Total: {len(all_qnas)})")
             skip += batch_size
+            batch_num += 1
 
             # Check if there are more results
             if not result.get("nextLink"):
                 break
+
+        print(f"[QnA Export] Total QnAs fetched: {len(all_qnas)}")
 
         # Determine maximum number of links across all QnAs
         max_links = 0
@@ -568,10 +590,16 @@ async def export_qna_to_xlsx(
             ws.set_column(3 + i*2, 3 + i*2, 30)      # Link_Text
             ws.set_column(3 + i*2 + 1, 3 + i*2 + 1, 50)  # Link_URL
 
+        print(f"[QnA Export] Processing complete, writing Excel file...")
         wb.close()
         buf.seek(0)
 
         filename = f"qna_export_{lang_norm}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        file_size = buf.getbuffer().nbytes / 1024  # KB
+
+        print(f"[QnA Export] ✅ Excel file created: {filename} ({file_size:.1f} KB)")
+        print(f"[QnA Export]    Total rows: {row}")
+        print(f"[QnA Export]    Max links per answer: {max_links}\n")
 
         return StreamingResponse(
             buf,
@@ -580,6 +608,7 @@ async def export_qna_to_xlsx(
         )
 
     except Exception as e:
+        print(f"[QnA Export] ❌ Export failed: {str(e)}\n")
         raise HTTPException(status_code=500, detail=f"Export failed: {str(e)}")
 
 
