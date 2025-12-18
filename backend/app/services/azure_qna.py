@@ -1459,8 +1459,8 @@ def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") ->
                 logging.warning(f"Base64 answer decoded using latin-1 fallback")
 
             return decoded
-        except Exception as e:
-            logging.warning(f"Failed to decode base64 answer: {e}")
+        except Exception:
+            # Silently return original answer if decode fails (not base64 or corrupt)
             return answer
 
     # Fallback: Try to detect if it's base64 by attempting to decode
