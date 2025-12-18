@@ -76,7 +76,7 @@ export interface DashboardSummaryParams {
   lang: string;
   week?: number;
   active_window_seconds?: number;
-  adminEmail?: string;
+  adminEmail: string;
 }
 
 export interface DashboardSummaryResponse {
@@ -104,8 +104,12 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
     lang,
     week,
     active_window_seconds = 15,
-    adminEmail = 'user10@example.com', // fallback for backward compatibility
+    adminEmail,
   } = params;
+
+  if (!adminEmail) {
+    throw new Error('Admin email is required');
+  }
   const weekPart = typeof week === 'number' ? `&week=${week}` : '';
   const monthPart = typeof month === 'number' ? `&month=${month}` : '';
   const url = `${API_BASE_URL}/insights/summary?view=${view}&year=${year}${monthPart}${weekPart}&lang=${lang}&active_window_seconds=${active_window_seconds}`;
@@ -202,11 +206,8 @@ export async function exportTopQueries8010(params: AdminInsightsParams & { fileN
   a.click();
   URL.revokeObjectURL(urlObject);
 }
-// Renamed from membersService to adminDashboardService
-// const API_BASE_URL = process.env.NODE_ENV === "development"
-//   ? "http://192.168.100.205:8000"
-//   : "/api";
 
+// Renamed from membersService to adminDashboardService
 const API_BASE_URL = process.env.NODE_ENV === "development"
   ? "http://127.0.0.1:8000"
   : "/api";

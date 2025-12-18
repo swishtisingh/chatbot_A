@@ -145,7 +145,8 @@ const ICONS = {
     const rows = users.map(u => ({
       ...u,
       status: u.is_active === 1 ? t("active") : t("inactive"),
-      avatar: `https://i.pravatar.cc/48?u=${u.email}`,
+      // SECURITY: Removed external avatar URL to prevent leaking user emails to third-party services
+      // avatar: `https://i.pravatar.cc/48?u=${u.email}`,
     }));
   
     return (
