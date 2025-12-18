@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 
 # Envs
+.env.example
 .env
 *.env
 venv/
