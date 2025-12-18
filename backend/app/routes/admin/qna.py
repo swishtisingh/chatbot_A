@@ -819,9 +819,16 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
 def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, max_retries: int, replace_existing: bool, job_id: str):
     """
     Batch upload QnAs with progress updates.
-    Updates job progress as batches are processed.
+    Updates job progress incrementally as batches complete.
+    Progress formula: (uploaded + failed) / total * 100, mapped to 20-80% range
     """
-    from app.services.azure_qna import batch_upload_qnas
+    from app.services.azure_qna import (
+        _build_question_to_qna_map, _get_authoring_url, _get_authoring_headers,
+        _add_answer_prefix, _is_base64_encoded, _truncate_metadata_value
+    )
+    import requests
+    import time
+    import base64
     
     total_qnas = len(qnas)
     if total_qnas == 0:
@@ -841,9 +848,6 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
             "failed_qnas": []
         }
     
-    # Calculate expected batches for progress estimation
-    expected_batches = (total_qnas + batch_size - 1) // batch_size
-    
     # Update status to uploading - start at 20%
     if job_id in _upload_jobs:
         _upload_jobs[job_id].update({
@@ -852,42 +856,337 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
             "updated_at": datetime.utcnow().isoformat()
         })
     
-    # Call the actual batch upload function
-    # Note: batch_upload_qnas is a blocking operation that processes all batches
-    # We update progress after it completes based on results
-    upload_result = batch_upload_qnas(
-        project_name=project_name,
-        qnas=qnas,
-        batch_size=batch_size,
-        max_retries=max_retries,
-        replace_existing=replace_existing
-    )
+    # Build question map if replacing existing
+    question_map = {}
+    if replace_existing:
+        question_map = _build_question_to_qna_map(project_name)
     
-    total_batches = upload_result.get("total_batches", 0)
-    total_uploaded = upload_result.get("total_uploaded", 0)
+    # Split QnAs into updates and adds
+    qnas_to_update = []
+    qnas_to_add = []
     
-    # Calculate progress: 20% (start) to 80% (end of upload)
-    # Progress increases based on how many QnAs were successfully uploaded
-    if total_qnas > 0 and total_uploaded > 0:
-        # Calculate progress: 20% base + (uploaded/total * 60%) = up to 80%
-        upload_progress = 20 + int((total_uploaded / total_qnas) * 60)
-        upload_progress = min(80, max(20, upload_progress))
-    elif total_qnas > 0:
-        # If no QnAs were uploaded but we had some, something went wrong, but still show progress
-        upload_progress = 20
-    else:
-        upload_progress = 80
+    for qna in qnas:
+        questions = qna.get("questions", [])
+        if not questions:
+            continue
+        
+        # Check if any question variation exists
+        found_match = None
+        for question in questions:
+            normalized = question.lower().strip()
+            if normalized in question_map:
+                found_match = question_map[normalized]
+                break
+        
+        if found_match:
+            qna_with_id = qna.copy()
+            qna_with_id["id"] = found_match["id"]
+            qnas_to_update.append(qna_with_id)
+        else:
+            qnas_to_add.append(qna)
     
-    # Update progress after upload completes
+    url = _get_authoring_url(project_name, "/qnas")
+    headers = _get_authoring_headers()
+    params = {"api-version": "2021-10-01"}
+    
+    errors = []
+    failed_qnas = []
+    total_uploaded = 0
+    total_updated = 0
+    total_added = 0
+    total_processed = 0  # Track uploaded + failed
+    
+    # Process updates in batches
+    if qnas_to_update:
+        update_batches = (len(qnas_to_update) + batch_size - 1) // batch_size
+        logger.info(f"[Admin QnA] [Job {job_id}] Processing {len(qnas_to_update)} updates in {update_batches} batches...")
+        
+        for batch_num in range(update_batches):
+            start_idx = batch_num * batch_size
+            end_idx = min(start_idx + batch_size, len(qnas_to_update))
+            batch_qnas = qnas_to_update[start_idx:end_idx]
+            
+            # Build update payload
+            payload = []
+            for qna in batch_qnas:
+                qna_id = qna.get("id")
+                if not qna_id:
+                    continue
+                
+                answer = qna.get("answer", "")
+                metadata = qna.get("metadata", {})
+                is_base64 = metadata.get("base64_encoded") == "true"
+                if is_base64 and _is_base64_encoded(answer):
+                    try:
+                        decoded = base64.b64decode(answer).decode('utf-8')
+                        decoded = _add_answer_prefix(decoded)
+                        answer = base64.b64encode(decoded.encode('utf-8')).decode('ascii')
+                    except Exception:
+                        pass
+                else:
+                    answer = _add_answer_prefix(answer)
+                
+                update_metadata = qna.get("metadata", {})
+                truncated_update_metadata = {}
+                for key, value in update_metadata.items():
+                    truncated_update_metadata[key] = _truncate_metadata_value(value, max_length=500)
+                
+                update_value = {
+                    "id": qna_id,
+                    "answer": answer,
+                    "questions": qna.get("questions"),
+                    "source": qna.get("source", "Editorial"),
+                    "metadata": truncated_update_metadata
+                }
+                
+                if "metadata" not in update_value or update_value["metadata"] is None:
+                    update_value["metadata"] = {}
+                update_value["metadata"]["lastModified"] = str(int(time.time() * 1000))
+                
+                payload.append({"op": "replace", "value": update_value})
+            
+            if not payload:
+                continue
+            
+            # Upload batch with retries
+            batch_success = False
+            for retry in range(max_retries):
+                try:
+                    response = requests.patch(url, json=payload, headers=headers, params=params, timeout=60)
+                    if response.status_code in [200, 202, 207]:
+                        batch_success = True
+                        batch_uploaded = len(payload)
+                        total_uploaded += batch_uploaded
+                        total_updated += batch_uploaded
+                        total_processed += batch_uploaded
+                        break
+                    else:
+                        # Parse error response properly
+                        try:
+                            error_json = response.json()
+                            error_details = error_json.get("error", {})
+                            error_code = error_details.get("code", "UnknownError")
+                            error_message = error_details.get("message", "Unknown error")
+                            details_list = error_details.get("details", [])
+                            
+                            # Extract detailed error messages
+                            detail_messages = []
+                            for detail in details_list:
+                                if isinstance(detail, dict):
+                                    detail_msg = detail.get("message", str(detail))
+                                    detail_messages.append(detail_msg)
+                                else:
+                                    detail_messages.append(str(detail))
+                            
+                            if detail_messages:
+                                full_error = f"{error_code}: {error_message}. Details: {'; '.join(detail_messages)}"
+                            else:
+                                full_error = f"{error_code}: {error_message}"
+                        except:
+                            # Fallback to text if JSON parsing fails
+                            full_error = response.text[:500] if response.text else f"HTTP {response.status_code}"
+                        
+                        error_msg = f"Batch {batch_num + 1} failed (HTTP {response.status_code}): {full_error}"
+                        
+                        # Check if error indicates KB is already processing (should wait, not retry immediately)
+                        if "already" in full_error.lower() and ("deploying" in full_error.lower() or "importing" in full_error.lower() or "processing" in full_error.lower()):
+                            logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg} - KB is busy, waiting longer before retry...")
+                            if retry < max_retries - 1:
+                                time.sleep(10 + (2 ** retry))  # Longer wait for busy KB
+                                continue
+                        
+                        if retry < max_retries - 1:
+                            logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg}, retrying...")
+                            time.sleep(2 ** retry)  # Exponential backoff
+                        else:
+                            errors.append(error_msg)
+                            logger.error(f"[Admin QnA] [Job {job_id}] {error_msg} - Max retries reached")
+                            # Mark all QnAs in this batch as failed
+                            for qna in batch_qnas:
+                                failed_qnas.append({
+                                    "question": qna.get("questions", [""])[0] if qna.get("questions") else "Unknown",
+                                    "error": error_msg
+                                })
+                            total_processed += len(batch_qnas)
+                except Exception as e:
+                    error_msg = f"Batch {batch_num + 1} exception: {str(e)[:200]}"
+                    if retry < max_retries - 1:
+                        logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg}, retrying...")
+                        time.sleep(2 ** retry)
+                    else:
+                        errors.append(error_msg)
+                        for qna in batch_qnas:
+                            failed_qnas.append({
+                                "question": qna.get("questions", [""])[0] if qna.get("questions") else "Unknown",
+                                "error": error_msg
+                            })
+                        total_processed += len(batch_qnas)
+            
+            # Update progress after each batch: (uploaded + failed) / total * 100
+            # Progress range: 20% (start) to 80% (end of upload)
+            if total_qnas > 0:
+                progress_percent = (total_processed / total_qnas) * 60  # 60% range (20% to 80%)
+                upload_progress = 20 + int(progress_percent)
+                upload_progress = min(80, max(20, upload_progress))
+                
+                if job_id in _upload_jobs:
+                    _upload_jobs[job_id].update({
+                        "status": "uploading_qnas",
+                        "progress": upload_progress,
+                        "updated_at": datetime.utcnow().isoformat()
+                    })
+                    logger.info(f"[Admin QnA] [Job {job_id}] Batch {batch_num + 1}/{update_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
+    
+    # Process adds in batches
+    if qnas_to_add:
+        add_batches = (len(qnas_to_add) + batch_size - 1) // batch_size
+        logger.info(f"[Admin QnA] [Job {job_id}] Processing {len(qnas_to_add)} adds in {add_batches} batches...")
+        
+        for batch_num in range(add_batches):
+            start_idx = batch_num * batch_size
+            end_idx = min(start_idx + batch_size, len(qnas_to_add))
+            batch_qnas = qnas_to_add[start_idx:end_idx]
+            
+            # Build add payload
+            payload = []
+            for qna in batch_qnas:
+                answer = qna.get("answer", "")
+                metadata = qna.get("metadata", {})
+                is_base64 = metadata.get("base64_encoded") == "true"
+                if is_base64 and _is_base64_encoded(answer):
+                    try:
+                        decoded = base64.b64decode(answer).decode('utf-8')
+                        decoded = _add_answer_prefix(decoded)
+                        answer = base64.b64encode(decoded.encode('utf-8')).decode('ascii')
+                    except Exception:
+                        pass
+                else:
+                    answer = _add_answer_prefix(answer)
+                
+                add_metadata = qna.get("metadata", {})
+                truncated_add_metadata = {}
+                for key, value in add_metadata.items():
+                    truncated_add_metadata[key] = _truncate_metadata_value(value, max_length=500)
+                
+                add_value = {
+                    "answer": answer,
+                    "questions": qna.get("questions"),
+                    "source": qna.get("source", "Editorial"),
+                    "metadata": truncated_add_metadata
+                }
+                payload.append({"op": "add", "value": add_value})
+            
+            if not payload:
+                continue
+            
+            # Upload batch with retries
+            batch_success = False
+            for retry in range(max_retries):
+                try:
+                    response = requests.patch(url, json=payload, headers=headers, params=params, timeout=60)
+                    if response.status_code in [200, 202, 207]:
+                        batch_success = True
+                        batch_uploaded = len(payload)
+                        total_uploaded += batch_uploaded
+                        total_added += batch_uploaded
+                        total_processed += batch_uploaded
+                        break
+                    else:
+                        # Parse error response properly
+                        try:
+                            error_json = response.json()
+                            error_details = error_json.get("error", {})
+                            error_code = error_details.get("code", "UnknownError")
+                            error_message = error_details.get("message", "Unknown error")
+                            details_list = error_details.get("details", [])
+                            
+                            # Extract detailed error messages
+                            detail_messages = []
+                            for detail in details_list:
+                                if isinstance(detail, dict):
+                                    detail_msg = detail.get("message", str(detail))
+                                    detail_messages.append(detail_msg)
+                                else:
+                                    detail_messages.append(str(detail))
+                            
+                            if detail_messages:
+                                full_error = f"{error_code}: {error_message}. Details: {'; '.join(detail_messages)}"
+                            else:
+                                full_error = f"{error_code}: {error_message}"
+                        except:
+                            # Fallback to text if JSON parsing fails
+                            full_error = response.text[:500] if response.text else f"HTTP {response.status_code}"
+                        
+                        error_msg = f"Add batch {batch_num + 1} failed (HTTP {response.status_code}): {full_error}"
+                        
+                        # Check if error indicates KB is already processing (should wait, not retry immediately)
+                        if "already" in full_error.lower() and ("deploying" in full_error.lower() or "importing" in full_error.lower() or "processing" in full_error.lower()):
+                            logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg} - KB is busy, waiting longer before retry...")
+                            if retry < max_retries - 1:
+                                time.sleep(10 + (2 ** retry))  # Longer wait for busy KB
+                                continue
+                        
+                        if retry < max_retries - 1:
+                            logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg}, retrying...")
+                            time.sleep(2 ** retry)
+                        else:
+                            errors.append(error_msg)
+                            logger.error(f"[Admin QnA] [Job {job_id}] {error_msg} - Max retries reached")
+                            for qna in batch_qnas:
+                                failed_qnas.append({
+                                    "question": qna.get("questions", [""])[0] if qna.get("questions") else "Unknown",
+                                    "error": error_msg
+                                })
+                            total_processed += len(batch_qnas)
+                except Exception as e:
+                    error_msg = f"Add batch {batch_num + 1} exception: {str(e)[:200]}"
+                    if retry < max_retries - 1:
+                        logger.warning(f"[Admin QnA] [Job {job_id}] {error_msg}, retrying...")
+                        time.sleep(2 ** retry)
+                    else:
+                        errors.append(error_msg)
+                        for qna in batch_qnas:
+                            failed_qnas.append({
+                                "question": qna.get("questions", [""])[0] if qna.get("questions") else "Unknown",
+                                "error": error_msg
+                            })
+                        total_processed += len(batch_qnas)
+            
+            # Update progress after each batch
+            if total_qnas > 0:
+                progress_percent = (total_processed / total_qnas) * 60  # 60% range (20% to 80%)
+                upload_progress = 20 + int(progress_percent)
+                upload_progress = min(80, max(20, upload_progress))
+                
+                if job_id in _upload_jobs:
+                    _upload_jobs[job_id].update({
+                        "status": "uploading_qnas",
+                        "progress": upload_progress,
+                        "updated_at": datetime.utcnow().isoformat()
+                    })
+                    logger.info(f"[Admin QnA] [Job {job_id}] Add batch {batch_num + 1}/{add_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
+    
+    # Final progress update
+    total_batches = (len(qnas_to_update) + batch_size - 1) // batch_size + (len(qnas_to_add) + batch_size - 1) // batch_size
+    final_progress = 80 if total_processed == total_qnas else (20 + int((total_processed / total_qnas) * 60))
+    
     if job_id in _upload_jobs:
         _upload_jobs[job_id].update({
             "status": "uploading_qnas",
-            "progress": upload_progress,
+            "progress": final_progress,
             "updated_at": datetime.utcnow().isoformat()
         })
-        logger.info(f"[Admin QnA] [Job {job_id}] Upload progress updated: {upload_progress}% ({total_uploaded}/{total_qnas} QnAs)")
+        logger.info(f"[Admin QnA] [Job {job_id}] Upload complete: {final_progress}% ({total_uploaded} uploaded, {len(failed_qnas)} failed, {total_processed}/{total_qnas} processed)")
     
-    return upload_result
+    return {
+        "ok": len(failed_qnas) == 0,
+        "total_uploaded": total_uploaded,
+        "total_updated": total_updated,
+        "total_added": total_added,
+        "total_batches": total_batches,
+        "errors": errors,
+        "failed_qnas": failed_qnas
+    }
 
 
 async def _process_bulk_upload_background(
