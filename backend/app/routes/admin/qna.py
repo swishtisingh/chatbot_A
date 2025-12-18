@@ -329,10 +329,10 @@ async def patch_qna(
             logger.info(f"[Admin QnA] Project deployed successfully after update")
             result["deployed"] = True
 
-        # Trigger async sync to MD file
-        print(f"\n[Admin QnA] ✏️  UPDATE completed - Triggering MD file sync (lang={language})")
-        from app.services.qna_sync_service import trigger_sync_on_change
-        await trigger_sync_on_change(language.lower())
+        # Trigger async cache sync in background
+        print(f"\n[Admin QnA] ✏️  UPDATE completed - Triggering cache sync (lang={language})")
+        from app.services.qna_cache_service import trigger_cache_sync
+        trigger_cache_sync(language.lower())
 
         return result
     except HTTPException:
@@ -396,10 +396,10 @@ async def create_qna(
             logger.info(f"[Admin QnA] Project deployed successfully after add")
             result["deployed"] = True
 
-        # Trigger async sync to MD file
-        print(f"\n[Admin QnA] ➕ CREATE completed - Triggering MD file sync (lang={language})")
-        from app.services.qna_sync_service import trigger_sync_on_change
-        await trigger_sync_on_change(language.lower())
+        # Trigger async cache sync in background
+        print(f"\n[Admin QnA] ➕ CREATE completed - Triggering cache sync (lang={language})")
+        from app.services.qna_cache_service import trigger_cache_sync
+        trigger_cache_sync(language.lower())
 
         return result
     except HTTPException:
@@ -451,10 +451,10 @@ async def remove_qna(
             logger.info(f"[Admin QnA] Project deployed successfully after delete")
             result["deployed"] = True
 
-        # Trigger async sync to MD file
-        print(f"\n[Admin QnA] ➖ DELETE completed - Triggering MD file sync (lang={language})")
-        from app.services.qna_sync_service import trigger_sync_on_change
-        await trigger_sync_on_change(language.lower())
+        # Trigger async cache sync in background
+        print(f"\n[Admin QnA] ➖ DELETE completed - Triggering cache sync (lang={language})")
+        from app.services.qna_cache_service import trigger_cache_sync
+        trigger_cache_sync(language.lower())
 
         return result
     except HTTPException:
@@ -605,10 +605,10 @@ async def bulk_upload_qnas(
                 "duplicatesSkipped": duplicates_skipped
             }
         
-        # Trigger async sync to MD file
-        print(f"\n[Admin QnA] 📦 BULK UPLOAD completed - Triggering MD file sync (lang={language})")
-        from app.services.qna_sync_service import trigger_sync_on_change
-        await trigger_sync_on_change(language.lower())
+        # Trigger async cache sync in background
+        print(f"\n[Admin QnA] 📦 BULK UPLOAD completed - Triggering cache sync (lang={language})")
+        from app.services.qna_cache_service import trigger_cache_sync
+        trigger_cache_sync(language.lower())
 
         # Success - return summary
         logger.info(f"[Admin QnA] Bulk upload completed successfully")

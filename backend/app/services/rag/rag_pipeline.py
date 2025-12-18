@@ -242,6 +242,7 @@ def get_answer_rag(
     print(f"🤖 Using QnA project: {project_name}")
 
     try:
+        # Try with topic filter first
         topic_override = topic_for_question_exact(query)  # "hours" for listed 19; else None
         if topic_override:
             print(f"[CQA] topic filter applied: {topic_override}")
@@ -253,6 +254,18 @@ def get_answer_rag(
             topic=topic_override    # << only set for the 19 questions
         )
         logger.info("QnA raw response for query='%s': %s", query, qna_response)
+
+        # Retry without topic if it failed due to missing metadata field
+        if "error" in qna_response and "topic" in str(qna_response.get("error", "")).lower():
+            print(f"[CQA] Topic filter not supported, retrying without topic...")
+            qna_response = query_kb(
+                query,
+                project_name=project_name,
+                top=1,
+                timeout=10.0,
+                topic=None
+            )
+            logger.info("QnA retry response for query='%s': %s", query, qna_response)
         if "error" in qna_response or len(qna_response) == 0:
             logger.warning("QnA failed or returned no results for query='%s': %s",
                         query,
@@ -404,6 +417,123 @@ def get_answer_rag(
 '''
 
 
+def _search_md_file_fallback(query: str, language: str = "en") -> Optional[dict]:
+    """
+    Search MD files for answer when CQA fails.
+
+    Args:
+        query: User question
+        language: Language (en or ja)
+
+    Returns:
+        Dict with answer or None if not found
+    """
+    from pathlib import Path
+    import re
+
+    # Determine MD file path
+    BASE_DIR = Path(__file__).resolve().parents[3]
+    if language == "ja":
+        md_file = BASE_DIR / "data" / "HR_FAQ_jp.md"
+    else:
+        md_file = BASE_DIR / "data" / "HR_FAQ_en.md"
+
+    print(f"[MD Fallback] Searching in: {md_file}")
+
+    if not md_file.exists():
+        print(f"[MD Fallback] ❌ File not found: {md_file}")
+        return None
+
+    try:
+        # Read MD file
+        with open(md_file, 'r', encoding='utf-8') as f:
+            content = f.read()
+
+        print(f"[MD Fallback] File size: {len(content)} chars")
+
+        # Parse Q&A pairs (format: **Q:** question\n**A:** answer\n---\n)
+        qa_pairs = []
+        pattern = r'\*\*Q:\*\*\s*(.+?)\s*\*\*A:\*\*\s*(.+?)\s*---'
+        matches = re.findall(pattern, content, re.DOTALL)
+
+        print(f"[MD Fallback] Found {len(matches)} Q&A pairs")
+
+        for question, answer in matches:
+            qa_pairs.append({
+                'question': question.strip(),
+                'answer': answer.strip()
+            })
+
+        # Normalize query for matching
+        query_lower = query.lower().strip()
+        query_keywords = set(re.findall(r'\w+', query_lower))
+
+        print(f"[MD Fallback] Query keywords: {query_keywords}")
+
+        # Find best match using keyword overlap
+        best_match = None
+        best_score = 0
+
+        for qa in qa_pairs:
+            q_lower = qa['question'].lower()
+
+            # Check for exact match first
+            if query_lower == q_lower:
+                print(f"[MD Fallback] ✅ Exact match found: {qa['question'][:80]}...")
+                best_match = qa
+                best_score = 1.0
+                break
+
+            # Check for substring match
+            if query_lower in q_lower or q_lower in query_lower:
+                score = 0.9
+                if score > best_score:
+                    best_match = qa
+                    best_score = score
+                    print(f"[MD Fallback] Substring match (score={score}): {qa['question'][:80]}...")
+
+            # Calculate keyword overlap
+            q_keywords = set(re.findall(r'\w+', q_lower))
+            overlap = len(query_keywords & q_keywords)
+
+            if overlap > 0:
+                score = overlap / max(len(query_keywords), len(q_keywords))
+                if score > best_score and score >= 0.3:  # Minimum 30% overlap
+                    best_match = qa
+                    best_score = score
+                    print(f"[MD Fallback] Keyword match (score={score:.2f}): {qa['question'][:80]}...")
+
+        if best_match and best_score >= 0.3:
+            print(f"[MD Fallback] ✅ Returning answer (score={best_score:.2f})")
+            print(f"[MD Fallback] Question: {best_match['question'][:100]}...")
+            print(f"[MD Fallback] Answer: {best_match['answer'][:100]}...")
+
+            return {
+                "answer": best_match['answer'],
+                "confidenceScore": best_score,
+                "source": "md_file_fallback",
+                "metadata": {
+                    "_pipeline": {
+                        "workflow": "md_file_fallback",
+                        "cqa_status": "failed",
+                        "rag_status": "disabled",
+                        "is_fallback": True,
+                    },
+                    "matched_question": best_match['question'],
+                    "match_score": best_score,
+                }
+            }
+
+        print(f"[MD Fallback] ❌ No good match found (best score: {best_score:.2f})")
+        return None
+
+    except Exception as e:
+        print(f"[MD Fallback] ❌ Error: {type(e).__name__}: {str(e)}")
+        import traceback
+        print(f"[MD Fallback] Traceback: {traceback.format_exc()}")
+        return None
+
+
 def get_answer_rag(
     query,
     vector_store=None,
@@ -435,7 +565,12 @@ def get_answer_rag(
 
     try:
         print(f"\n[RAG] Querying CQA: project={project_name}, query='{query[:50]}...'")
+
+        # Try with topic filter first
         topic_override = topic_for_question_exact(query)
+        if topic_override:
+            print(f"[RAG] Topic filter detected: {topic_override}")
+
         qna_response = query_kb(
             query,
             project_name=project_name,
@@ -446,6 +581,20 @@ def get_answer_rag(
 
         print(f"[RAG] CQA response received: {qna_response.keys() if qna_response else 'None'}")
 
+        # Check if CQA returned an error about topic metadata
+        if "error" in qna_response and "topic" in str(qna_response.get("error", "")).lower():
+            print(f"[RAG] ⚠️  Topic filter not supported, retrying without topic filter...")
+            qna_response = query_kb(
+                query,
+                project_name=project_name,
+                top=1,
+                timeout=10.0,
+                topic=None,  # Retry without topic
+            )
+            print(f"[RAG] CQA retry response: {qna_response.keys() if qna_response else 'None'}")
+
+        # Check if we got a valid answer from CQA
+        has_valid_answer = False
         if qna_response and isinstance(qna_response.get("answers"), list) and qna_response["answers"]:
             print(f"[RAG] Found {len(qna_response['answers'])} answers")
             best_answer = max(qna_response["answers"], key=lambda a: float(a.get("confidenceScore") or 0.0))
@@ -458,33 +607,64 @@ def get_answer_rag(
             print(f"[RAG] Answer text (first 100 chars): {answer_text[:100]}...")
             print(f"[RAG] Metadata: {metadata}")
 
-            cleaned = clean_qna_answer(answer_text)
-            print(f"[RAG] Cleaned answer (first 100 chars): {cleaned[:100]}...")
+            # Check if it's a real answer (not the default "I'm sorry" message and confidence > 0)
+            is_default_message = (
+                confidence == 0.0 or
+                qna_id == -1 or
+                "sorry i could not understand" in answer_text.lower() or
+                "please rephrase your question" in answer_text.lower()
+            )
 
-            meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
-            meta_copy["_pipeline"] = {
-                "workflow": "cqa_only_rag_disabled",
-                "cqa_status": "success",
-                "rag_status": "disabled",
-                "is_fallback": False,
-            }
-            return {
-                "answer": cleaned,
-                "confidenceScore": confidence,
-                "source": "azure_cqa",
-                "qnaId": qna_id,
-                "metadata": meta_copy,
-            }
+            if not is_default_message and confidence > 0.0:
+                cleaned = clean_qna_answer(answer_text)
+                print(f"[RAG] ✅ Valid answer found, returning CQA result")
+                print(f"[RAG] Cleaned answer (first 100 chars): {cleaned[:100]}...")
+
+                meta_copy = metadata.copy() if isinstance(metadata, dict) else {}
+                meta_copy["_pipeline"] = {
+                    "workflow": "cqa_only_rag_disabled",
+                    "cqa_status": "success",
+                    "rag_status": "disabled",
+                    "is_fallback": False,
+                }
+                return {
+                    "answer": cleaned,
+                    "confidenceScore": confidence,
+                    "source": "azure_cqa",
+                    "qnaId": qna_id,
+                    "metadata": meta_copy,
+                }
+            else:
+                print(f"[RAG] ⚠️  CQA returned default/low-confidence answer, will try MD fallback")
         else:
             print(f"[RAG] ⚠️  No answers found in CQA response")
             if qna_response:
                 print(f"[RAG] Response details: {qna_response}")
+
     except Exception as e:
         print(f"[RAG] ❌ CQA lookup error: {type(e).__name__}: {str(e)}")
         logger.exception("CQA lookup failed while RAG disabled: %s", e)
         import traceback
         print(f"[RAG] Traceback: {traceback.format_exc()}")
 
+    # Fallback to Excel cache with fuzzy search
+    print(f"\n[RAG] 🔄 Falling back to Excel cache with fuzzy search...")
+    try:
+        from app.services.qna_cache_service import fuzzy_search_qna
+
+        cache_result = fuzzy_search_qna(query, language, threshold=70)
+        if cache_result:
+            print(f"[RAG] ✅ Found answer in Excel cache")
+            return cache_result
+        else:
+            print(f"[RAG] ⚠️  No match found in Excel cache")
+    except Exception as e:
+        print(f"[RAG] ❌ Excel cache search failed: {type(e).__name__}: {str(e)}")
+        logger.exception("Excel cache search failed: %s", e)
+        import traceback
+        print(f"[RAG] Traceback: {traceback.format_exc()}")
+
+    print(f"[RAG] ❌ No answer found in CQA or Excel cache")
     return {
         "answer": "I do not have enough information.",
         "confidenceScore": 0.0,

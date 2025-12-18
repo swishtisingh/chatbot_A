@@ -302,27 +302,27 @@ def create_app() -> FastAPI:
             print("[startup] suggest load error:", e)
 
     @app.on_event("startup")
-    async def _start_qna_sync():
-        """Start QnA sync service on startup."""
+    async def _start_qna_cache():
+        """Start QnA cache service on startup."""
         try:
-            from app.services.qna_sync_service import start_background_sync
-            logger.info("[startup] Starting QnA sync service...")
-            await start_background_sync()
-            logger.info("[startup] QnA sync service started successfully")
+            from app.services.qna_cache_service import start_cache_sync
+            logger.info("[startup] Starting QnA cache service...")
+            await start_cache_sync()
+            logger.info("[startup] QnA cache service started successfully")
         except Exception as e:
-            logger.error(f"[startup] QnA sync service failed to start: {e}", exc_info=True)
-            # Don't crash the app if sync fails
+            logger.error(f"[startup] QnA cache service failed to start: {e}", exc_info=True)
+            # Don't crash the app if cache fails
 
     @app.on_event("shutdown")
-    async def _stop_qna_sync():
-        """Stop QnA sync service on shutdown."""
+    async def _stop_qna_cache():
+        """Stop QnA cache service on shutdown."""
         try:
-            from app.services.qna_sync_service import stop_background_sync
-            logger.info("[shutdown] Stopping QnA sync service...")
-            await stop_background_sync()
-            logger.info("[shutdown] QnA sync service stopped")
+            from app.services.qna_cache_service import stop_cache_sync
+            logger.info("[shutdown] Stopping QnA cache service...")
+            await stop_cache_sync()
+            logger.info("[shutdown] QnA cache service stopped")
         except Exception as e:
-            logger.error(f"[shutdown] QnA sync service stop error: {e}")
+            logger.error(f"[shutdown] QnA cache service stop error: {e}")
 
     return app
 
