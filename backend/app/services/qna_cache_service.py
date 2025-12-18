@@ -53,13 +53,15 @@ async def _fetch_all_qnas_async(project_name: str) -> List[Dict[str, Any]]:
 
     all_qnas = []
     skip = 0
-    batch_size = 100
+    batch_size = 1000  # Increased from 100 to 1000 for faster fetching
 
     # Run in executor to avoid blocking
     loop = asyncio.get_event_loop()
 
     batch_num = 1
-    while True:
+    max_iterations = 20  # Safety limit to prevent infinite loops (20 * 1000 = 20,000 max QnAs)
+
+    while batch_num <= max_iterations:
         print(f"[QnA Cache] Fetching batch {batch_num} (skip={skip}, batch_size={batch_size})...")
 
         # Run blocking list_qnas in thread pool
@@ -79,24 +81,29 @@ async def _fetch_all_qnas_async(project_name: str) -> List[Dict[str, Any]]:
             break
 
         qnas = result.get("value", [])
-        if not qnas:
+        if not qnas or len(qnas) == 0:
             print(f"[QnA Cache] No more QnAs to fetch (empty batch)")
             break
 
         all_qnas.extend(qnas)
-        print(f"[QnA Cache] ✓ Batch {batch_num} fetched: {len(qnas)} QnAs (Total: {len(all_qnas)})")
+        current_batch_size = len(qnas)
+
+        # Only log every 5 batches to reduce noise
+        if batch_num % 5 == 0 or current_batch_size < batch_size:
+            print(f"[QnA Cache] ✓ Fetched {batch_num} batches (Total: {len(all_qnas)} QnAs)")
+
+        # If we got fewer results than requested, we've reached the end
+        if current_batch_size < batch_size:
+            print(f"[QnA Cache] Received {current_batch_size} QnAs (less than batch_size={batch_size}), all data fetched")
+            break
+
         skip += batch_size
         batch_num += 1
-
-        # Check if there are more results
-        if not result.get("nextLink"):
-            print(f"[QnA Cache] No nextLink found, finished fetching")
-            break
 
         # Small delay to avoid rate limiting
         await asyncio.sleep(0.1)
 
-    print(f"\n[QnA Cache] ✅ Successfully fetched {len(all_qnas)} QnAs from {project_name}\n")
+    print(f"[QnA Cache] ✅ Successfully fetched {len(all_qnas)} QnAs from {project_name}")
     logger.info(f"[QnA Cache] Fetched {len(all_qnas)} QnAs from {project_name}")
     return all_qnas
 
@@ -120,6 +127,17 @@ async def _save_to_excel_async(qnas: List[Dict[str, Any]], excel_file: Path) -> 
     print(f"\n[QnA Cache] 📝 Saving {len(qnas)} QnAs to {excel_file}")
     logger.info(f"[QnA Cache] Saving {len(qnas)} QnAs to {excel_file}")
 
+    def clean_for_excel(text: str) -> str:
+        """Remove illegal characters that can't be used in Excel worksheets."""
+        if not text:
+            return ""
+        # Remove control characters (0x00-0x1F except tab, newline, carriage return)
+        # and other illegal XML characters
+        import re
+        # Keep only valid characters: printable + tab + newline + carriage return
+        cleaned = re.sub(r'[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F-\x9F]', '', str(text))
+        return cleaned
+
     # Build DataFrame
     rows = []
     for qna in qnas:
@@ -129,17 +147,21 @@ async def _save_to_excel_async(qnas: List[Dict[str, Any]], excel_file: Path) -> 
         source = qna.get("source", "")
         metadata = qna.get("metadata", {})
 
+        # Clean all text fields for Excel compatibility
+        questions_cleaned = [clean_for_excel(q) for q in questions]
+        answer_cleaned = clean_for_excel(answer)
+
         # Join all questions with pipe separator
-        all_questions = " | ".join(questions) if questions else ""
-        primary_question = questions[0] if questions else ""
+        all_questions = " | ".join(questions_cleaned) if questions_cleaned else ""
+        primary_question = questions_cleaned[0] if questions_cleaned else ""
 
         rows.append({
-            "id": qna_id,
+            "id": str(qna_id),
             "question": primary_question,
             "all_questions": all_questions,
-            "answer": answer,
-            "source": source,
-            "metadata": str(metadata)
+            "answer": answer_cleaned,
+            "source": clean_for_excel(source),
+            "metadata": clean_for_excel(str(metadata))
         })
 
     df = pd.DataFrame(rows)
@@ -261,7 +283,7 @@ async def sync_cache_async(lang: str = "both") -> Dict[str, Any]:
             return {"success": False, "error": str(e)}
 
 
-def fuzzy_search_qna(query: str, language: str = "en", threshold: int = 70) -> Optional[Dict[str, Any]]:
+def fuzzy_search_qna(query: str, language: str = "en", threshold: int = 90) -> Optional[Dict[str, Any]]:
     """
     Search QnA cache using fuzzy matching algorithms.
 

@@ -652,7 +652,7 @@ def get_answer_rag(
     try:
         from app.services.qna_cache_service import fuzzy_search_qna
 
-        cache_result = fuzzy_search_qna(query, language, threshold=70)
+        cache_result = fuzzy_search_qna(query, language, threshold=90)
         if cache_result:
             print(f"[RAG] ✅ Found answer in Excel cache")
             return cache_result

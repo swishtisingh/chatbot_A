@@ -1423,14 +1423,19 @@ def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") ->
             missing_padding = len(answer) % 4
             if missing_padding:
                 answer_fixed = answer + '=' * (4 - missing_padding)
-                print(f"[Base64 Decode] Fixed padding: added {4 - missing_padding} '=' chars")
 
             answer_bytes = base64.b64decode(answer_fixed.encode('ascii'))
-            decoded = answer_bytes.decode('utf-8')
-            print(f"[Base64 Decode] ✓ Successfully decoded answer (length: {len(decoded)})")
+
+            # Try UTF-8 decode first, fallback to latin-1 if fails
+            try:
+                decoded = answer_bytes.decode('utf-8')
+            except UnicodeDecodeError:
+                # Try latin-1 (ISO-8859-1) which accepts all byte values
+                decoded = answer_bytes.decode('latin-1', errors='ignore')
+                logging.warning(f"Base64 answer decoded using latin-1 fallback")
+
             return decoded
         except Exception as e:
-            print(f"[Base64 Decode] ❌ Failed to decode: {type(e).__name__}: {e}")
             logging.warning(f"Failed to decode base64 answer: {e}")
             return answer
 
@@ -1448,14 +1453,17 @@ def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") ->
                     answer_fixed = answer_fixed + '=' * (4 - missing_padding)
 
                 decoded_bytes = base64.b64decode(answer_fixed.encode('ascii'))
-                decoded_str = decoded_bytes.decode('utf-8')
+
+                # Try UTF-8 first, fallback to latin-1
+                try:
+                    decoded_str = decoded_bytes.decode('utf-8')
+                except UnicodeDecodeError:
+                    decoded_str = decoded_bytes.decode('latin-1', errors='ignore')
+
                 # Check if decoded string looks like HTML (contains tags)
                 if '<' in decoded_str and '>' in decoded_str:
-                    print(f"[Base64 Decode] ✓ Auto-detected and decoded base64 answer")
-                    logging.info("Auto-detected and decoded base64 answer")
                     return decoded_str
-            except Exception as e:
-                print(f"[Base64 Decode] Auto-detection failed: {e}")
+            except Exception:
                 pass
 
     return answer
