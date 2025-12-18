@@ -3,7 +3,7 @@ const API_BASE_URL = process.env.NODE_ENV === "development"
   : "/api";
 
 // Session management
-let currentUserId = '9876';
+let currentUserId = '';
 let currentSessionId = '';
 
 // Get user ID from sessionStorage (stored in 'userEmail' key)
