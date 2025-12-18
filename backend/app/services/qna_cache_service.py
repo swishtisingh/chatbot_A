@@ -15,7 +15,7 @@ from datetime import datetime
 import pandas as pd
 from rapidfuzz import fuzz, process
 
-from app.services.azure_qna import list_qnas
+from app.services.azure_qna import list_qnas, _decode_answer_from_base64
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 
 logger = logging.getLogger(__name__)
@@ -174,6 +174,10 @@ async def _save_to_excel_async(qnas: List[Dict[str, Any]], excel_file: Path) -> 
         qna_id = qna.get("id", "")
         source = qna.get("source", "")
         metadata = qna.get("metadata", {})
+
+        # CRITICAL FIX: Decode base64 answer before saving to cache
+        # This prevents gibberish in the Excel cache file and fuzzy search results
+        answer = _decode_answer_from_base64(answer, metadata, source=source)
 
         # Clean all text fields for Excel compatibility
         questions_cleaned = [clean_for_excel(q) for q in questions]

@@ -28,6 +28,57 @@ class QnAError(RuntimeError):
     pass
 
 
+def _metadata_to_dict(metadata: Any) -> Dict[str, str]:
+    """
+    Convert Azure CQA metadata into a flat dict.
+
+    Azure Custom Question Answering APIs commonly represent metadata as a list of
+    {"key": "...", "value": "..."} items, while some parts of this codebase
+    historically used a dict. This helper supports both shapes.
+    """
+    if not metadata:
+        return {}
+
+    if isinstance(metadata, dict):
+        out: Dict[str, str] = {}
+        for k, v in metadata.items():
+            if k is None or v is None:
+                continue
+            out[str(k)] = str(v)
+        return out
+
+    if isinstance(metadata, list):
+        out: Dict[str, str] = {}
+        for item in metadata:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("key") or item.get("name")
+            value = item.get("value")
+            if key is None or value is None:
+                continue
+            out[str(key)] = str(value)
+        return out
+
+    return {}
+
+
+def _normalize_metadata_for_authoring(metadata: Any) -> List[Dict[str, str]]:
+    """
+    Normalize metadata into Azure CQA authoring format.
+
+    Authoring APIs expect metadata as a list of {"key": "...", "value": "..."}.
+    Sending metadata as a JSON object/dict can cause 400-level validation errors
+    (often reported as a bad argument) and triggers retry loops.
+    """
+    as_dict = _metadata_to_dict(metadata)
+    items: List[Dict[str, str]] = []
+    for key, raw_value in as_dict.items():
+        value = _sanitize_metadata_value(str(raw_value))
+        value = _truncate_metadata_value(value, max_length=500)
+        items.append({"key": str(key), "value": value})
+    return items
+
+
 def _truncate_metadata_value(value: str, max_length: int = 500) -> str:
     """
     Truncate metadata value to comply with Azure QnA's 500 character limit.
@@ -1422,7 +1473,7 @@ def _encode_answer_to_base64(answer: str) -> tuple[str, bool]:
     return base64_encoded, True
 
 
-def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") -> str:
+def _decode_answer_from_base64(answer: str, metadata: Any, source: str = "") -> str:
     """
     Decode answer from base64 if it was encoded.
 
@@ -1434,11 +1485,8 @@ def _decode_answer_from_base64(answer: str, metadata: Dict, source: str = "") ->
     Returns:
         Decoded answer string
     """
-    # Check if answer was base64 encoded (indicated by metadata flag or source filename)
-    should_decode = (
-        metadata.get('base64_encoded') == 'true' or
-        'base64' in source.lower()
-    )
+    meta_dict = _metadata_to_dict(metadata)
+    should_decode = (meta_dict.get('base64_encoded') == 'true' or 'base64' in source.lower())
 
     if should_decode:
         try:
@@ -1531,7 +1579,7 @@ def _reconstruct_chunked_answer(qnas: List[Dict], base_question: str) -> str:
     chunks = []
 
     for qna in qnas:
-        metadata = qna.get('metadata', {})
+        metadata = _metadata_to_dict(qna.get('metadata', {}))
         if metadata.get('chunk_base') == base_question:
             chunk_index = int(metadata.get('chunk_index', 0))
             chunks.append((chunk_index, qna.get('answer', '')))
@@ -1726,12 +1774,13 @@ def list_qnas(project_name: str, source: Optional[str] = None, top: int = 100, s
                     # Decode base64 answers in the QnA list
                     for qna_obj in data.get("value", []):
                         answer_text = qna_obj.get("answer", "")
-                        answer_metadata = qna_obj.get("metadata", {})
+                        answer_metadata = _metadata_to_dict(qna_obj.get("metadata", {}))
                         answer_source = qna_obj.get("source", "")
 
                         # Decode if base64 encoded
                         decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata, answer_source)
                         qna_obj["answer"] = decoded_answer
+                        qna_obj["metadata"] = answer_metadata
 
                     logger.info(f"[Azure QnA] Successfully retrieved {len(data['value'])} QnA pairs")
                     return data
@@ -1740,11 +1789,12 @@ def list_qnas(project_name: str, source: Optional[str] = None, top: int = 100, s
                     # Decode base64 answers
                     for qna_obj in data:
                         answer_text = qna_obj.get("answer", "")
-                        answer_metadata = qna_obj.get("metadata", {})
+                        answer_metadata = _metadata_to_dict(qna_obj.get("metadata", {}))
                         answer_source = qna_obj.get("source", "")
 
                         decoded_answer = _decode_answer_from_base64(answer_text, answer_metadata, answer_source)
                         qna_obj["answer"] = decoded_answer
+                        qna_obj["metadata"] = answer_metadata
 
                     return {"value": data, "nextLink": None}
                 else:
@@ -1833,12 +1883,13 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         if answer is not None:
             final_answer = _add_answer_prefix(final_answer)
         
-        final_metadata = metadata.copy() if metadata is not None else existing_qna.get("metadata", {}).copy()
+        existing_metadata = _metadata_to_dict(existing_qna.get("metadata", {}))
+        final_metadata = metadata.copy() if metadata is not None else existing_metadata.copy()
         
         # Truncate all metadata values to 500 characters (Azure QnA limit)
         truncated_metadata = {}
         for key, value in final_metadata.items():
-            truncated_metadata[key] = _truncate_metadata_value(value, max_length=500)
+            truncated_metadata[key] = _truncate_metadata_value(_sanitize_metadata_value(value), max_length=500)
         final_metadata = truncated_metadata
         
         # Add lastModified timestamp to track when QnA was edited
@@ -1859,7 +1910,7 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
             "answer": final_answer,
             "source": existing_qna.get("source", ""),
             "questions": questions if questions is not None else existing_qna.get("questions", []),
-            "metadata": final_metadata,
+            "metadata": _normalize_metadata_for_authoring(final_metadata),
         }
 
         # Optional fields
@@ -2109,7 +2160,7 @@ def add_qna(
                 "questions": truncated_questions,
                 "answer": encoded_answer,
                 "source": source,
-                "metadata": metadata
+                "metadata": _normalize_metadata_for_authoring(metadata),
             }
 
             payload = [{"op": "add", "value": qna_payload}]
@@ -2204,7 +2255,7 @@ def add_qna(
                     "questions": chunk_questions,
                     "answer": chunk,
                     "source": source,
-                    "metadata": chunk_metadata
+                    "metadata": _normalize_metadata_for_authoring(chunk_metadata),
                 }
 
                 payload = [{"op": "add", "value": qna_payload}]
@@ -3504,7 +3555,7 @@ def batch_upload_qnas(
                 # But for updates from other sources, we need to handle it
                 answer = qna.get("answer", "")
                 # If answer is base64, decode it first, add prefix, then re-encode
-                metadata = qna.get("metadata", {})
+                metadata = _metadata_to_dict(qna.get("metadata", {}))
                 is_base64 = metadata.get("base64_encoded") == "true"
                 if is_base64 and _is_base64_encoded(answer):
                     try:
@@ -3518,24 +3569,19 @@ def batch_upload_qnas(
                     answer = _add_answer_prefix(answer)
                 
                 # Build update payload (keep existing fields, update with new values)
-                update_metadata = qna.get("metadata", {})
-                # Truncate all metadata values to 500 characters (Azure QnA limit)
-                truncated_update_metadata = {}
+                update_metadata = _metadata_to_dict(qna.get("metadata", {}))
+                truncated_update_metadata: Dict[str, str] = {}
                 for key, value in update_metadata.items():
-                    truncated_update_metadata[key] = _truncate_metadata_value(value, max_length=500)
+                    truncated_update_metadata[key] = _truncate_metadata_value(_sanitize_metadata_value(value), max_length=500)
+                truncated_update_metadata["lastModified"] = str(int(time.time() * 1000))
                 
                 update_value = {
                     "id": qna_id,
                     "answer": answer,
                     "questions": qna.get("questions"),
                     "source": qna.get("source", "Editorial"),
-                    "metadata": truncated_update_metadata
+                    "metadata": _normalize_metadata_for_authoring(truncated_update_metadata),
                 }
-                
-                # Add lastModified timestamp
-                if "metadata" not in update_value or update_value["metadata"] is None:
-                    update_value["metadata"] = {}
-                update_value["metadata"]["lastModified"] = str(int(time.time() * 1000))
                 
                 payload.append({"op": "replace", "value": update_value})
             
@@ -3565,7 +3611,8 @@ def batch_upload_qnas(
                         break
                     else:
                         error_text = resp.text[:1000] if resp.text else "No error details"
-                        if retry < max_retries - 1:
+                        retryable = resp.status_code in (408, 429) or 500 <= resp.status_code < 600
+                        if retryable and retry < max_retries - 1:
                             time.sleep(10)
                             continue
                         else:
@@ -3620,13 +3667,12 @@ def batch_upload_qnas(
                 qna_copy = qna.copy()
                 answer = qna_copy.get("answer", "")
                 # Check metadata to see if answer is already base64 encoded
-                metadata = qna_copy.get("metadata", {})
+                metadata = _metadata_to_dict(qna_copy.get("metadata", {}))
                 
                 # Truncate all metadata values to 500 characters (Azure QnA limit)
-                truncated_metadata = {}
+                truncated_metadata: Dict[str, str] = {}
                 for key, value in metadata.items():
-                    truncated_metadata[key] = _truncate_metadata_value(value, max_length=500)
-                qna_copy["metadata"] = truncated_metadata
+                    truncated_metadata[key] = _truncate_metadata_value(_sanitize_metadata_value(value), max_length=500)
                 metadata = truncated_metadata
                 
                 is_base64 = metadata.get("base64_encoded") == "true"
@@ -3642,6 +3688,8 @@ def batch_upload_qnas(
                 else:
                     # If not base64, add prefix to HTML
                     qna_copy["answer"] = _add_answer_prefix(answer)
+
+                qna_copy["metadata"] = _normalize_metadata_for_authoring(metadata)
                 payload.append({"op": "add", "value": qna_copy})
             
             logger.info(f"[Azure QnA] Adding batch {batch_num + 1}/{add_batches}: {len(batch_qnas)} QnAs")
@@ -3665,7 +3713,8 @@ def batch_upload_qnas(
                         break
                     else:
                         error_text = resp.text[:1000] if resp.text else "No error details"
-                        if retry < max_retries - 1:
+                        retryable = resp.status_code in (408, 429) or 500 <= resp.status_code < 600
+                        if retryable and retry < max_retries - 1:
                             time.sleep(10)
                             continue
                         else:

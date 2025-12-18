@@ -20,7 +20,7 @@ from app.services.user_manage import (
     export_failed_messages_for_session,
 )
 from app.services.insights import Granularity, top_queries_rows
-from app.services.azure_qna import list_qnas
+from app.services.azure_qna import list_qnas, _decode_answer_from_base64, _metadata_to_dict
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 
 router = APIRouter(tags=["admin"])
@@ -482,8 +482,8 @@ async def export_qna_to_xlsx(
         # Fetch ALL QnAs using pagination to ensure complete dataset
         all_qnas = []
         skip = 0
-        batch_size = 100  # Azure QnA API supports up to 1000, but 100 is safer for reliability
-        max_iterations = 10000  # Safety limit to prevent infinite loops (10000 * 100 = 1M QnAs max)
+        batch_size = 1000  # Azure QnA API supports up to 1000 per request
+        max_iterations = 100  # Safety limit to prevent infinite loops (100 * 1000 = 100K QnAs max)
         
         loop = asyncio.get_event_loop()
 
@@ -548,6 +548,11 @@ async def export_qna_to_xlsx(
             questions = qna.get("questions", [])
             answer = qna.get("answer", "")
             qna_id = qna.get("id", "")
+            metadata = qna.get("metadata", {})
+
+            # CRITICAL: Decode base64 answer if needed (answers are stored base64-encoded)
+            # This is why export was showing blanks - we need to decode first!
+            answer = _decode_answer_from_base64(answer, metadata, source=project_name)
 
             # Remove the "Q) {{input.text}}" prefix from answer before processing
             answer = _remove_answer_prefix(answer)

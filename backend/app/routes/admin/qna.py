@@ -40,10 +40,18 @@ def decode_base64_answer(answer: str, metadata: Optional[dict] = None) -> str:
     if not answer:
         return answer
     
-    # Check if metadata indicates base64 encoding
-    is_base64_encoded = False
+    # Check if metadata indicates base64 encoding (Azure may return list-of-items metadata)
+    meta_dict: dict = {}
     if metadata and isinstance(metadata, dict):
-        base64_flag = metadata.get("base64_encoded", "")
+        meta_dict = metadata
+    elif metadata and isinstance(metadata, list):
+        for item in metadata:
+            if isinstance(item, dict) and "key" in item and "value" in item:
+                meta_dict[str(item["key"])] = str(item["value"])
+
+    is_base64_encoded = False
+    if meta_dict:
+        base64_flag = meta_dict.get("base64_encoded", "")
         if base64_flag == "true" or base64_flag is True:
             is_base64_encoded = True
     
@@ -110,22 +118,45 @@ def get_qnas(
     logger.info(f"[Admin QnA] Fetching QnAs: project={project_name}, language={language}, top={top}, skip={skip}, search={search}")
     
     try:
-        # Always fetch all records to get total count and enable proper pagination
-        fetch_top = 10000  # Fetch large batch to get all records
+        # CRITICAL: Fetch ALL records using proper pagination (Azure has max limit of ~1000 per request)
+        # We need to paginate properly to get complete dataset
+        all_qnas = []
         fetch_skip = 0
-        
-        result = list_qnas(project_name, source=source, top=fetch_top, skip=fetch_skip)
-        
-        if "error" in result:
-            error_msg = result.get("error", "Unknown error")
-            error_details = result.get("details", "")
-            logger.error(f"[Admin QnA] Error from list_qnas: {error_msg}, details: {error_details}")
-            raise HTTPException(
-                status_code=500,
-                detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
-            )
-        
-        all_qnas = result.get("value", [])
+        batch_size = 1000  # Maximum batch size for Azure QnA API
+        max_batches = 50  # Safety limit (50 * 1000 = 50,000 max QnAs)
+
+        for batch_num in range(1, max_batches + 1):
+            result = list_qnas(project_name, source=source, top=batch_size, skip=fetch_skip)
+
+            if "error" in result:
+                error_msg = result.get("error", "Unknown error")
+                error_details = result.get("details", "")
+                logger.error(f"[Admin QnA] Error from list_qnas: {error_msg}, details: {error_details}")
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
+                )
+
+            batch_qnas = result.get("value", [])
+            if not batch_qnas:
+                # No more records
+                logger.info(f"[Admin QnA] Fetched all QnAs in {batch_num - 1} batches, total: {len(all_qnas)}")
+                break
+
+            all_qnas.extend(batch_qnas)
+
+            # Check if we got fewer results than requested - means we've reached the end
+            if len(batch_qnas) < batch_size:
+                logger.info(f"[Admin QnA] Fetched all QnAs in {batch_num} batches (partial batch), total: {len(all_qnas)}")
+                break
+
+            fetch_skip += batch_size
+
+            # Log progress every 5 batches
+            if batch_num % 5 == 0:
+                logger.info(f"[Admin QnA] Fetched {batch_num} batches, total: {len(all_qnas)} QnAs so far...")
+
+        logger.info(f"[Admin QnA] Total QnAs fetched: {len(all_qnas)}")
         
         # Helper function to normalize metadata (Azure QnA may return it as list or dict)
         def normalize_metadata(metadata):
@@ -1160,4 +1191,3 @@ async def get_bulk_upload_status(
         "filename": job.get("filename"),
         "language": job.get("language")
     }
-
