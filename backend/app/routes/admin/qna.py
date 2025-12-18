@@ -4,7 +4,10 @@ import base64
 import logging
 import re
 import os
-from typing import Optional
+import asyncio
+import uuid
+from datetime import datetime
+from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
 from pydantic import BaseModel
 
@@ -17,6 +20,10 @@ from app.services.blob_client import upload_file_with_sas
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["admin"])
+
+# In-memory job storage for bulk upload jobs
+# Format: {job_id: {status, progress, result, error, created_at, updated_at}}
+_upload_jobs: Dict[str, Dict[str, Any]] = {}
 
 
 def decode_base64_answer(answer: str, metadata: Optional[dict] = None) -> str:
@@ -464,6 +471,188 @@ async def remove_qna(
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
 
 
+async def _process_bulk_upload_background(
+    job_id: str,
+    file_content: bytes,
+    filename: str,
+    file_ext: str,
+    project_name: str,
+    language: str
+):
+    """
+    Background task to process bulk upload asynchronously.
+    Updates job status as it progresses.
+    Runs blocking operations in thread pool executor to avoid blocking the event loop.
+    """
+    from app.services.azure_qna import parse_excel_to_qnas, batch_upload_qnas, deploy_project
+    
+    loop = asyncio.get_event_loop()
+    
+    try:
+        # Update status: parsing
+        _upload_jobs[job_id].update({
+            "status": "parsing",
+            "progress": 5,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+        
+        # Step 1: Parse Excel file (run in thread pool - blocking operation)
+        logger.info(f"[Admin QnA] [Job {job_id}] Parsing Excel file...")
+        parse_result = await loop.run_in_executor(
+            None,
+            parse_excel_to_qnas,
+            file_content,
+            f"bulk_upload_{language}",
+            filename
+        )
+        
+        if "error" in parse_result:
+            error_msg = parse_result.get("error", "Unknown error")
+            logger.error(f"[Admin QnA] [Job {job_id}] Excel parsing error: {error_msg}")
+            _upload_jobs[job_id].update({
+                "status": "failed",
+                "progress": 0,
+                "error": f"Failed to parse Excel file: {error_msg}",
+                "updated_at": datetime.utcnow().isoformat()
+            })
+            return
+        
+        qnas = parse_result.get("qnas", [])
+        parse_errors = parse_result.get("errors", [])
+        duplicate_questions = parse_result.get("duplicate_questions", [])
+        duplicates_skipped = parse_result.get("duplicates_skipped", 0)
+        valid_rows = parse_result.get("valid_rows", 0)
+        total_rows = parse_result.get("total_rows", 0)
+        
+        if not qnas:
+            _upload_jobs[job_id].update({
+                "status": "failed",
+                "progress": 0,
+                "error": "No valid QnA pairs found in Excel file. Please check the file format.",
+                "updated_at": datetime.utcnow().isoformat()
+            })
+            return
+        
+        logger.info(f"[Admin QnA] [Job {job_id}] Parsed {valid_rows} valid QnA pairs from {total_rows} rows")
+        
+        # Update status: uploading to blob
+        _upload_jobs[job_id].update({
+            "status": "uploading_blob",
+            "progress": 10,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+        
+        # Step 2: Upload to Azure Blob Storage (for audit trail) - run in thread pool
+        try:
+            logger.info(f"[Admin QnA] [Job {job_id}] Uploading file to blob storage for audit trail...")
+            blob_name = f"qna-imports/{language}/{filename}"
+            blob_url = await loop.run_in_executor(
+                None,
+                lambda: upload_file_with_sas(
+                    file_data=file_content,
+                    blob_name=blob_name,
+                    content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if file_ext == ".xlsx" else "application/vnd.ms-excel",
+                    sas_expiry_hours=24
+                )
+            )
+            logger.info(f"[Admin QnA] [Job {job_id}] File uploaded to blob: {blob_url[:100]}...")
+        except Exception as blob_err:
+            logger.warning(f"[Admin QnA] [Job {job_id}] Failed to upload to blob storage (non-critical): {blob_err}")
+            # Continue even if blob upload fails
+        
+        # Update status: uploading QnAs
+        _upload_jobs[job_id].update({
+            "status": "uploading_qnas",
+            "progress": 20,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+        
+        # Step 3: Batch upload QnAs using PATCH /qnas (with replace_existing=True to update duplicates)
+        # Run in thread pool - this is a blocking operation that can take a long time
+        logger.info(f"[Admin QnA] [Job {job_id}] Uploading {len(qnas)} QnA pairs in batches (will replace existing questions)...")
+        upload_result = await loop.run_in_executor(
+            None,
+            batch_upload_qnas,
+            project_name,
+            qnas,
+            100,  # batch_size
+            3,    # max_retries
+            True  # replace_existing
+        )
+        
+        total_uploaded = upload_result.get("total_uploaded", 0)
+        total_updated = upload_result.get("total_updated", 0)
+        total_added = upload_result.get("total_added", 0)
+        total_batches = upload_result.get("total_batches", 0)
+        upload_errors = upload_result.get("errors", [])
+        failed_qnas = upload_result.get("failed_qnas", [])
+        
+        # Update progress based on batches
+        progress = min(80, 20 + int((total_batches / max(len(qnas) / 100, 1)) * 60))
+        _upload_jobs[job_id].update({
+            "status": "deploying",
+            "progress": progress,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+        
+        logger.info(f"[Admin QnA] [Job {job_id}] Successfully processed {total_uploaded} QnA pairs: {total_updated} updated, {total_added} added, in {total_batches} batches")
+        
+        # Step 4: Deploy project - run in thread pool (blocking operation)
+        logger.info(f"[Admin QnA] [Job {job_id}] Deploying project after successful upload...")
+        deploy_result = await loop.run_in_executor(
+            None,
+            deploy_project,
+            project_name,
+            "production"
+        )
+        
+        # Trigger async cache sync in background
+        print(f"\n[Admin QnA] 📦 BULK UPLOAD completed - Triggering cache sync (lang={language})")
+        from app.services.qna_cache_service import trigger_cache_sync
+        trigger_cache_sync(language.lower())
+        
+        # Update status: completed
+        result = {
+            "status": "success" if not failed_qnas else "partial",
+            "fileName": filename,
+            "imported": True,
+            "uploaded": total_uploaded,
+            "updated": total_updated,
+            "added": total_added,
+            "failed": len(failed_qnas),
+            "totalRows": total_rows,
+            "validRows": valid_rows,
+            "batches": total_batches,
+            "deployed": "error" not in deploy_result,
+            "errors": parse_errors,
+            "uploadErrors": upload_errors,
+            "failedQnas": failed_qnas,
+            "warnings": parse_errors + duplicate_questions if duplicate_questions else (parse_errors if parse_errors else []),
+            "duplicatesSkipped": duplicates_skipped
+        }
+        
+        if "error" in deploy_result:
+            result["deployment_warning"] = f"Upload succeeded but deployment failed: {deploy_result.get('error')}"
+        
+        _upload_jobs[job_id].update({
+            "status": "completed",
+            "progress": 100,
+            "result": result,
+            "updated_at": datetime.utcnow().isoformat()
+        })
+        
+        logger.info(f"[Admin QnA] [Job {job_id}] Bulk upload completed successfully")
+        
+    except Exception as exc:
+        logger.exception(f"[Admin QnA] [Job {job_id}] Bulk upload error: {exc}")
+        _upload_jobs[job_id].update({
+            "status": "failed",
+            "progress": 0,
+            "error": f"Internal server error: {str(exc)}",
+            "updated_at": datetime.utcnow().isoformat()
+        })
+
+
 @router.post("/admin/qna/bulk-upload")
 async def bulk_upload_qnas(
     file: UploadFile = File(...),
@@ -473,22 +662,15 @@ async def bulk_upload_qnas(
     """
     Bulk upload QnA pairs from Excel file using batch PATCH /qnas.
     
-    Process:
-    1. Validate Excel file
-    2. Parse Excel to QnA format
-    3. Upload QnAs in batches using PATCH /qnas
-    4. Deploy project
+    This endpoint accepts the upload and returns immediately with a job ID.
+    The actual processing happens in the background. Use the status endpoint
+    to poll for progress and completion.
     
     Excel file should have columns:
     - "Question(s)" or "Question" (required)
     - "Answer" (required)
     - Other columns will be added to metadata
     """
-    import logging
-    logger = logging.getLogger(__name__)
-    
-    from app.services.azure_qna import parse_excel_to_qnas, batch_upload_qnas, deploy_project
-    
     project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
     
     if not project_name:
@@ -508,136 +690,69 @@ async def bulk_upload_qnas(
     if file_size_mb > 50:
         raise HTTPException(status_code=400, detail=f"File size ({file_size_mb:.2f}MB) exceeds maximum (50MB)")
     
-    logger.info(f"[Admin QnA] Bulk upload started: file={file.filename}, size={file_size_mb:.2f}MB, project={project_name}, language={language}")
+    # Generate job ID
+    job_id = str(uuid.uuid4())
     
-    try:
-        # Step 1: Parse Excel file
-        logger.info(f"[Admin QnA] Parsing Excel file...")
-        parse_result = parse_excel_to_qnas(
-            excel_data=file_content,
-            source_name=f"bulk_upload_{language}",
-            filename=file.filename
-        )
-        
-        if "error" in parse_result:
-            error_msg = parse_result.get("error", "Unknown error")
-            logger.error(f"[Admin QnA] Excel parsing error: {error_msg}")
-            raise HTTPException(status_code=400, detail=f"Failed to parse Excel file: {error_msg}")
-        
-        qnas = parse_result.get("qnas", [])
-        parse_errors = parse_result.get("errors", [])
-        duplicate_questions = parse_result.get("duplicate_questions", [])
-        duplicates_skipped = parse_result.get("duplicates_skipped", 0)
-        valid_rows = parse_result.get("valid_rows", 0)
-        total_rows = parse_result.get("total_rows", 0)
-        
-        if not qnas:
-            raise HTTPException(status_code=400, detail="No valid QnA pairs found in Excel file. Please check the file format.")
-        
-        logger.info(f"[Admin QnA] Parsed {valid_rows} valid QnA pairs from {total_rows} rows")
-        if parse_errors:
-            logger.warning(f"[Admin QnA] Found {len(parse_errors)} warnings during parsing")
-        if duplicates_skipped > 0:
-            logger.warning(f"[Admin QnA] Skipped {duplicates_skipped} duplicate questions within Excel file")
-        
-        # Step 2: Upload to Azure Blob Storage (for audit trail)
-        try:
-            logger.info(f"[Admin QnA] Uploading file to blob storage for audit trail...")
-            blob_name = f"qna-imports/{language}/{file.filename}"
-            blob_url = upload_file_with_sas(
-                file_data=file_content,
-                blob_name=blob_name,
-                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if file_ext == ".xlsx" else "application/vnd.ms-excel",
-                sas_expiry_hours=24
-            )
-            logger.info(f"[Admin QnA] File uploaded to blob: {blob_url[:100]}...")
-        except Exception as blob_err:
-            logger.warning(f"[Admin QnA] Failed to upload to blob storage (non-critical): {blob_err}")
-            # Continue even if blob upload fails
-        
-        # Step 3: Batch upload QnAs using PATCH /qnas (with replace_existing=True to update duplicates)
-        logger.info(f"[Admin QnA] Uploading {len(qnas)} QnA pairs in batches (will replace existing questions)...")
-        upload_result = batch_upload_qnas(
-            project_name=project_name,
-            qnas=qnas,
-            batch_size=100,
-            max_retries=3,
-            replace_existing=True  # Replace existing QnAs instead of skipping
-        )
-        
-        total_uploaded = upload_result.get("total_uploaded", 0)
-        total_updated = upload_result.get("total_updated", 0)
-        total_added = upload_result.get("total_added", 0)
-        total_batches = upload_result.get("total_batches", 0)
-        upload_errors = upload_result.get("errors", [])
-        failed_qnas = upload_result.get("failed_qnas", [])  # Get failed QnAs with questions
-        
-        if not upload_result.get("ok"):
-            error_msg = f"Batch upload partially failed: {total_uploaded}/{len(qnas)} uploaded. Errors: {', '.join(upload_errors[:3])}"
-            logger.error(f"[Admin QnA] {error_msg}")
-            # Don't raise exception - return partial success with failed records
-            # This allows frontend to show which records failed
-        
-        logger.info(f"[Admin QnA] Successfully processed {total_uploaded} QnA pairs: {total_updated} updated, {total_added} added, in {total_batches} batches")
-        if failed_qnas:
-            logger.warning(f"[Admin QnA] {len(failed_qnas)} QnA pairs failed to upload")
-        
-        # Step 4: Deploy project
-        logger.info(f"[Admin QnA] Deploying project after successful upload...")
-        deploy_result = deploy_project(project_name=project_name, deployment_name="production")
-        
-        if "error" in deploy_result:
-            logger.warning(f"[Admin QnA] Deployment failed after upload: {deploy_result.get('error')}")
-            # Still return success for upload, but include deployment warning
-            return {
-                "status": "success" if not failed_qnas else "partial",
-                "fileName": file.filename,
-                "imported": True,  # Frontend expects this boolean field
-                "uploaded": total_uploaded,  # Also include count for reference
-                "updated": total_updated,  # Number of QnAs updated (replaced)
-                "added": total_added,  # Number of new QnAs added
-                "failed": len(failed_qnas),  # Number of failed records
-                "totalRows": total_rows,
-                "validRows": valid_rows,
-                "batches": total_batches,
-                "deployed": False,
-                "deployment_warning": f"Upload succeeded but deployment failed: {deploy_result.get('error')}",
-                "errors": parse_errors,
-                "uploadErrors": upload_errors,  # Upload-specific errors
-                "failedQnas": failed_qnas,  # Failed QnAs with their questions
-                "warnings": parse_errors + duplicate_questions if duplicate_questions else parse_errors,
-                "duplicatesSkipped": duplicates_skipped
-            }
-        
-        # Trigger async cache sync in background
-        print(f"\n[Admin QnA] 📦 BULK UPLOAD completed - Triggering cache sync (lang={language})")
-        from app.services.qna_cache_service import trigger_cache_sync
-        trigger_cache_sync(language.lower())
+    # Initialize job status
+    _upload_jobs[job_id] = {
+        "status": "pending",
+        "progress": 0,
+        "result": None,
+        "error": None,
+        "created_at": datetime.utcnow().isoformat(),
+        "updated_at": datetime.utcnow().isoformat(),
+        "filename": file.filename,
+        "language": language
+    }
+    
+    logger.info(f"[Admin QnA] Bulk upload job created: job_id={job_id}, file={file.filename}, size={file_size_mb:.2f}MB, project={project_name}, language={language}")
+    
+    # Start background task
+    asyncio.create_task(_process_bulk_upload_background(
+        job_id=job_id,
+        file_content=file_content,
+        filename=file.filename,
+        file_ext=file_ext,
+        project_name=project_name,
+        language=language
+    ))
+    
+    # Return immediately with job ID
+    return {
+        "jobId": job_id,
+        "status": "pending",
+        "message": "Upload job accepted and processing in background"
+    }
 
-        # Success - return summary
-        logger.info(f"[Admin QnA] Bulk upload completed successfully")
-        return {
-            "status": "success" if not failed_qnas else "partial",
-            "fileName": file.filename,
-            "imported": True,  # Frontend expects this boolean field
-            "uploaded": total_uploaded,  # Also include count for reference
-            "updated": total_updated,  # Number of QnAs updated (replaced)
-            "added": total_added,  # Number of new QnAs added
-            "failed": len(failed_qnas),  # Number of failed records
-            "totalRows": total_rows,
-            "validRows": valid_rows,
-            "batches": total_batches,
-            "deployed": True,
-            "errors": parse_errors,
-            "uploadErrors": upload_errors,  # Upload-specific errors
-            "failedQnas": failed_qnas,  # Failed QnAs with their questions
-            "warnings": parse_errors + duplicate_questions if duplicate_questions else (parse_errors if parse_errors else []),
-            "duplicatesSkipped": duplicates_skipped
-        }
 
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.exception(f"[Admin QnA] Bulk upload error: {exc}")
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")
+@router.get("/admin/qna/bulk-upload/{job_id}/status")
+async def get_bulk_upload_status(
+    job_id: str,
+    _: str = Depends(super_guard),
+):
+    """
+    Get the status of a bulk upload job.
+    
+    Returns:
+    - status: "pending", "parsing", "uploading_blob", "uploading_qnas", "deploying", "completed", "failed"
+    - progress: 0-100 percentage
+    - result: Final result when completed (same format as old bulk-upload response)
+    - error: Error message if failed
+    """
+    if job_id not in _upload_jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    job = _upload_jobs[job_id]
+    
+    return {
+        "jobId": job_id,
+        "status": job["status"],
+        "progress": job["progress"],
+        "result": job.get("result"),
+        "error": job.get("error"),
+        "createdAt": job["created_at"],
+        "updatedAt": job["updated_at"],
+        "filename": job.get("filename"),
+        "language": job.get("language")
+    }
 
