@@ -6,6 +6,7 @@ import re
 import os
 import asyncio
 import uuid
+import time
 from datetime import datetime
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
@@ -85,16 +86,54 @@ def get_qnas(
         max_batches = 50  # Safety limit (50 * 1000 = 50,000 max QnAs)
 
         for batch_num in range(1, max_batches + 1):
+            # Add delay between requests to avoid rate limiting (except for first request)
+            if batch_num > 1:
+                delay_seconds = 1.2  # Slightly more than Azure's 1 second requirement
+                logger.debug(f"[Admin QnA] Waiting {delay_seconds}s before next batch to avoid rate limiting...")
+                time.sleep(delay_seconds)
+            
             result = list_qnas(project_name, source=source, top=batch_size, skip=fetch_skip)
 
             if "error" in result:
                 error_msg = result.get("error", "Unknown error")
                 error_details = result.get("details", "")
-                logger.error(f"[Admin QnA] Error from list_qnas: {error_msg}, details: {error_details}")
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
-                )
+                
+                # Check if it's a 429 rate limit error - retry with backoff
+                if "429" in error_msg or "rate limit" in error_msg.lower():
+                    logger.warning(f"[Admin QnA] Rate limit hit (429), retrying with backoff...")
+                    max_retries = 3
+                    retry_delay = 2.0  # Start with 2 seconds
+                    
+                    for retry in range(max_retries):
+                        time.sleep(retry_delay)
+                        logger.info(f"[Admin QnA] Retry {retry + 1}/{max_retries} after {retry_delay}s delay...")
+                        result = list_qnas(project_name, source=source, top=batch_size, skip=fetch_skip)
+                        
+                        if "error" not in result:
+                            logger.info(f"[Admin QnA] Retry successful!")
+                            break
+                        
+                        # Exponential backoff: 2s, 4s, 8s
+                        retry_delay *= 2
+                    
+                    # If still error after retries, check if we have partial results
+                    if "error" in result:
+                        if all_qnas:
+                            logger.warning(f"[Admin QnA] Rate limit persists after retries. Returning {len(all_qnas)} QnAs fetched so far.")
+                            break  # Return partial results
+                        else:
+                            logger.error(f"[Admin QnA] Rate limit error after retries: {error_msg}")
+                            raise HTTPException(
+                                status_code=429,
+                                detail=f"Rate limit exceeded. Please try again later. {error_details[:200]}" if error_details else error_msg
+                            )
+                else:
+                    # Non-rate-limit error
+                    logger.error(f"[Admin QnA] Error from list_qnas: {error_msg}, details: {error_details}")
+                    raise HTTPException(
+                        status_code=500,
+                        detail=f"{error_msg}. Details: {error_details[:200]}" if error_details else error_msg
+                    )
 
             batch_qnas = result.get("value", [])
             if not batch_qnas:

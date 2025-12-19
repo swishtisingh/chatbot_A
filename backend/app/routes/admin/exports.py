@@ -5,6 +5,7 @@ import asyncio
 import re
 import base64
 import logging
+import time
 from typing import Optional, List, Dict, Any
 from datetime import date, datetime, timedelta
 from fastapi.responses import StreamingResponse
@@ -569,6 +570,12 @@ async def export_qna_to_xlsx(
 
         batch_num = 1
         while batch_num <= max_iterations:
+            # Add delay between requests to avoid rate limiting (except for first request)
+            if batch_num > 1:
+                delay_seconds = 1.2  # Slightly more than Azure's 1 second requirement
+                logger.debug(f"[QnA Export] Waiting {delay_seconds}s before next batch to avoid rate limiting...")
+                await asyncio.sleep(delay_seconds)
+            
             # Run blocking list_qnas in thread pool
             result = await loop.run_in_executor(
                 None,

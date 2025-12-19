@@ -1861,9 +1861,24 @@ def list_qnas(project_name: str, source: Optional[str] = None, top: int = 100, s
         logger.info(f"[Azure QnA] Listing QnAs: GET {url}")
         logger.info(f"[Azure QnA] Params: {params}")
 
-        resp = requests.get(url, headers=headers, params=params, timeout=10.0)
-        logger.info(f"[Azure QnA] Response status: {resp.status_code}")
-
+        # Retry logic for rate limiting (429 errors)
+        max_retries = 3
+        retry_delay = 1.0  # Start with 1 second as Azure suggests
+        resp = None
+        
+        for attempt in range(max_retries + 1):
+            if attempt > 0:
+                logger.warning(f"[Azure QnA] Retry attempt {attempt}/{max_retries} after {retry_delay}s delay...")
+                time.sleep(retry_delay)
+                retry_delay *= 2  # Exponential backoff: 1s, 2s, 4s
+            
+            resp = requests.get(url, headers=headers, params=params, timeout=10.0)
+            logger.info(f"[Azure QnA] Response status: {resp.status_code}")
+            
+            # If successful or non-429 error, break retry loop
+            if resp.status_code != 429:
+                break
+        
         if resp.status_code == 200:
             try:
                 data = resp.json()
