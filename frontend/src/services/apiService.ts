@@ -402,14 +402,17 @@ export const apiService = {
 
       const data = await response.json();
       
-      // Handle the API response structure - Updated to match actual API response
-      if (data && data.answer_html) {
+      // Handle the API response structure - /api/answer returns AskResponse with 'answer' field
+      // It may also have answer_html if available, but 'answer' is the primary field
+      if (data && (data.answer || data.answer_html)) {
+        // Use answer_html if available, otherwise use answer
+        const answerContent = data.answer_html || data.answer || '';
         return {
           success: true,
           message: 'Successfully retrieved answer',
           data: {
-            answer_html: data.answer_html,
-            matched_question: data.matched_question || '',
+            answer_html: answerContent,
+            matched_question: data.matched_question || data.answer || '',
             message_id: data.message_id
           }
         };

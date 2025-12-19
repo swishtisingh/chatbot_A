@@ -344,7 +344,7 @@ def handle_ask(req: AskRequest, background_tasks: BackgroundTasks, x_user_id: Op
         elapsed_ms_total,
     )
 
-    return AskResponse(mode=response_mode, answer=formatted_answer, message_id=bot_mid, source=answer_source, confidence=conf)
+    return AskResponse(mode=response_mode, answer=formatted_answer, answer_html=answer_html, message_id=bot_mid, source=answer_source, confidence=conf)
 
 
 def handle_suggest(q: str, lang: str, k: int = 5):
