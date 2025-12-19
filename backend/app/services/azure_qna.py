@@ -205,7 +205,7 @@ def _sanitize_metadata_value(value: str) -> str:
 
 
 def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list,
-                             answer_text_cell=None, worksheet=None) -> str:
+                             answer_text_cell=None, worksheet=None, excel_data=None) -> str:
     """
     Process structured link columns (Answer_Text, Link_Text_X, Link_URL_X) and replace
     link texts with HTML anchor tags.
@@ -358,7 +358,7 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
             logger.info(f"[Structured Links] Link pairs found, converting Answer_Text cell to HTML with formatting...")
             result_html = _convert_excel_cell_to_html(answer_text_cell, answer_text_value, worksheet=worksheet,
                                                       cell_coord=answer_text_cell.coordinate if answer_text_cell else None,
-                                                      excel_data=None)
+                                                      excel_data=excel_data)
             # Remove the wrapping <p> tags if present, we'll add them back later if needed
             if result_html.startswith('<p>') and result_html.endswith('</p>'):
                 result_html = result_html[3:-4]
@@ -373,7 +373,7 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
             logger.info(f"[Structured Links] Converting Answer_Text cell to HTML with formatting (no link pairs)...")
             result_html = _convert_excel_cell_to_html(answer_text_cell, answer_text_value, worksheet=worksheet,
                                                       cell_coord=answer_text_cell.coordinate if answer_text_cell else None,
-                                                      excel_data=None)
+                                                      excel_data=excel_data)
             # Remove the wrapping <p> tags if present, we'll add them back later if needed
             if result_html.startswith('<p>') and result_html.endswith('</p>'):
                 result_html = result_html[3:-4]

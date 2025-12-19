@@ -462,7 +462,7 @@ async def remove_qna(
 
 
 def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, answer_col, answer_col_idx,
-                            worksheet, has_text_headers, source_name, seen_questions_shared, lock):
+                            worksheet, has_text_headers, source_name, seen_questions_shared, lock, excel_data=None):
     """
     Parse a batch of Excel rows.
     This function processes a subset of rows and returns QnAs, errors, and duplicates.
@@ -470,6 +470,9 @@ def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, an
     NOTE: Duplicates within the Excel file are allowed - they will be handled during
     the upload phase where replace_existing=True will update existing Azure QnAs.
     Duplicates within the file are tracked for reporting but not rejected.
+
+    Args:
+        excel_data: Original Excel file bytes (required for reading rich text from shared strings)
     """
     from app.services.azure_qna import (
         _convert_excel_cell_to_html, _process_structured_links,
@@ -512,7 +515,7 @@ def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, an
 
             # Convert Excel cell formatting to HTML
             if answer_cell:
-                answer_html = _convert_excel_cell_to_html(answer_cell, default_answer, worksheet=worksheet, cell_coord=cell_coord, excel_data=None)
+                answer_html = _convert_excel_cell_to_html(answer_cell, default_answer, worksheet=worksheet, cell_coord=cell_coord, excel_data=excel_data)
             else:
                 answer_html = f"<p>{default_answer}</p>" if default_answer else ""
 
@@ -540,7 +543,8 @@ def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, an
             # Process structured link columns
             answer_html = _process_structured_links(answer_html, row, list(batch_df.columns),
                                                     answer_text_cell=answer_text_cell,
-                                                    worksheet=worksheet)
+                                                    worksheet=worksheet,
+                                                    excel_data=excel_data)
             
             # Normalize question for duplicate checking
             question_normalized = question.lower().strip()
@@ -771,7 +775,7 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
                     batch_df, batch_num + 1, total_batches,
                     question_col, answer_col, answer_col_idx,
                     worksheet, has_text_headers, source_name,
-                    seen_questions_shared, lock
+                    seen_questions_shared, lock, excel_data
                 )
                 future_to_batch[future] = batch_num + 1
             
