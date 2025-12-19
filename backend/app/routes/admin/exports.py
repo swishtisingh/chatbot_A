@@ -4,11 +4,14 @@ import io, xlsxwriter
 import asyncio
 import re
 import base64
+import logging
 from typing import Optional, List, Dict, Any
 from datetime import date, datetime, timedelta
 from fastapi.responses import StreamingResponse
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
 
 from app.utils.lang import normalize_lang
 from app.services.admin_service import admin_guard, resolve_user_id
@@ -365,10 +368,11 @@ def _remove_answer_prefix(html_content: str) -> str:
 def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
     """
     Extract text with formatting and links from HTML content.
+    Handles bold, italic, lists (ul/ol/li), and links.
 
     Returns:
         Dict with:
-        - answer_text: Text with bold/italic markers
+        - answer_text: Text with formatting preserved (lists converted to readable format)
         - links: List of dicts with 'text' and 'url'
         - rich_segments: List for Excel rich text formatting
     """
@@ -378,8 +382,7 @@ def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
     try:
         soup = BeautifulSoup(html_content, 'html.parser')
     except Exception as e:
-        # If HTML parsing fails, try to extract plain text
-        print(f"[QnA Export] ⚠️ BeautifulSoup parsing failed: {str(e)[:100]}")
+        logger.warning(f"[QnA Export] HTML parsing failed: {str(e)[:100]}")
         plain_text = re.sub(r'<[^>]+>', '', html_content).strip()
         return {
             "answer_text": plain_text,
@@ -399,8 +402,11 @@ def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
     rich_segments = []
     answer_parts = []
 
-    def process_element(element, bold=False, italic=False):
-        """Recursively process elements to extract formatted text."""
+    def process_element(element, bold=False, italic=False, in_list=False, list_type=None, ol_counter=None):
+        """Recursively process elements to extract formatted text, handling lists."""
+        if ol_counter is None:
+            ol_counter = [0]  # Use list to allow modification in nested calls
+        
         if isinstance(element, str):
             text = element.strip()
             if text:
@@ -425,6 +431,41 @@ def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
                         'bold': is_bold,
                         'italic': is_italic
                     })
+            elif element.name == 'ul':
+                # Unordered list - process children and add bullet markers
+                if answer_parts and answer_parts[-1] not in ['\n', '']:
+                    answer_parts.append('\n')
+                    rich_segments.append({'text': '\n', 'bold': False, 'italic': False})
+                # Find all <li> elements directly (handles whitespace nodes properly)
+                for li_item in element.find_all('li', recursive=False):
+                    answer_parts.append('• ')
+                    rich_segments.append({'text': '• ', 'bold': False, 'italic': False})
+                    # Process all children of the <li> element
+                    for li_child in li_item.children:
+                        process_element(li_child, is_bold, is_italic, in_list=True, list_type='ul', ol_counter=ol_counter)
+                    answer_parts.append('\n')
+                    rich_segments.append({'text': '\n', 'bold': False, 'italic': False})
+            elif element.name == 'ol':
+                # Ordered list - process children and add number markers
+                if answer_parts and answer_parts[-1] not in ['\n', '']:
+                    answer_parts.append('\n')
+                    rich_segments.append({'text': '\n', 'bold': False, 'italic': False})
+                ol_counter[0] = 0  # Reset counter for this list
+                # Find all <li> elements directly (handles whitespace nodes properly)
+                for li_item in element.find_all('li', recursive=False):
+                    ol_counter[0] += 1
+                    number_marker = f'{ol_counter[0]}. '
+                    answer_parts.append(number_marker)
+                    rich_segments.append({'text': number_marker, 'bold': False, 'italic': False})
+                    # Process all children of the <li> element
+                    for li_child in li_item.children:
+                        process_element(li_child, is_bold, is_italic, in_list=True, list_type='ol', ol_counter=ol_counter)
+                    answer_parts.append('\n')
+                    rich_segments.append({'text': '\n', 'bold': False, 'italic': False})
+            elif element.name == 'li':
+                # List item - process children (markers are added by parent ul/ol)
+                for child in element.children:
+                    process_element(child, is_bold, is_italic, in_list=True, list_type=list_type, ol_counter=ol_counter)
             elif element.name in ['br']:
                 answer_parts.append('\n')
                 rich_segments.append({
@@ -433,10 +474,10 @@ def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
                     'italic': False
                 })
             elif element.name in ['p', 'div']:
-                # Process children, add newline after
+                # Process children, add newline after (unless we're in a list)
                 for child in element.children:
-                    process_element(child, is_bold, is_italic)
-                if answer_parts and answer_parts[-1] != '\n':
+                    process_element(child, is_bold, is_italic, in_list=in_list, list_type=list_type, ol_counter=ol_counter)
+                if not in_list and answer_parts and answer_parts[-1] != '\n':
                     answer_parts.append('\n')
                     rich_segments.append({
                         'text': '\n',
@@ -447,7 +488,7 @@ def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
                 # Process children
                 if hasattr(element, 'children'):
                     for child in element.children:
-                        process_element(child, is_bold, is_italic)
+                        process_element(child, is_bold, is_italic, in_list=in_list, list_type=list_type, ol_counter=ol_counter)
 
     # Process the entire document
     try:
@@ -465,7 +506,7 @@ def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
         for element in soup.children:
             process_element(element)
     except Exception as e:
-        print(f"[QnA Export] ⚠️ Error processing HTML elements: {str(e)[:100]}")
+        logger.warning(f"[QnA Export] Error processing HTML elements: {str(e)[:100]}")
         # Fallback to simple text extraction
         plain_text = soup.get_text(separator=' ', strip=True)
         return {
@@ -475,17 +516,16 @@ def _extract_links_and_text(html_content: str) -> Dict[str, Any]:
         }
 
     # Clean up the answer text
-    answer_text = ' '.join(answer_parts).strip()
-    # Remove multiple spaces
-    answer_text = re.sub(r'\s+', ' ', answer_text)
-    # Clean up newlines
-    answer_text = re.sub(r'\n\s*\n+', '\n', answer_text)
+    answer_text = ''.join(answer_parts).strip()  # Use join without space to preserve formatting
+    # Remove multiple spaces (but preserve newlines)
+    answer_text = re.sub(r'[ \t]+', ' ', answer_text)  # Only collapse spaces/tabs, not newlines
+    # Clean up excessive newlines (more than 2 consecutive)
+    answer_text = re.sub(r'\n{3,}', '\n\n', answer_text)
 
     # Final fallback: if we got nothing but soup has text, use get_text
     if not answer_text:
         fallback_text = soup.get_text(separator=' ', strip=True)
         if fallback_text:
-            print(f"[QnA Export] ⚠️ Extraction returned empty, using fallback get_text (length: {len(fallback_text)})")
             answer_text = fallback_text
             rich_segments = [{'text': fallback_text, 'bold': False, 'italic': False}]
 
@@ -517,8 +557,7 @@ async def export_qna_to_xlsx(
         raise HTTPException(status_code=400, detail="Azure QnA project not configured")
 
     try:
-        print(f"\n[QnA Export] 📊 Starting export for language: {lang_norm}")
-        print(f"[QnA Export] Project: {project_name}")
+        logger.info(f"[QnA Export] Starting export for language: {lang_norm}, project: {project_name}")
 
         # Fetch ALL QnAs using pagination to ensure complete dataset
         all_qnas = []
@@ -530,8 +569,6 @@ async def export_qna_to_xlsx(
 
         batch_num = 1
         while batch_num <= max_iterations:
-            print(f"[QnA Export] Fetching batch {batch_num} (skip={skip}, batch_size={batch_size})...")
-
             # Run blocking list_qnas in thread pool
             result = await loop.run_in_executor(
                 None,
@@ -543,43 +580,31 @@ async def export_qna_to_xlsx(
             )
 
             if "error" in result:
-                print(f"[QnA Export] ❌ Error fetching QnAs: {result['error']}")
+                logger.error(f"[QnA Export] Error fetching QnAs: {result['error']}")
                 raise HTTPException(status_code=500, detail=f"Failed to fetch QnAs: {result['error']}")
 
             qnas = result.get("value", [])
             if not qnas:
-                print(f"[QnA Export] No more QnAs to fetch (empty batch)")
                 break
 
             all_qnas.extend(qnas)
-            print(f"[QnA Export] ✓ Batch {batch_num} fetched: {len(qnas)} QnAs (Total accumulated: {len(all_qnas)})")
             
             # Check if there are more results
-            # Azure QnA API may not always return nextLink, so we check:
-            # 1. If nextLink exists, continue
-            # 2. If returned count equals batch_size, there might be more data (continue)
-            # 3. If returned count < batch_size, we've reached the end
             next_link = result.get("nextLink")
             returned_count = len(qnas)
             
-            if next_link:
-                print(f"[QnA Export] nextLink found - more data available")
-            elif returned_count < batch_size:
-                print(f"[QnA Export] Partial batch ({returned_count} < {batch_size}) - all data fetched")
+            if not next_link and returned_count < batch_size:
                 break
-            else:
-                # Full batch returned but no nextLink - might be more data, continue fetching
-                print(f"[QnA Export] Full batch returned but no nextLink - checking for more data...")
             
             # Increment skip for next batch
-            skip += len(qnas)  # Use actual count instead of batch_size to handle partial batches
+            skip += len(qnas)
             batch_num += 1
 
         if batch_num > max_iterations:
-            print(f"[QnA Export] ⚠️ Warning: Reached max iterations limit ({max_iterations}). May not have fetched all data.")
+            logger.warning(f"[QnA Export] Reached max iterations limit ({max_iterations})")
             raise HTTPException(status_code=500, detail=f"Export stopped: Too many QnAs (exceeded {max_iterations} batches). Please contact support.")
 
-        print(f"[QnA Export] ✅ Complete dataset fetched: {len(all_qnas)} total QnA pairs")
+        logger.info(f"[QnA Export] Fetched {len(all_qnas)} total QnA pairs")
 
         # Determine maximum number of links across all QnAs
         max_links = 0
@@ -602,22 +627,13 @@ async def export_qna_to_xlsx(
             meta_dict = _metadata_to_dict(metadata) if metadata else {}
             base64_flag = meta_dict.get('base64_encoded', '')
 
-            # CRITICAL: Decode base64 answer if needed (answers are stored base64-encoded)
-            # This is why export was showing blanks - we need to decode first!
-            
-            # FIRST: Check if original_answer is actually base64 (even if Azure decoded it, we might get base64)
-            # If metadata says base64_encoded=true, we MUST try to decode it
+            # Decode base64 answer if needed
             answer = original_answer
             should_force_decode = False
             is_html_like_original = '<' in original_answer and '>' in original_answer if original_answer else False
             
             if base64_flag and (base64_flag == 'true' or base64_flag is True or str(base64_flag).lower() == 'true'):
-                # Determine if we should force decode
-                if is_html_like_original:
-                    should_force_decode = False
-                else:
-                    # If it doesn't look like HTML but metadata says base64, try to decode anyway
-                    should_force_decode = True
+                should_force_decode = not is_html_like_original
             
             # Call the standard decode function
             answer = _decode_answer_from_base64(original_answer, metadata, source=project_name)
@@ -629,83 +645,52 @@ async def export_qna_to_xlsx(
             # Check if decoding happened
             if answer != original_answer:
                 base64_decoded_count += 1
-                decoded_preview = (answer[:200] + "...") if len(answer) > 200 else answer
-                print(f"[QnA Export]   ✓ Base64 decoded! Length: {len(original_answer)} -> {len(answer)}")
-                print(f"[QnA Export]   Decoded answer preview: {decoded_preview}")
             else:
-                # SPECIAL CASE: If metadata says base64_encoded=true but _decode_answer_from_base64 didn't decode it,
-                # we need to try more aggressive decoding. The answer might be base64 but not match the pattern check.
-                should_try_aggressive_decode = should_force_decode
-                
-                # AGGRESSIVE base64 detection: Try to decode if it looks like base64, regardless of metadata
-                # OR if metadata says it's base64 (even if it doesn't look like it)
-                # NOTE: Azure API might return base64 OR already decoded HTML - we need to handle both
-                if original_answer and len(original_answer) > 10:
-                    # Remove all whitespace for base64 check
+                # Try aggressive decoding if metadata says base64 but standard decode didn't work
+                if should_force_decode and original_answer and len(original_answer) > 10:
                     answer_stripped = original_answer.strip().replace('\n', '').replace('\r', '').replace(' ', '').replace('\t', '')
-                    
-                    # More lenient base64 pattern - allow for potential encoding issues
                     base64_pattern = r'^[A-Za-z0-9+/]+=*$'
                     looks_like_base64 = bool(re.match(base64_pattern, answer_stripped)) and len(answer_stripped) >= 10
                     
-                    # Also check if it's mostly base64 characters (at least 80%)
                     if not looks_like_base64 and len(answer_stripped) >= 10:
                         base64_chars = sum(1 for c in answer_stripped if c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=')
-                        base64_ratio = base64_chars / len(answer_stripped) if answer_stripped else 0
-                        if base64_ratio >= 0.8:  # 80% base64 characters
+                        if base64_chars / len(answer_stripped) >= 0.8:
                             looks_like_base64 = True
                     
-                    # If metadata says it's base64 OR it looks like base64, try decoding
-                    # IMPORTANT: If metadata says base64 but answer looks like HTML, Azure already decoded it
-                    # In that case, we should use the HTML as-is (it's already decoded)
-                    is_html_like = '<' in original_answer and '>' in original_answer
-                    
-                    if should_try_aggressive_decode and is_html_like:
-                        # Answer is already decoded, proceed with it
-                        pass
-                    elif looks_like_base64 or (should_try_aggressive_decode and not is_html_like):
+                    if looks_like_base64 and '<' not in original_answer:
                         try:
-                            # Try multiple decode attempts with different cleaning methods
-                            decode_attempts = [
-                                ("stripped", answer_stripped),
-                                ("original_cleaned", original_answer.strip().replace('\n', '').replace('\r', '')),
-                                ("original_as_is", original_answer.strip())
-                            ]
-                            
-                            decoded_str = None
-                            for attempt_name, attempt_value in decode_attempts:
+                            for attempt_value in [answer_stripped, original_answer.strip().replace('\n', '').replace('\r', ''), original_answer.strip()]:
                                 if not attempt_value:
                                     continue
                                 try:
-                                    # Clean and fix padding
                                     clean_value = attempt_value.replace('\n', '').replace('\r', '').replace(' ', '').replace('\t', '')
                                     missing_padding = len(clean_value) % 4
                                     if missing_padding:
                                         clean_value = clean_value + '=' * (4 - missing_padding)
                                     
-                                    # Decode
                                     decoded_bytes = base64.b64decode(clean_value, validate=True)
                                     decoded_str = decoded_bytes.decode('utf-8', errors='strict')
-                                    break
+                                    
+                                    if decoded_str and decoded_str.strip():
+                                        is_html = '<' in decoded_str and '>' in decoded_str
+                                        is_shorter = len(decoded_str) < len(original_answer) * 0.9
+                                        has_readable_text = bool(re.search(r'[a-zA-ZÀ-ÿ]{2,}', decoded_str))
+                                        
+                                        if is_html or is_shorter or has_readable_text:
+                                            answer = decoded_str
+                                            base64_decoded_count += 1
+                                            break
                                 except UnicodeDecodeError:
                                     try:
                                         decoded_str = decoded_bytes.decode('latin-1', errors='ignore')
-                                        break
+                                        if decoded_str and decoded_str.strip():
+                                            answer = decoded_str
+                                            base64_decoded_count += 1
+                                            break
                                     except:
                                         continue
                                 except Exception:
                                     continue
-                            
-                            if decoded_str:
-                                # Validate decoded content
-                                has_content = bool(decoded_str and decoded_str.strip())
-                                is_html = '<' in decoded_str and '>' in decoded_str
-                                is_shorter = len(decoded_str) < len(original_answer) * 0.9
-                                has_readable_text = bool(re.search(r'[a-zA-ZÀ-ÿ]{2,}', decoded_str))
-                                
-                                if has_content and (is_html or is_shorter or has_readable_text):
-                                    answer = decoded_str
-                                    base64_decoded_count += 1
                         except Exception:
                             pass
             
@@ -718,72 +703,29 @@ async def export_qna_to_xlsx(
             else:
                 extracted = _extract_links_and_text(answer)
             
-            # CRITICAL: Fallback strategies to ensure we never lose the answer
-            extracted_answer_text = extracted.get("answer_text", "").strip() if extracted.get("answer_text") else ""
-            
-            # If extraction failed but we have raw answer, try fallbacks
-            if not extracted_answer_text and answer and answer.strip():
-                # Try BeautifulSoup first (best for HTML)
-                try:
-                    fallback_text = BeautifulSoup(answer, "html.parser").get_text(separator=" ", strip=True)
-                    if fallback_text and fallback_text.strip():
-                        extracted["answer_text"] = fallback_text
-                        extracted_answer_text = fallback_text
-                    else:
-                        # Try regex to strip HTML tags
-                        text_only = re.sub(r'<[^>]+>', ' ', answer)
-                        text_only = re.sub(r'\s+', ' ', text_only).strip()
-                        if text_only:
-                            extracted["answer_text"] = text_only
-                            extracted_answer_text = text_only
-                        else:
-                            # Last resort: use raw answer as-is
-                            extracted["answer_text"] = answer.strip()
-                            extracted_answer_text = answer.strip()
-                except Exception:
-                    # If BeautifulSoup fails, try regex then raw
-                    text_only = re.sub(r'<[^>]+>', ' ', answer)
-                    text_only = re.sub(r'\s+', ' ', text_only).strip()
-                    extracted["answer_text"] = text_only if text_only else answer.strip()
-                    extracted_answer_text = extracted["answer_text"]
+            extracted_answer_text = extracted.get("answer_text", "").strip()
             
             # Track empty answers
             if not extracted_answer_text:
                 empty_answer_count += 1
 
-            max_links = max(max_links, len(extracted["links"]))
+            max_links = max(max_links, len(extracted.get("links", [])))
 
             # Ensure questions is a list
             if not isinstance(questions, list):
                 questions = [questions] if questions else []
             
-            # Store each question as a separate row (without QnA_ID)
+            # Store each question as a separate row
             for question in questions:
-                # Ensure question is a string
                 question_str = str(question) if question else ""
-                final_answer_text = extracted_answer_text  # Use the already-processed answer_text
-                
-                # Final safety check: if still empty but raw answer exists, use it
-                if not final_answer_text and answer and answer.strip():
-                    try:
-                        final_answer_text = BeautifulSoup(answer, "html.parser").get_text(separator=" ", strip=True) or answer.strip()
-                    except:
-                        final_answer_text = re.sub(r'<[^>]+>', ' ', answer)
-                        final_answer_text = re.sub(r'\s+', ' ', final_answer_text).strip() or answer.strip()
-                    extracted["answer_text"] = final_answer_text
-                
                 processed_qnas.append({
                     "question": question_str,
-                    "answer_text": final_answer_text,
+                    "answer_text": extracted_answer_text,
                     "links": extracted.get("links", []),
                     "rich_segments": extracted.get("rich_segments", [])
                 })
 
-        print(f"\n[QnA Export] Processing Summary:")
-        print(f"[QnA Export]   Total QnAs processed: {total_processed}")
-        print(f"[QnA Export]   Base64 decoded: {base64_decoded_count}")
-        print(f"[QnA Export]   Empty answers detected: {empty_answer_count}")
-        print(f"[QnA Export]   Total rows to export: {len(processed_qnas)}")
+        logger.info(f"[QnA Export] Processed {total_processed} QnAs: {base64_decoded_count} decoded, {empty_answer_count} empty, {len(processed_qnas)} rows to export")
 
         # Create Excel file
         buf = io.BytesIO()
@@ -828,10 +770,10 @@ async def export_qna_to_xlsx(
             
             # Write answer_text to Excel
             rich_segments = qna_data.get("rich_segments", [])
-            has_formatting = any(seg.get('bold') or seg.get('italic') for seg in rich_segments) if rich_segments else False
+            has_bold_italic = any(seg.get('bold') or seg.get('italic') for seg in rich_segments) if rich_segments else False
             
-            if has_formatting:
-                # Build rich string for Excel
+            if has_bold_italic:
+                # Build rich string for Excel (preserves bold/italic formatting)
                 rich_string_parts = []
                 for segment in rich_segments:
                     text = segment.get('text', '')
@@ -850,13 +792,14 @@ async def export_qna_to_xlsx(
                 if len(rich_string_parts) >= 4:
                     try:
                         ws.write_rich_string(row, 1, *rich_string_parts, cell_format)
-                    except Exception:
+                    except Exception as e:
                         # Fallback to plain text if rich string fails
+                        logger.warning(f"[QnA Export] Rich string write failed for row {row}: {str(e)[:100]}")
                         ws.write(row, 1, answer_text_to_write, cell_format)
                 else:
                     ws.write(row, 1, answer_text_to_write, cell_format)
             else:
-                # No formatting, write plain text
+                # No bold/italic formatting, but may have lists - write plain text (which includes list markers)
                 ws.write(row, 1, answer_text_to_write, cell_format)
 
             # Links
@@ -875,16 +818,13 @@ async def export_qna_to_xlsx(
             ws.set_column(2 + i*2, 2 + i*2, 30)      # Link_Text
             ws.set_column(2 + i*2 + 1, 2 + i*2 + 1, 50)  # Link_URL
 
-        print(f"[QnA Export] Processing complete, writing Excel file...")
         wb.close()
         buf.seek(0)
 
         filename = f"qna_export_{lang_norm}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
         file_size = buf.getbuffer().nbytes / 1024  # KB
 
-        print(f"[QnA Export] ✅ Excel file created: {filename} ({file_size:.1f} KB)")
-        print(f"[QnA Export]    Total rows: {row}")
-        print(f"[QnA Export]    Max links per answer: {max_links}\n")
+        logger.info(f"[QnA Export] Excel file created: {filename} ({file_size:.1f} KB, {row} rows)")
 
         return StreamingResponse(
             buf,
@@ -893,7 +833,7 @@ async def export_qna_to_xlsx(
         )
 
     except Exception as e:
-        print(f"[QnA Export] ❌ Export failed: {str(e)}\n")
+        logger.error(f"[QnA Export] Export failed: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Export failed: {str(e)}")
 
 
