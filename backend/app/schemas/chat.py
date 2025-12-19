@@ -14,6 +14,7 @@ class AskRequest(BaseModel):
 class AskResponse(BaseModel):
     mode: Literal["answer", "fallback"]
     answer: Optional[str] = None
+    answer_html: Optional[str] = None  # HTML formatted answer for frontend display
     confidence: Optional[float] = None
     source: Optional[str] = None
     message_id: int

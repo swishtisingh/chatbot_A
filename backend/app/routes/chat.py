@@ -84,14 +84,23 @@ def get_questions_route(
     return get_questions(category, subcategory, lang, active_id, x_user_id, x_session_id)
 
 
-@router.get("/answer", response_model=AnswerResponse)
+@router.get("/answer", response_model=AskResponse)
 def get_answer_route(
     question: str,
     lang: str = "en",
     x_user_id: Optional[str] = Header(default=None),
     x_session_id: Optional[str] = Header(default=None),
+    background_tasks: BackgroundTasks = None,
 ):
-    return get_answer(question, lang, x_user_id, x_session_id)
+    """
+    GET /answer endpoint - converts to AskRequest and calls handle_ask.
+    This ensures consistent behavior with POST /ask endpoint.
+    """
+    # Convert GET parameters to AskRequest
+    req = AskRequest(question=question, lang=lang, top=3)
+
+    # Call handle_ask (same as POST /ask)
+    return handle_ask(req, background_tasks or BackgroundTasks(), x_user_id, x_session_id)
 
 
 @router.post("/flow/categories", response_model=CategoriesResponse)

@@ -881,16 +881,17 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             // Process the content using markdown parser
             const processed = processMessageContent(processedHtml);
 
-            // Create assistant response with processed content
-            const defaultMessage = selectedLanguage === "Japanese"
-              ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
-              : "Thank You for the selection. But I apologize for the inconvenience.";
-
+            // Use processed content, or fallback to original processedHtml if processing returned empty
+            // Only use defaultMessage if both are empty
+            const finalContent = processed.content || processedHtml || "";
+            
             const assistantResponse = {
               type: "assistant",
-              content: processed.content || defaultMessage,
+              content: finalContent || (selectedLanguage === "Japanese"
+                ? "ご選択いただきありがとうございます。しかし、ご不便をおかけして申し訳ございません。"
+                : "Thank You for the selection. But I apologize for the inconvenience."),
               timestamp: Date.now(),
-              isHtml: processed.isHtml, // Use the isHtml value from processed result
+              isHtml: processed.isHtml || (processedHtml && processedHtml.includes('<')), // Use the isHtml value from processed result
               matchedQuestion: matched_question || buttonText, // Store the matched question for reference
               messageId: message_id, // Include message ID from API
             };
@@ -1223,7 +1224,7 @@ const ChatInterface = forwardRef<any, ChatInterfaceProps>(
             text-decoration: none;
           }
           .message-html-content a:visited {
-            color: #7c3aed;
+            color: #3b82f6;
           }
           /* Handle nested paragraphs */
           .message-html-content p p {

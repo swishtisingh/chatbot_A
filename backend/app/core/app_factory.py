@@ -161,13 +161,58 @@ def create_app() -> FastAPI:
         body_preview = ""
         if method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
             try:
-                body_bytes = await request.body()
-                if body_bytes:
-                    body_text = body_bytes.decode("utf-8", errors="replace").strip()
-                    if len(body_text) > _LOG_BODY_LIMIT:
-                        extra = len(body_text) - _LOG_BODY_LIMIT
-                        body_text = f"{body_text[:_LOG_BODY_LIMIT]}... <truncated {extra} chars>"
-                    body_preview = body_text
+                # Check if this is a file upload (multipart/form-data)
+                content_type = request.headers.get("content-type", "").lower()
+                is_file_upload = "multipart/form-data" in content_type
+                
+                if is_file_upload:
+                    # For file uploads, just log metadata instead of binary content
+                    # Read body to get size and filename, but we'll need to restore it
+                    body_bytes = await request.body()
+                    if body_bytes:
+                        # Try to extract filename from multipart data (basic parsing)
+                        # Only decode a small portion to find filename, not the entire binary
+                        try:
+                            # Read first 2KB to find filename (multipart headers are at the start)
+                            preview_bytes = body_bytes[:2048]
+                            body_str = preview_bytes.decode("utf-8", errors="replace")
+                            filename_match = None
+                            if "filename=" in body_str:
+                                try:
+                                    # Extract filename from multipart boundary
+                                    parts = body_str.split("filename=")
+                                    if len(parts) > 1:
+                                        filename_part = parts[1].split("\n")[0].strip().strip('"')
+                                        filename_match = filename_part
+                                except Exception:
+                                    pass
+                        except Exception:
+                            filename_match = None
+                        
+                        size_kb = len(body_bytes) / 1024
+                        if filename_match:
+                            body_preview = f"<file upload: {filename_match}, size={size_kb:.1f}KB>"
+                        else:
+                            body_preview = f"<file upload, size={size_kb:.1f}KB>"
+                    
+                    # Restore body stream so endpoint can read it
+                    async def receive():
+                        return {"type": "http.request", "body": body_bytes}
+                    request._receive = receive
+                else:
+                    # For non-file uploads, log body content (truncated)
+                    body_bytes = await request.body()
+                    if body_bytes:
+                        body_text = body_bytes.decode("utf-8", errors="replace").strip()
+                        if len(body_text) > _LOG_BODY_LIMIT:
+                            extra = len(body_text) - _LOG_BODY_LIMIT
+                            body_text = f"{body_text[:_LOG_BODY_LIMIT]}... <truncated {extra} chars>"
+                        body_preview = body_text
+                    
+                    # Restore body stream so endpoint can read it
+                    async def receive():
+                        return {"type": "http.request", "body": body_bytes}
+                    request._receive = receive
             except Exception:
                 body_preview = "<unavailable>"
 
@@ -300,6 +345,29 @@ def create_app() -> FastAPI:
                     suggest_index.load_tsv(SUGGEST_TSV_JP, "ja")
         except Exception as e:
             print("[startup] suggest load error:", e)
+
+    @app.on_event("startup")
+    async def _start_qna_cache():
+        """Start QnA cache service on startup."""
+        try:
+            from app.services.qna_cache_service import start_cache_sync
+            logger.info("[startup] Starting QnA cache service...")
+            await start_cache_sync()
+            logger.info("[startup] QnA cache service started successfully")
+        except Exception as e:
+            logger.error(f"[startup] QnA cache service failed to start: {e}", exc_info=True)
+            # Don't crash the app if cache fails
+
+    @app.on_event("shutdown")
+    async def _stop_qna_cache():
+        """Stop QnA cache service on shutdown."""
+        try:
+            from app.services.qna_cache_service import stop_cache_sync
+            logger.info("[shutdown] Stopping QnA cache service...")
+            await stop_cache_sync()
+            logger.info("[shutdown] QnA cache service stopped")
+        except Exception as e:
+            logger.error(f"[shutdown] QnA cache service stop error: {e}")
 
     return app
 

@@ -3,7 +3,7 @@ const API_BASE_URL = process.env.NODE_ENV === "development"
   : "/api";
 
 // Session management
-let currentUserId = '9876';
+let currentUserId = '';
 let currentSessionId = '';
 
 // Get user ID from sessionStorage (stored in 'userEmail' key)
@@ -11,17 +11,9 @@ const getUserId = (): string => {
   let userId = sessionStorage.getItem('userEmail');
   // console.log('🔥 getUserId called, userEmail from sessionStorage:', userId);
 
-  // In development mode, '9876' is a valid fallback user ID
-  const isDevelopment = process.env.NODE_ENV === "development";
-  
-  if (isDevelopment && userId === '9876') {
-    // console.log('✅ Using development user ID: 9876');
-    return userId;
-  }
-
-  // Clean up old hardcoded value - try to get correct user ID from userData
-  if (!userId || userId === '9876' || userId === 'local-dev-user-id') {
-    console.warn('⚠️ WARNING: Invalid or fallback userEmail detected:', userId);
+  // Clean up - try to get correct user ID from userData if not available
+  if (!userId) {
+    console.warn('⚠️ WARNING: userEmail not found in sessionStorage');
 
     // Try to get the correct user ID from userData
     const userData = sessionStorage.getItem('userData');
@@ -39,18 +31,12 @@ const getUserId = (): string => {
     }
   }
 
-  if (!userId || userId === '9876' || userId === 'local-dev-user-id') {
-    console.error('❌ ERROR: getUserId() - userEmail is still invalid after recovery attempt!');
+  if (!userId) {
+    console.error('❌ ERROR: getUserId() - userEmail is not available!');
     console.error('❌ sessionStorage keys:', Object.keys(sessionStorage));
     console.error('❌ User may not be properly authenticated. Please log in again.');
-    
-    // In development, fall back to '9876'
-    if (isDevelopment) {
-      // console.log('⚙️ Development mode: Falling back to user ID 9876');
-      return '9876';
-    }
-    
-    // Return empty string instead of fallback to make the issue more visible
+
+    // Return empty string to make the issue more visible
     return '';
   }
 
@@ -59,17 +45,9 @@ const getUserId = (): string => {
 
 // Helper function to validate and get the correct userId
 const getValidUserId = (userId?: string): string => {
-  const isDevelopment = process.env.NODE_ENV === "development";
-  
-  // In development mode, '9876' is valid
-  if (isDevelopment && userId === '9876') {
-    // console.log('✅ getValidUserId: Using development user ID: 9876');
-    return userId;
-  }
-  
-  // If userId is not provided or is an invalid fallback value, get from sessionStorage
-  if (!userId || userId === '9876' || userId === 'local-dev-user-id' || userId.trim() === '') {
-    // console.log('🔍 getValidUserId: Invalid userId passed, fetching from sessionStorage');
+  // If userId is not provided or is empty, get from sessionStorage
+  if (!userId || userId.trim() === '') {
+    // console.log('🔍 getValidUserId: No userId passed, fetching from sessionStorage');
     return getUserId();
   }
   // Return the valid userId
@@ -424,14 +402,17 @@ export const apiService = {
 
       const data = await response.json();
       
-      // Handle the API response structure - Updated to match actual API response
-      if (data && data.answer_html) {
+      // Handle the API response structure - /api/answer returns AskResponse with 'answer' field
+      // It may also have answer_html if available, but 'answer' is the primary field
+      if (data && (data.answer || data.answer_html)) {
+        // Use answer_html if available, otherwise use answer
+        const answerContent = data.answer_html || data.answer || '';
         return {
           success: true,
           message: 'Successfully retrieved answer',
           data: {
-            answer_html: data.answer_html,
-            matched_question: data.matched_question || '',
+            answer_html: answerContent,
+            matched_question: data.matched_question || data.answer || '',
             message_id: data.message_id
           }
         };

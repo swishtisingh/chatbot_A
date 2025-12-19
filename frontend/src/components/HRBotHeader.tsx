@@ -158,17 +158,14 @@ const HRBotHeader = ({ onMenuClick, onLogout, selectedLanguage, showMobileMenu }
           }
 
           if (!userData) {
-            // console.log("HRBotHeader: Setting fallback userData for local dev");
-            userData = {
-              user: 'local-dev-user',
-              email: 'local-dev-user-id',
-              preferredUsername: 'admin@localhost'
-            };
-            sessionStorage.setItem('userEmail', 'local-dev-user-id');
-            sessionStorage.setItem('userinfo', 'admin@localhost');
-            sessionStorage.setItem('userData', JSON.stringify(userData));
-            setUserName('LOCAL ADMIN');
-            setUserEmail('admin@localhost');
+            console.error("HRBotHeader: No user data available for local development. Please authenticate properly.");
+            // Log out user if no valid data is available
+            sessionStorage.clear();
+            localStorage.clear();
+            if (onLogout) {
+              onLogout();
+            }
+            return;
           }
 
           // Call create_user API with local data

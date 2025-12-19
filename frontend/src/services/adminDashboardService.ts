@@ -76,7 +76,7 @@ export interface DashboardSummaryParams {
   lang: string;
   week?: number;
   active_window_seconds?: number;
-  adminEmail?: string;
+  adminEmail: string;
 }
 
 export interface DashboardSummaryResponse {
@@ -104,8 +104,12 @@ export async function getDashboardSummary(params: DashboardSummaryParams): Promi
     lang,
     week,
     active_window_seconds = 15,
-    adminEmail = 'user10@example.com', // fallback for backward compatibility
+    adminEmail,
   } = params;
+
+  if (!adminEmail) {
+    throw new Error('Admin email is required');
+  }
   const weekPart = typeof week === 'number' ? `&week=${week}` : '';
   const monthPart = typeof month === 'number' ? `&month=${month}` : '';
   const url = `${API_BASE_URL}/insights/summary?view=${view}&year=${year}${monthPart}${weekPart}&lang=${lang}&active_window_seconds=${active_window_seconds}`;
@@ -202,11 +206,8 @@ export async function exportTopQueries8010(params: AdminInsightsParams & { fileN
   a.click();
   URL.revokeObjectURL(urlObject);
 }
-// Renamed from membersService to adminDashboardService
-// const API_BASE_URL = process.env.NODE_ENV === "development"
-//   ? "http://192.168.100.205:8000"
-//   : "/api";
 
+// Renamed from membersService to adminDashboardService
 const API_BASE_URL = process.env.NODE_ENV === "development"
   ? "http://127.0.0.1:8000"
   : "/api";
@@ -818,6 +819,200 @@ export async function deleteQnA(params: DeleteQnAParams): Promise<{ ok: boolean 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: `Failed to delete QnA: ${res.status}` }));
     throw new Error(error.detail || `Failed to delete QnA: ${res.status}`);
+  }
+  
+  return await res.json();
+}
+
+export interface BulkUploadQnAParams {
+  file: File;
+  language?: string;
+  adminEmail: string;
+  onProgress?: (progress: number) => void;
+}
+
+export interface BulkUploadQnAResponse {
+  status: 'success' | 'error' | 'partial';
+  fileName: string;
+  imported: boolean;
+  deployed: boolean;
+  deployment_warning?: string;
+  errors: string[];
+  uploaded?: number;
+  updated?: number;
+  added?: number;
+  failed?: number;
+  totalRows?: number;
+  validRows?: number;
+  batches?: number;
+  uploadErrors?: string[];
+  failedQnas?: any[];
+  warnings?: string[];
+  duplicatesSkipped?: number;
+}
+
+export interface BulkUploadJobResponse {
+  jobId: string;
+  status: string;
+  message?: string;
+}
+
+export interface BulkUploadStatusResponse {
+  jobId: string;
+  status: 'pending' | 'parsing' | 'uploading_blob' | 'uploading_qnas' | 'deploying' | 'completed' | 'failed';
+  progress: number;
+  result?: BulkUploadQnAResponse;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+  filename?: string;
+  language?: string;
+}
+
+export interface ExportQnAParams {
+  language?: string;
+  adminEmail: string;
+}
+
+export async function exportQnA(params: ExportQnAParams): Promise<void> {
+  const { language = 'en', adminEmail } = params;
+  // Backend expects 'lang' parameter, convert 'en'/'ja' to match backend format
+  const lang = language === 'ja' ? 'ja' : 'en';
+  const url = `${API_BASE_URL}/admin/export_qna?lang=${lang}`;
+  
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    throw new Error(`Failed to export QnA: ${res.status}`);
+  }
+  
+  const blob = await res.blob();
+  const urlObject = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = urlObject;
+  
+  // Extract filename from Content-Disposition header
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
+  const defaultName = decodeURIComponent(match?.[1] || match?.[2] || `qna_export_${language}_${new Date().toISOString().split('T')[0]}.xlsx`);
+  a.download = defaultName;
+  a.click();
+  URL.revokeObjectURL(urlObject);
+}
+
+export async function bulkUploadQnA(params: BulkUploadQnAParams): Promise<BulkUploadJobResponse> {
+  const { file, language = 'en', adminEmail, onProgress } = params;
+  const url = `${API_BASE_URL}/admin/qna/bulk-upload?language=${language}`;
+  
+  const formData = new FormData();
+  formData.append('file', file);
+  
+  // Use XMLHttpRequest for progress tracking (file upload progress only)
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    
+    // Track file upload progress (not processing progress)
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable && onProgress) {
+        // File upload is typically fast, so we'll cap it at 10% of total progress
+        const percentComplete = (e.loaded / e.total) * 10;
+        onProgress(percentComplete);
+      }
+    });
+    
+    // Handle completion
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const response = JSON.parse(xhr.responseText);
+          resolve(response);
+        } catch (e) {
+          reject(new Error('Failed to parse response'));
+        }
+      } else {
+        try {
+          const error = JSON.parse(xhr.responseText);
+          reject(new Error(error.detail || `Upload failed: ${xhr.status}`));
+        } catch (e) {
+          reject(new Error(`Upload failed: ${xhr.status}`));
+        }
+      }
+    });
+    
+    // Handle errors
+    xhr.addEventListener('error', () => {
+      reject(new Error('Network error during upload'));
+    });
+    
+    // Handle abort
+    xhr.addEventListener('abort', () => {
+      reject(new Error('Upload cancelled'));
+    });
+    
+    // Start request
+    xhr.open('POST', url);
+    xhr.setRequestHeader('x-admin-email', adminEmail);
+    xhr.send(formData);
+  });
+}
+
+export async function getBulkUploadStatus(
+  jobId: string,
+  adminEmail: string
+): Promise<BulkUploadStatusResponse> {
+  const url = `${API_BASE_URL}/admin/qna/bulk-upload/${jobId}/status`;
+  
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to get upload status: ${res.status}` }));
+    throw new Error(error.detail || `Failed to get upload status: ${res.status}`);
+  }
+  
+  return await res.json();
+}
+
+export interface SyncQnAParams {
+  language?: string;
+  adminEmail: string;
+}
+
+export interface SyncQnAResponse {
+  ok: boolean;
+  status: string;
+  message: string;
+  deployment_name: string;
+  async: boolean;
+}
+
+export async function syncQnA(params: SyncQnAParams): Promise<SyncQnAResponse> {
+  const { language = 'en', adminEmail } = params;
+  const lang = language === 'ja' ? 'ja' : 'en';
+  const url = `${API_BASE_URL}/admin/qna/sync?language=${lang}`;
+  
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to sync QnA: ${res.status}` }));
+    throw new Error(error.detail || `Failed to sync QnA: ${res.status}`);
   }
   
   return await res.json();
