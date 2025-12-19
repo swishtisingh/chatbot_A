@@ -204,11 +204,12 @@ def _sanitize_metadata_value(value: str) -> str:
     return sanitized
 
 
-def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list) -> str:
+def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list,
+                             answer_text_cell=None, worksheet=None) -> str:
     """
     Process structured link columns (Answer_Text, Link_Text_X, Link_URL_X) and replace
     link texts with HTML anchor tags.
-    
+
     This function supports multiple partial hyperlinks in a single answer using structured columns.
     Excel does not support partial clickable hyperlinks, so business users use columns like:
     - Answer_Text: Plain text answer (optional, if not present uses converted HTML)
@@ -216,19 +217,21 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
     - Link_Text_2, Link_URL_2: Second link pair
     - Link_Text_3, Link_URL_3: Third link pair
     - Link_Text_N, Link_URL_N: Additional link pairs (dynamically detected, any number)
-    
+
     Processing Rules:
-    - If Answer_Text exists, use it as base (plain text)
+    - If Answer_Text exists, use it as base (with cell-level formatting preserved)
     - Otherwise, use the HTML from Excel formatting conversion
     - Replace only the first occurrence of each Link_Text_X
     - Do NOT replace text inside already generated <a> tags
     - Process links in numeric order (1, 2, 3)
-    
+
     Args:
         answer_html: The HTML answer (from Excel formatting conversion or plain text)
         row: pandas Series representing the current row
         df_columns: List of column names in the dataframe
-    
+        answer_text_cell: openpyxl Cell object for Answer_Text column (optional)
+        worksheet: openpyxl Worksheet object (optional)
+
     Returns:
         HTML string with link texts replaced by <a> tags
     """
@@ -347,16 +350,37 @@ def _process_structured_links(answer_html: str, row: pd.Series, df_columns: list
     # - If no link pairs, prefer formatted HTML from Excel (preserves formatting like bold, italic, etc.)
     # - If no formatted HTML, use Answer_Text if available
     has_html_formatting = re.search(r'<[^>]+>', answer_html) is not None
-    
+
     if link_pairs and answer_text_value:
         # Link pairs exist - need Answer_Text for link replacement
-        logger.info(f"[Structured Links] Link pairs found, using Answer_Text column as base: '{answer_text_value[:50]}...'")
-        result_html = answer_text_value
+        # IMPORTANT: Convert Answer_Text cell to HTML to preserve cell-level formatting (bold, italic, etc.)
+        if answer_text_cell:
+            logger.info(f"[Structured Links] Link pairs found, converting Answer_Text cell to HTML with formatting...")
+            result_html = _convert_excel_cell_to_html(answer_text_cell, answer_text_value, worksheet=worksheet,
+                                                      cell_coord=answer_text_cell.coordinate if answer_text_cell else None,
+                                                      excel_data=None)
+            # Remove the wrapping <p> tags if present, we'll add them back later if needed
+            if result_html.startswith('<p>') and result_html.endswith('</p>'):
+                result_html = result_html[3:-4]
+            logger.info(f"[Structured Links] Answer_Text converted with formatting: '{result_html[:100]}...'")
+        else:
+            logger.info(f"[Structured Links] Link pairs found, using Answer_Text column as plain text (no cell object): '{answer_text_value[:50]}...'")
+            result_html = answer_text_value
         used_answer_text = True
     elif answer_text_value and not has_html_formatting:
-        # No link pairs, but original HTML is plain text - use Answer_Text
-        logger.info(f"[Structured Links] Using Answer_Text column as base (no formatting in original): '{answer_text_value[:50]}...'")
-        result_html = answer_text_value
+        # No link pairs, but original HTML is plain text - use Answer_Text with formatting
+        if answer_text_cell:
+            logger.info(f"[Structured Links] Converting Answer_Text cell to HTML with formatting (no link pairs)...")
+            result_html = _convert_excel_cell_to_html(answer_text_cell, answer_text_value, worksheet=worksheet,
+                                                      cell_coord=answer_text_cell.coordinate if answer_text_cell else None,
+                                                      excel_data=None)
+            # Remove the wrapping <p> tags if present, we'll add them back later if needed
+            if result_html.startswith('<p>') and result_html.endswith('</p>'):
+                result_html = result_html[3:-4]
+            logger.info(f"[Structured Links] Answer_Text converted with formatting: '{result_html[:100]}...'")
+        else:
+            logger.info(f"[Structured Links] Using Answer_Text column as base (no formatting in original): '{answer_text_value[:50]}...'")
+            result_html = answer_text_value
         used_answer_text = True
     elif has_html_formatting:
         # Use the formatted HTML from Excel (preserves formatting like bold, italic, etc.)

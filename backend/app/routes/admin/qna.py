@@ -509,19 +509,38 @@ def _parse_excel_batch_rows(batch_df, batch_num, total_batches, question_col, an
             
             # Get default answer text from pandas
             default_answer = str(row[answer_col]).strip() if pd.notna(row[answer_col]) else ""
-            
+
             # Convert Excel cell formatting to HTML
             if answer_cell:
                 answer_html = _convert_excel_cell_to_html(answer_cell, default_answer, worksheet=worksheet, cell_coord=cell_coord, excel_data=None)
             else:
                 answer_html = f"<p>{default_answer}</p>" if default_answer else ""
-            
+
             # Skip if answer is empty
             if not answer_html or answer_html == "<p></p>":
                 continue
-            
+
+            # Get Answer_Text cell (if exists) for structured link processing
+            answer_text_cell = None
+            answer_text_col_idx = None
+            for col_idx, col in enumerate(batch_df.columns):
+                col_lower = str(col).strip().lower()
+                if col_lower in ['answer_text', 'answer text']:
+                    answer_text_col_idx = col_idx
+                    break
+
+            if answer_text_col_idx is not None and excel_row_num <= worksheet.max_row:
+                answer_text_col_letter = get_column_letter(answer_text_col_idx + 1)
+                answer_text_cell_coord = f"{answer_text_col_letter}{excel_row_num}"
+                try:
+                    answer_text_cell = worksheet[answer_text_cell_coord]
+                except Exception:
+                    pass
+
             # Process structured link columns
-            answer_html = _process_structured_links(answer_html, row, list(batch_df.columns))
+            answer_html = _process_structured_links(answer_html, row, list(batch_df.columns),
+                                                    answer_text_cell=answer_text_cell,
+                                                    worksheet=worksheet)
             
             # Normalize question for duplicate checking
             question_normalized = question.lower().strip()
