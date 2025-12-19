@@ -1512,3 +1512,49 @@ async def get_bulk_upload_status(
         "filename": job.get("filename"),
         "language": job.get("language")
     }
+
+
+@router.post("/admin/qna/sync")
+async def sync_qna_project(
+    language: str = Query("en", description="Language: en or ja"),
+    _: str = Depends(super_guard),
+):
+    """
+    Deploy/sync the Azure QnA project to production.
+    
+    This endpoint calls deploy_project to deploy the project to Azure,
+    making any changes available for querying.
+    """
+    project_name = AZURE_QNA_PROJECT_EN if language.lower() == "en" else AZURE_QNA_PROJECT_JP
+    
+    if not project_name:
+        raise HTTPException(status_code=400, detail=f"Azure QnA project not configured for language: {language}")
+    
+    logger.info(f"[Admin QnA] Syncing/deploying project: {project_name} for language: {language}")
+    
+    try:
+        result = deploy_project(project_name=project_name, deployment_name="production")
+        
+        if "error" in result:
+            error_msg = result.get("error", "Unknown error")
+            error_details = result.get("details", "")
+            logger.error(f"[Admin QnA] Sync failed: {error_msg}, details: {error_details}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"{error_msg}. {error_details[:200]}" if error_details else error_msg
+            )
+        
+        logger.info(f"[Admin QnA] Project synced successfully: {project_name}")
+        return {
+            "ok": True,
+            "status": "deployed",
+            "message": f"Project '{project_name}' deployed successfully",
+            "deployment_name": result.get("deployment_name", "production"),
+            "async": result.get("async", False)
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception(f"[Admin QnA] Unexpected error during sync: {exc}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(exc)}")

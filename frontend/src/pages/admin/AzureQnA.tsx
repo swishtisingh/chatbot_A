@@ -1,12 +1,12 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiSearch } from "react-icons/fi";
-import { Pencil, Trash2, Plus, Upload, Download } from "lucide-react";
+import { Pencil, Trash2, Plus, Upload, Download, RefreshCw } from "lucide-react";
 import DataTable from "./components/DataTable";
 import Loader from "./components/Loader";
 import Snackbar from "./components/Snackbar";
 import QnAEditModal from "./components/QnAEditModal";
-import { getQnAs, updateQnA, deleteQnA, addQnA, bulkUploadQnA, getBulkUploadStatus, exportQnA, QnAPair } from "../../services/adminDashboardService";
+import { getQnAs, updateQnA, deleteQnA, addQnA, bulkUploadQnA, getBulkUploadStatus, exportQnA, syncQnA, QnAPair } from "../../services/adminDashboardService";
 import { useTranslation } from "@/utils/translations";
 import { getAdminEmail } from "@/utils/sessionStorage";
 import { useAdminLanguage } from "../../contexts/AdminLanguageContext";
@@ -57,6 +57,9 @@ const AzureQnA: React.FC = () => {
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
+  
+  // Sync state
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const adminEmail = getAdminEmail();
   const language = selectedLanguage === "Japanese" ? "ja" : "en";
@@ -182,6 +185,26 @@ const AzureQnA: React.FC = () => {
     } catch (err: any) {
       setIsExporting(false);
       const errorMessage = err.message || t("failedToExportQna") || "Failed to export QnA";
+      setSnackbar({ open: true, message: errorMessage, variant: "error" });
+    }
+  };
+
+  const handleSync = async () => {
+    setIsSyncing(true);
+    try {
+      const result = await syncQnA({
+        language,
+        adminEmail,
+      });
+      setIsSyncing(false);
+      setSnackbar({
+        open: true,
+        message: result.message || t("syncSuccessful") || "QnA project synced successfully",
+        variant: "success",
+      });
+    } catch (err: any) {
+      setIsSyncing(false);
+      const errorMessage = err.message || t("failedToSyncQna") || "Failed to sync QnA project";
       setSnackbar({ open: true, message: errorMessage, variant: "error" });
     }
   };
@@ -665,6 +688,15 @@ const AzureQnA: React.FC = () => {
               <span className="md:hidden">{t("export")}</span>
             </button>
             <button
+              onClick={handleSync}
+              disabled={isSyncing || loading}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-3 sm:px-4 md:px-5 py-2 sm:py-2 md:py-2.5 text-sm hover:opacity-95 whitespace-nowrap flex-shrink-0 w-full sm:w-auto"
+            >
+              <RefreshCw className={`w-4 h-4 flex-shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline">{t("sync") || "Sync"}</span>
+              <span className="md:hidden">{t("sync") || "Sync"}</span>
+            </button>
+            <button
               onClick={handleAdd}
               className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-3 sm:px-4 md:px-5 py-2 sm:py-2 md:py-2.5 text-sm hover:opacity-95 whitespace-nowrap flex-shrink-0 w-full sm:w-auto"
             >
@@ -743,7 +775,8 @@ const AzureQnA: React.FC = () => {
         </div>
       )}
 
-      {loading && !isExporting && <Loader message={t("loading")} fullscreen />}
+      {loading && !isExporting && !isSyncing && <Loader message={t("loading")} fullscreen />}
+      {isSyncing && <Loader message={t("syncingQnAPleaseWait") || "Syncing QnA project to Azure. Please wait..."} fullscreen />}
 
       {/* Export Modal */}
       {isExporting && (

@@ -983,3 +983,37 @@ export async function getBulkUploadStatus(
   
   return await res.json();
 }
+
+export interface SyncQnAParams {
+  language?: string;
+  adminEmail: string;
+}
+
+export interface SyncQnAResponse {
+  ok: boolean;
+  status: string;
+  message: string;
+  deployment_name: string;
+  async: boolean;
+}
+
+export async function syncQnA(params: SyncQnAParams): Promise<SyncQnAResponse> {
+  const { language = 'en', adminEmail } = params;
+  const lang = language === 'ja' ? 'ja' : 'en';
+  const url = `${API_BASE_URL}/admin/qna/sync?language=${lang}`;
+  
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'x-admin-email': adminEmail,
+    },
+  });
+  
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: `Failed to sync QnA: ${res.status}` }));
+    throw new Error(error.detail || `Failed to sync QnA: ${res.status}`);
+  }
+  
+  return await res.json();
+}
