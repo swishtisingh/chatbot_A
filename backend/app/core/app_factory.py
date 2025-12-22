@@ -4,9 +4,16 @@ import os, logging, time, uuid
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from langchain_openai import AzureOpenAIEmbeddings
+# Import Azure OpenAI/Search modules conditionally to handle missing dependencies
+try:
+    from langchain_openai import AzureOpenAIEmbeddings
+    from langchain_community.vectorstores import AzureSearch
+    AZURE_LIBS_AVAILABLE = True
+except ImportError:
+    AZURE_LIBS_AVAILABLE = False
+    # Logger will be initialized later, just set flag for now
+
 from app.services.suggest import index as suggest_index
-from langchain_community.vectorstores import AzureSearch
 
 from app.routes.sessions import router as sessions_router
 from app.routes.system import router as system_router
@@ -66,6 +73,10 @@ def _truncate(obj, maxlen=1200):
     return s if len(s) <= maxlen else s[:maxlen] + f"... <truncated {len(s)-maxlen} chars>"
 
 
+# Initialize Azure OpenAI and Azure Search (optional - only if credentials are provided)
+embeddings = None
+vector_store = None
+
 try:
     AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
     AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
@@ -78,8 +89,8 @@ try:
     AZURE_SEARCH_KEY = os.getenv("AZURE_AI_SEARCH_KEY")
     AZURE_INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME")
 
-    embeddings = vector_store = None
-    if all(
+    # Only initialize if libraries are available AND all required credentials are present
+    if AZURE_LIBS_AVAILABLE and all(
         [
             AZURE_OPENAI_ENDPOINT,
             AZURE_OPENAI_API_KEY,
@@ -106,20 +117,22 @@ try:
                 azure_search_key=AZURE_SEARCH_KEY,
             )
             logger.info("Azure Search vector store initialized successfully.")
-        except Exception:
+        except Exception as e:
             logger.warning(
-                "Failed to initialize Azure Search vector store; continuing without it.",
+                f"Failed to initialize Azure Search vector store; continuing without it. Error: {str(e)[:200]}",
                 exc_info=True,
             )
             embeddings = None
             vector_store = None
+    elif not AZURE_LIBS_AVAILABLE:
+        logger.info("Azure OpenAI/Search libraries not available. Skipping vector store initialization.")
     else:
-        logger.warning(
-            "Azure Search/OpenAI credentials missing. Skipping vector store initialization."
+        logger.info(
+            "Azure Search/OpenAI credentials missing or incomplete. Skipping vector store initialization."
         )
-except Exception:
+except Exception as e:
     logger.warning(
-        "Unexpected error during Azure Search setup; continuing without vector store.",
+        f"Unexpected error during Azure Search setup; continuing without vector store. Error: {str(e)[:200]}",
         exc_info=True,
     )
     embeddings = None
