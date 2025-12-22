@@ -2251,6 +2251,31 @@ def add_qna(
             logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: Missing or invalid answer")
             return {"error": "Answer is required and must be a string"}
 
+        # Check for duplicate questions before adding
+        logger.info(f"[Azure QnA] Checking for duplicate questions...")
+        question_map = _build_question_to_qna_map(project_name)
+        
+        duplicate_questions = []
+        for question in questions:
+            if question:
+                normalized = question.lower().strip()
+                if normalized in question_map:
+                    existing_qna = question_map[normalized]
+                    existing_id = existing_qna.get("id", "Unknown")
+                    duplicate_questions.append({
+                        "question": question,
+                        "existing_qna_id": existing_id
+                    })
+        
+        if duplicate_questions:
+            error_msg = "Duplicate question already exists in qna"
+            elapsed_time = time.time() - start_time
+            logger.warning(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: {error_msg}")
+            return {
+                "error": error_msg,
+                "duplicate_questions": duplicate_questions
+            }
+
         # Add hardcoded prefix to answer
         answer = _add_answer_prefix(answer)
 

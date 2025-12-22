@@ -68,7 +68,18 @@ const AzureQnA: React.FC = () => {
   const parseErrorMessage = (error: any, defaultMessage: string = t("invalidInput")): string => {
     if (!error) return defaultMessage;
     
-    const errorMessage = error.message || error.toString() || "";
+    let errorMessage = error.message || error.toString() || "";
+    
+    // Extract main error message before "Details:" if present (for duplicate errors, etc.)
+    if (errorMessage.includes("Details:")) {
+      const detailsIndex = errorMessage.indexOf("Details:");
+      // Keep the main message before "Details:" - it's usually user-friendly
+      const mainMessage = errorMessage.substring(0, detailsIndex).trim();
+      // Only use main message if it's meaningful (not just "error" or empty)
+      if (mainMessage && mainMessage.length > 10 && !mainMessage.toLowerCase().endsWith("error")) {
+        errorMessage = mainMessage;
+      }
+    }
     
     // Check for network errors first
     const errorLower = errorMessage.toLowerCase();
@@ -82,6 +93,11 @@ const AzureQnA: React.FC = () => {
         errorLower.includes("max retries exceeded") ||
         errorLower.includes("urllib3.connection")) {
       return t("networkError");
+    }
+    
+    // Check for duplicate question errors - show them as-is (they're user-friendly)
+    if (errorLower.includes("duplicate") && errorLower.includes("question")) {
+      return errorMessage; // Return the full duplicate error message
     }
     
     // Check for common validation errors and provide user-friendly messages
@@ -102,8 +118,9 @@ const AzureQnA: React.FC = () => {
     }
     
     // If error message is too technical or contains status codes, show a generic message
+    // But don't filter out duplicate errors (already handled above)
     if (errorMessage.includes("400") || errorMessage.includes("Invalid input") || 
-        errorMessage.includes("Details:") || errorMessage.includes("error")) {
+        errorMessage.includes("error")) {
       return t("invalidInput");
     }
     
