@@ -2005,14 +2005,20 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         
         # Filter out system metadata keys that Azure rejects:
         # - system_metadata_* (Azure rejects these)
-        # - lastModified (internal timestamp, not for filtering)
+        # - lastModified/lastmodified (internal timestamp, not for filtering) - case-insensitive
         # - base64_encoded (internal flag, not for filtering)
         # Azure QnA metadata is ONLY for search/filtering, not for internal logic
         filtered_metadata = {
             k: v for k, v in final_metadata.items() 
             if not k.startswith('system_metadata_') 
-            and k not in ['lastModified', 'base64_encoded']
+            and k.lower() not in ['lastmodified', 'base64_encoded']
         }
+        
+        # Log if any system metadata was filtered out
+        filtered_keys = set(final_metadata.keys()) - set(filtered_metadata.keys())
+        if filtered_keys:
+            logger.debug(f"[Azure QnA] Filtered out system metadata keys: {filtered_keys}")
+        
         final_metadata = filtered_metadata
         
         # Truncate all metadata values to 500 characters (Azure QnA limit)
@@ -2245,6 +2251,31 @@ def add_qna(
             logger.info(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: Missing or invalid answer")
             return {"error": "Answer is required and must be a string"}
 
+        # Check for duplicate questions before adding
+        logger.info(f"[Azure QnA] Checking for duplicate questions...")
+        question_map = _build_question_to_qna_map(project_name)
+        
+        duplicate_questions = []
+        for question in questions:
+            if question:
+                normalized = question.lower().strip()
+                if normalized in question_map:
+                    existing_qna = question_map[normalized]
+                    existing_id = existing_qna.get("id", "Unknown")
+                    duplicate_questions.append({
+                        "question": question,
+                        "existing_qna_id": existing_id
+                    })
+        
+        if duplicate_questions:
+            error_msg = "Duplicate question already exists in qna"
+            elapsed_time = time.time() - start_time
+            logger.warning(f"[Azure QnA] ADD API failed in {elapsed_time:.3f}s: {error_msg}")
+            return {
+                "error": error_msg,
+                "duplicate_questions": duplicate_questions
+            }
+
         # Add hardcoded prefix to answer
         answer = _add_answer_prefix(answer)
 
@@ -2265,14 +2296,19 @@ def add_qna(
         
         # Filter out system metadata keys that Azure rejects:
         # - system_metadata_* (Azure rejects these)
-        # - lastModified (internal timestamp, not for filtering)
+        # - lastModified/lastmodified (internal timestamp, not for filtering) - case-insensitive
         # - base64_encoded (internal flag, not for filtering)
         # Azure QnA metadata is ONLY for search/filtering, not for internal logic
         filtered_metadata = {
             k: v for k, v in incoming_metadata.items() 
             if not k.startswith('system_metadata_') 
-            and k not in ['lastModified', 'base64_encoded']
+            and k.lower() not in ['lastmodified', 'base64_encoded']
         }
+        
+        # Log if any system metadata was filtered out
+        filtered_keys = set(incoming_metadata.keys()) - set(filtered_metadata.keys())
+        if filtered_keys:
+            logger.debug(f"[Azure QnA] Filtered out system metadata keys: {filtered_keys}")
         
         # Truncate and sanitize all metadata values to 500 characters (Azure QnA limit)
         # Filter out empty values (Azure may reject them)
