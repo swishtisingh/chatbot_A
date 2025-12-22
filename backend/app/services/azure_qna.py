@@ -2005,14 +2005,20 @@ def update_qna(project_name: str, qna_id: str, questions: Optional[List[str]] = 
         
         # Filter out system metadata keys that Azure rejects:
         # - system_metadata_* (Azure rejects these)
-        # - lastModified (internal timestamp, not for filtering)
+        # - lastModified/lastmodified (internal timestamp, not for filtering) - case-insensitive
         # - base64_encoded (internal flag, not for filtering)
         # Azure QnA metadata is ONLY for search/filtering, not for internal logic
         filtered_metadata = {
             k: v for k, v in final_metadata.items() 
             if not k.startswith('system_metadata_') 
-            and k not in ['lastModified', 'base64_encoded']
+            and k.lower() not in ['lastmodified', 'base64_encoded']
         }
+        
+        # Log if any system metadata was filtered out
+        filtered_keys = set(final_metadata.keys()) - set(filtered_metadata.keys())
+        if filtered_keys:
+            logger.debug(f"[Azure QnA] Filtered out system metadata keys: {filtered_keys}")
+        
         final_metadata = filtered_metadata
         
         # Truncate all metadata values to 500 characters (Azure QnA limit)
@@ -2265,14 +2271,19 @@ def add_qna(
         
         # Filter out system metadata keys that Azure rejects:
         # - system_metadata_* (Azure rejects these)
-        # - lastModified (internal timestamp, not for filtering)
+        # - lastModified/lastmodified (internal timestamp, not for filtering) - case-insensitive
         # - base64_encoded (internal flag, not for filtering)
         # Azure QnA metadata is ONLY for search/filtering, not for internal logic
         filtered_metadata = {
             k: v for k, v in incoming_metadata.items() 
             if not k.startswith('system_metadata_') 
-            and k not in ['lastModified', 'base64_encoded']
+            and k.lower() not in ['lastmodified', 'base64_encoded']
         }
+        
+        # Log if any system metadata was filtered out
+        filtered_keys = set(incoming_metadata.keys()) - set(filtered_metadata.keys())
+        if filtered_keys:
+            logger.debug(f"[Azure QnA] Filtered out system metadata keys: {filtered_keys}")
         
         # Truncate and sanitize all metadata values to 500 characters (Azure QnA limit)
         # Filter out empty values (Azure may reject them)

@@ -1003,8 +1003,21 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                     answer = _add_answer_prefix(answer)
                 
                 update_metadata = qna.get("metadata", {})
+                
+                # Filter out system metadata keys that Azure rejects (case-insensitive)
+                # - system_metadata_* (Azure rejects these)
+                # - lastModified/lastmodified (internal timestamp, not for filtering) - case-insensitive
+                # - base64_encoded (internal flag, not for filtering)
+                # - Tracking metadata fields starting with _ (internal use only)
+                filtered_update_metadata = {
+                    k: v for k, v in update_metadata.items() 
+                    if not k.startswith('system_metadata_') 
+                    and not k.startswith('_')  # Remove tracking fields like _row_number, _question_preview, etc.
+                    and k.lower() not in ['lastmodified', 'base64_encoded']
+                }
+                
                 truncated_update_metadata = {}
-                for key, value in update_metadata.items():
+                for key, value in filtered_update_metadata.items():
                     truncated_update_metadata[key] = _truncate_metadata_value(value, max_length=500)
                 
                 update_value = {
@@ -1012,12 +1025,11 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                     "answer": answer,
                     "questions": qna.get("questions"),
                     "source": qna.get("source", "Editorial"),
-                    "metadata": truncated_update_metadata
                 }
                 
-                if "metadata" not in update_value or update_value["metadata"] is None:
-                    update_value["metadata"] = {}
-                update_value["metadata"]["lastModified"] = str(int(time.time() * 1000))
+                # Only include metadata if there are user-provided entries (not empty)
+                if truncated_update_metadata:
+                    update_value["metadata"] = truncated_update_metadata
                 
                 payload.append({"op": "replace", "value": update_value})
             
@@ -1148,16 +1160,32 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                     answer = _add_answer_prefix(answer)
                 
                 add_metadata = qna.get("metadata", {})
+                
+                # Filter out system metadata keys that Azure rejects (case-insensitive)
+                # - system_metadata_* (Azure rejects these)
+                # - lastModified/lastmodified (internal timestamp, not for filtering) - case-insensitive
+                # - base64_encoded (internal flag, not for filtering)
+                # - Tracking metadata fields starting with _ (internal use only)
+                filtered_add_metadata = {
+                    k: v for k, v in add_metadata.items() 
+                    if not k.startswith('system_metadata_') 
+                    and not k.startswith('_')  # Remove tracking fields like _row_number, _question_preview, etc.
+                    and k.lower() not in ['lastmodified', 'base64_encoded']
+                }
+                
                 truncated_add_metadata = {}
-                for key, value in add_metadata.items():
+                for key, value in filtered_add_metadata.items():
                     truncated_add_metadata[key] = _truncate_metadata_value(value, max_length=500)
                 
                 add_value = {
                     "answer": answer,
                     "questions": qna.get("questions"),
                     "source": qna.get("source", "Editorial"),
-                    "metadata": truncated_add_metadata
                 }
+                
+                # Only include metadata if there are user-provided entries (not empty)
+                if truncated_add_metadata:
+                    add_value["metadata"] = truncated_add_metadata
                 payload.append({"op": "add", "value": add_value})
             
             if not payload:

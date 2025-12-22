@@ -867,31 +867,12 @@ const AzureQnA: React.FC = () => {
                         <span className="text-green-600 font-semibold">✓ {t("successfulRecords")}:</span>
                         <span className="font-bold text-green-700">{uploadResult.uploaded || uploadResult.validRows || 0}</span>
                       </div>
-                      {(uploadResult.failed && uploadResult.failed > 0) || (uploadResult.failedQnas && uploadResult.failedQnas.length > 0) || (uploadResult.errors && uploadResult.errors.length > 0) || (uploadResult.totalRows && uploadResult.totalRows > (uploadResult.uploaded || uploadResult.validRows || 0)) ? (
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-red-600 font-semibold">✗ {t("failedRecords")}:</span>
-                            <span className="font-bold text-red-700">
-                              {uploadResult.failed || uploadResult.failedQnas?.length || ((uploadResult.totalRows || 0) - (uploadResult.uploaded || uploadResult.validRows || 0))}
-                            </span>
-                          </div>
-                          {uploadResult.failedQnas && uploadResult.failedQnas.length > 0 && (
-                            <div className="mt-2 p-3 bg-red-50 border border-red-200 rounded-md max-h-60 overflow-y-auto">
-                              <p className="text-xs font-semibold text-red-800 mb-2">{t("failedQuestions")}:</p>
-                              <ul className="list-disc list-inside space-y-1 text-xs text-red-700">
-                                {uploadResult.failedQnas.map((failedQna: any, idx: number) => (
-                                  <li key={idx} className="break-words">
-                                    <span className="font-medium">"{failedQna.question || 'Unknown question'}"</span>
-                                    {failedQna.error && (
-                                      <span className="text-red-600 text-xs ml-1">({failedQna.error.substring(0, 100)}{failedQna.error.length > 100 ? '...' : ''})</span>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
+                      {uploadResult.duplicatesSkipped && uploadResult.duplicatesSkipped > 0 && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-orange-600 font-semibold">⚠ {t("duplicateRecords")}:</span>
+                          <span className="font-bold text-orange-700">{uploadResult.duplicatesSkipped}</span>
                         </div>
-                      ) : null}
+                      )}
                       {uploadResult.deployment_warning && (
                         <p className="text-yellow-600 text-xs bg-yellow-50 p-2 rounded"><strong>{t("warning")}:</strong> {uploadResult.deployment_warning}</p>
                       )}
