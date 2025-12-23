@@ -1,6 +1,6 @@
 import React from "react";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { useSafeNavigate } from "@/components/SafeNavLink";
 import { getAllMessages, exportMessages, exportFailedMessagesBySession, Message } from "../../services/adminDashboardService";
 import Loader from "./components/Loader";
@@ -23,12 +23,22 @@ export default function ConversationDetail() {
   const [statusFilter, setStatusFilter] = useState<'success' | 'failed' | 'all' |undefined>('all');
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
+  const location = useLocation();
 
   // Get admin email from sessionStorage
   const adminEmail = getAdminEmail();
   const { selectedLanguage } = useAdminLanguage();
   const { t } = useTranslation(selectedLanguage);
   const langCode = selectedLanguage === "Japanese" ? "ja" : "en";
+  const titleFromState = (location.state as { title?: string } | null)?.title;
+  const storedTitle = chatId ? sessionStorage.getItem(`conversationTitle_${chatId}`) : "";
+  const chatTitle = (titleFromState || storedTitle || "").toString().trim();
+  const safeChatTitle = chatTitle
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const filePrefix = safeChatTitle ? `${safeChatTitle}_` : "";
 
   // Render helper to enhance and safely display HTML or plain text content from bot
   const processHtml = (raw: string) => {
@@ -500,7 +510,12 @@ export default function ConversationDetail() {
                       setExportDropdownOpen(false);
                       setLoading(true);
                       try {
-                        await exportMessages({ session_id: String(chatId), adminEmail: adminEmail, lang: langCode });
+                        await exportMessages({
+                          session_id: String(chatId),
+                          adminEmail: adminEmail,
+                          lang: langCode,
+                          fileName: `${filePrefix}messages_export.xlsx`,
+                        });
                       } finally {
                         setLoading(false);
                       }
@@ -516,7 +531,12 @@ export default function ConversationDetail() {
                       setExportDropdownOpen(false);
                       setLoading(true);
                       try {
-                        await exportFailedMessagesBySession({ session_id: String(chatId), adminEmail: adminEmail, lang: langCode });
+                        await exportFailedMessagesBySession({
+                          session_id: String(chatId),
+                          adminEmail: adminEmail,
+                          lang: langCode,
+                          fileName: `${filePrefix}failed_messages_export.xlsx`,
+                        });
                       } finally {
                         setLoading(false);
                       }

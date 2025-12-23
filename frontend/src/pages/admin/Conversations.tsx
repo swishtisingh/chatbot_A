@@ -115,10 +115,13 @@ export default function Conversations() {
       header: t("chatTitle"),
       width: "min-w-[200px]",
       render: (row: any) => (
-        <button
+          <button
           className="text-left text-blue-600 hover:text-blue-800 no-underline font-medium"
-          onClick={() => navigate(`/admin/conversations/${row.id}`)}
-        >
+          onClick={() => {
+            sessionStorage.setItem(`conversationTitle_${row.id}`, row.title || "");
+            navigate(`/admin/conversations/${row.id}`, { state: { title: row.title } });
+          }}
+          >
           {/* {console.log(row)} */}
           {row.title}
         </button>
