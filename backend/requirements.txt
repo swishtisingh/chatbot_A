@@ -1,0 +1,91 @@
+﻿# --- Core web stack (pin only where needed) ---
+fastapi==0.115.0
+starlette>=0.37.2,<0.39.0   # required by FastAPI 0.115.x
+uvicorn
+# --- OpenAI + LangChain (need compatible versions) ---
+openai>=1.104.2,<2
+langchain-openai>=0.3.30,<1
+langchain_community>=0.3.0,<1
+# --- Azure Search SDKs (no strict pin needed) ---
+azure-identity
+azure-search-documents
+azure-common
+# --- Scientific/utility (NumPy needs a Py3.13-friendly wheel) ---
+numpy>=2.1,<3
+pillow
+orjson
+ujson
+tiktoken
+# --- HTTP stack ---
+httpx
+httpcore
+httpx-sse
+requests
+requests-toolbelt
+urllib3
+websockets
+httptools
+h11
+sniffio
+idna
+charset-normalizer
+yarl
+frozenlist
+multidict
+# --- Data / parsing / PDFs ---
+pdfminer.six
+pdfplumber
+PyPDF2
+pypdfium2
+PyYAML
+regex
+Markdown
+mdurl
+MarkupSafe
+Pygments
+beautifulsoup4
+langdetect
+# --- Databases / SQL ---
+SQLAlchemy
+PyMySQL
+mysql-connector-python
+greenlet
+# --- Config / typing / misc ---
+python-dotenv
+python-multipart
+pydantic
+pydantic-core
+pydantic-settings
+typing_extensions
+typing-inspect
+typing-inspection
+packaging
+colorama
+click
+six
+shellingham
+distro
+attrs
+dataclasses-json
+jsonpatch
+jsonpointer
+isodate
+propcache
+tenacity
+tqdm
+watchfiles
+Whoosh
+zstandard
+jiter
+langsmith
+xlsxwriter
+pandas
+openpyxl
+rapidfuzz
+email-validator
+alembic
+pyodbc
+sqlalchemy[sqlcipher]
+
+azure-storage-blob>=12.0.0
+aiofiles

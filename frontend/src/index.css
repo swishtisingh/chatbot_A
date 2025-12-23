@@ -1,0 +1,270 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* HR Bot Design System - Professional chat interface */
+
+@layer base {
+  :root {
+    --font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    /* Base colors */
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+
+    /* HR Bot brand colors - Teal theme */
+    --primary: 188 85% 35%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 188 85% 45%;
+    --primary-muted: 188 45% 85%;
+
+    /* Chat interface colors */
+    --chat-bg: 0 0% 98%;
+    --chat-input: 0 0% 100%;
+    --chat-border: 220 13% 91%;
+    --chat-hover: 188 45% 95%;
+
+    /* Sidebar colors */
+    --sidebar-bg: 0 0% 98%;
+    --sidebar-hover: 188 25% 92%;
+    --sidebar-active: 188 45% 88%;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-accent: 188 25% 92%;
+
+    /* Cards and surfaces */
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --card-border: 220 13% 91%;
+
+    /* Text colors */
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+
+    /* Interactive elements */
+    --accent: 188 45% 88%;
+    --accent-foreground: 188 85% 25%;
+    --border: 220 13% 91%;
+    --input: 0 0% 100%;
+    --ring: 188 85% 35%;
+
+    /* Animations and transitions */
+    --transition-smooth: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    --shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    --shadow-medium: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+
+    --radius: 0.75rem;
+
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --primary: 188 85% 45%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --primary-light: 188 85% 55%;
+    --primary-muted: 188 25% 25%;
+    --chat-bg: 222.2 84% 4.9%;
+    --chat-input: 217.2 32.6% 17.5%;
+    --chat-border: 217.2 32.6% 17.5%;
+    --chat-hover: 188 25% 15%;
+    --sidebar-bg: 217.2 32.6% 17.5%;
+    --sidebar-hover: 188 25% 20%;
+    --sidebar-active: 188 25% 25%;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --card-border: 217.2 32.6% 17.5%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  }
+}
+
+@layer utilities {
+  .bg-sidebar-background {
+    background-color: #C7F5FF;
+    border-left: 2px solid #014554;
+  }
+  
+  .bg-sidebar-accent {
+    background-color: hsl(var(--sidebar-accent));
+  }
+  
+  .hover\:bg-sidebar-accent:hover {
+    background-color: hsl(var(--sidebar-accent));
+  }
+
+  /* hide scrollbars while keeping element scrollable */
+  .scrollbar-hide {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none; /* Safari and Chrome */
+  }
+}
+
+/* Safe area helpers for iOS devices (home indicator / notch) */
+/* Use on the element that should avoid the bottom system inset (e.g., main content) */
+.safe-area-bottom {
+  /* Preserve existing padding (p-6 => 1.5rem) and add the safe-area inset when available */
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  /* legacy iOS */
+  padding-bottom: calc(1.5rem + constant(safe-area-inset-bottom));
+  /* fallback for browsers without env/constant support */
+  padding-bottom: 1.5rem;
+}
+
+/* Increase base bottom padding on small screens (<= 640px) */
+/* @media (max-width: 640px) {
+  .safe-area-bottom {
+    padding-bottom: 6rem;
+  }
+} */
+
+
+.userResponseHRChat {
+  justify-content: end !important;
+}
+
+/* Styles for HTML content in chat messages */
+.message-html-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+  border: 1px solid #d1d5db;
+  background-color: #ffffff;
+}
+
+.message-html-content table td,
+.message-html-content table th {
+  border: 1px solid #d1d5db;
+  padding: 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.message-html-content table th {
+  background-color: #f3f4f6;
+  font-weight: 600;
+  color: #374151;
+}
+
+.message-html-content table tbody tr:nth-child(even) {
+  background-color: #f9fafb;
+}
+
+.message-html-content table tbody tr:hover {
+  background-color: #f3f4f6;
+}
+
+.message-html-content p {
+  margin: 0.5rem 0;
+}
+
+.message-html-content b,
+.message-html-content strong {
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.message-html-content a {
+  color: #014554;
+  text-decoration: underline;
+}
+
+.message-html-content a:hover {
+  color: #026071;
+}
+/* Normalize iOS select field appearance */
+select {
+  -webkit-appearance: none; /* Removes iOS native dropdown look */
+  -moz-appearance: none;
+  appearance: none;
+  background-color: #fff; /* White background */
+  border: 1px solid #ccc; /* Clean border */
+  border-radius: 6px;
+  padding: 10px 12px;
+  width: 100%;
+  font-size: 16px;
+  color: #333;
+  box-shadow: none;
+}
+
+/* Optional: add a custom dropdown arrow */
+select {
+  background-image: url("data:image/svg+xml;utf8,<svg fill='gray' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+}
+
+/* Make sure parent container doesn’t restrict its size */
+select:focus {
+  outline: none;
+  border-color: #0d9488; /* Teal accent (optional) */
+}
+
+/* Reset iOS default calendar input styles */
+input[type="date"] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-color: #fff;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 10px 12px;
+  width: 100%;
+  font-size: 16px;
+  color: #333;
+  box-shadow: none;
+}
+
+/* Adjust focus style */
+input[type="date"]:focus {
+  outline: none;
+  border-color: #0d9488; /* optional accent */
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
+}
+
+/* Hide TinyMCE link dialog target selector - links always open in new window */
+.tox-dialog .tox-form__group:has([name="target"]),
+.tox-dialog .tox-form__group:has(#target),
+.tox-dialog select[name="target"],
+.tox-dialog #target,
+.tox-dialog [data-name="target"],
+.tox-dialog [data-alloy-name="target"] {
+  display: none !important;
+}

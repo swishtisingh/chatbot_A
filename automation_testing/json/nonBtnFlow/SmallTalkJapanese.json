@@ -1,0 +1,3613 @@
+[
+    {
+        "name": "SmallTalk_jp147",
+        "exampleSentences": [
+            "オラ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp141",
+        "exampleSentences": [
+            "あなたの限界を知りたい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp80",
+        "exampleSentences": [
+            "相棒"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp20",
+        "exampleSentences": [
+            "ヘルプ！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp24",
+        "exampleSentences": [
+            "明確じゃない"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp12",
+        "exampleSentences": [
+            "自己紹介"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp154",
+        "exampleSentences": [
+            "よくできた"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp106",
+        "exampleSentences": [
+            "調子はどう？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp77",
+        "exampleSentences": [
+            "このところどう？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp79",
+        "exampleSentences": [
+            "どうやって使えばいい？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp62",
+        "exampleSentences": [
+            "質問ありません"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！画面左上のリンクからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp139",
+        "exampleSentences": [
+            "？？？？？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp36",
+        "exampleSentences": [
+            "聞いてくれてありがとう"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp38",
+        "exampleSentences": [
+            "こんばんは"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp43",
+        "exampleSentences": [
+            "話せる？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp92",
+        "exampleSentences": [
+            "該当データなし"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp78",
+        "exampleSentences": [
+            "どうも"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp51",
+        "exampleSentences": [
+            "おはようございます"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp138",
+        "exampleSentences": [
+            "ヘイ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp85",
+        "exampleSentences": [
+            "yes"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp83",
+        "exampleSentences": [
+            "どういう意味？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp101",
+        "exampleSentences": [
+            "とっても助かってる"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp6",
+        "exampleSentences": [
+            "じゃあね"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp120",
+        "exampleSentences": [
+            "元気？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp134",
+        "exampleSentences": [
+            "？？？？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp133",
+        "exampleSentences": [
+            "完了します"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp17",
+        "exampleSentences": [
+            "あなたについて教えて"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp152",
+        "exampleSentences": [
+            "助けが必要"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp114",
+        "exampleSentences": [
+            "よく分かりました"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp125",
+        "exampleSentences": [
+            "いいよ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp94",
+        "exampleSentences": [
+            "資料"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp21",
+        "exampleSentences": [
+            "自己紹介して下さい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp142",
+        "exampleSentences": [
+            "はい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp26",
+        "exampleSentences": [
+            "使えない"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp18",
+        "exampleSentences": [
+            "助かったよ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp2",
+        "exampleSentences": [
+            "キャンセル"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp145",
+        "exampleSentences": [
+            "あなたの能力を知りたい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp124",
+        "exampleSentences": [
+            "ありがとう、助かりました"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp140",
+        "exampleSentences": [
+            "よくできました"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp104",
+        "exampleSentences": [
+            "終わりにしたい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp15",
+        "exampleSentences": [
+            "素晴らしい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp47",
+        "exampleSentences": [
+            "わかったよ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp50",
+        "exampleSentences": [
+            "あなたの事を教えて下さい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp110",
+        "exampleSentences": [
+            "ヨッ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp54",
+        "exampleSentences": [
+            "おはよう"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp86",
+        "exampleSentences": [
+            "さよなら"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp96",
+        "exampleSentences": [
+            "バイ！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp137",
+        "exampleSentences": [
+            "help"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp19",
+        "exampleSentences": [
+            "ヘルプ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp42",
+        "exampleSentences": [
+            "終了します"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp75",
+        "exampleSentences": [
+            "？？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp127",
+        "exampleSentences": [
+            "助けて下さい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp90",
+        "exampleSentences": [
+            "良い一日を"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp89",
+        "exampleSentences": [
+            "自己紹介して"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp34",
+        "exampleSentences": [
+            "各種申請書"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp129",
+        "exampleSentences": [
+            "助かりました"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp68",
+        "exampleSentences": [
+            "申請書"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp112",
+        "exampleSentences": [
+            "ヘイ！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp64",
+        "exampleSentences": [
+            "終了"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp116",
+        "exampleSentences": [
+            "了解です"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！画面左上のリンクからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp60",
+        "exampleSentences": [
+            "助けが必要です"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp121",
+        "exampleSentences": [
+            "お話できて嬉しかった"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp53",
+        "exampleSentences": [
+            "テスト"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp150",
+        "exampleSentences": [
+            "なぜですか？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp30",
+        "exampleSentences": [
+            "ありがとう！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp29",
+        "exampleSentences": [
+            "お願いします"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp157",
+        "exampleSentences": [
+            "該当データはないです"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp93",
+        "exampleSentences": [
+            "理解して"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp52",
+        "exampleSentences": [
+            "あなたについて知りたい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp88",
+        "exampleSentences": [
+            "終わり"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp76",
+        "exampleSentences": [
+            "お陰様です"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp81",
+        "exampleSentences": [
+            "終わります"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp105",
+        "exampleSentences": [
+            "問い合わせ内容"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp115",
+        "exampleSentences": [
+            "教えて"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp128",
+        "exampleSentences": [
+            "どうやって使うの？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp22",
+        "exampleSentences": [
+            "すごい！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp14",
+        "exampleSentences": [
+            "手伝って"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp25",
+        "exampleSentences": [
+            "お話し出来て光栄です"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp61",
+        "exampleSentences": [
+            "助けて"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp69",
+        "exampleSentences": [
+            "助けてくれてありがとう"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp41",
+        "exampleSentences": [
+            "何かあった？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp49",
+        "exampleSentences": [
+            "またあとで"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp4",
+        "exampleSentences": [
+            "ありがとうございます"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp117",
+        "exampleSentences": [
+            "わからないよ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp67",
+        "exampleSentences": [
+            "どうしてる？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp130",
+        "exampleSentences": [
+            "さようなら"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp74",
+        "exampleSentences": [
+            "またね"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp16",
+        "exampleSentences": [
+            "ハロー！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp72",
+        "exampleSentences": [
+            "聞いてくれる？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp57",
+        "exampleSentences": [
+            "どうもありがとう"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp119",
+        "exampleSentences": [
+            "人事さん"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp144",
+        "exampleSentences": [
+            "わかりました"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp65",
+        "exampleSentences": [
+            "最近どう？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp99",
+        "exampleSentences": [
+            "何言ってるか分からない"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp55",
+        "exampleSentences": [
+            "お元気ですか？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp35",
+        "exampleSentences": [
+            "完了"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp31",
+        "exampleSentences": [
+            "ハイ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp59",
+        "exampleSentences": [
+            "気にしないで"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp87",
+        "exampleSentences": [
+            "つまらない～～"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp44",
+        "exampleSentences": [
+            "君は何"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp155",
+        "exampleSentences": [
+            "いいね"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp132",
+        "exampleSentences": [
+            "ありがとう"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp111",
+        "exampleSentences": [
+            "よくできました"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp48",
+        "exampleSentences": [
+            "グッバイ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp156",
+        "exampleSentences": [
+            "最高"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp63",
+        "exampleSentences": [
+            "終わります"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp56",
+        "exampleSentences": [
+            "何が出来るの？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp97",
+        "exampleSentences": [
+            "わかんない"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp46",
+        "exampleSentences": [
+            "バイ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp151",
+        "exampleSentences": [
+            "どう？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp1",
+        "exampleSentences": [
+            "お陰様で解決しました"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp122",
+        "exampleSentences": [
+            "もちろん"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp58",
+        "exampleSentences": [
+            "楽しかった"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp71",
+        "exampleSentences": [
+            "お話し出来てよかった"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp3",
+        "exampleSentences": [
+            "終わらせなくちゃ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp149",
+        "exampleSentences": [
+            "イエイ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp82",
+        "exampleSentences": [
+            "領収書"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp39",
+        "exampleSentences": [
+            "中断"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp136",
+        "exampleSentences": [
+            "ハイ！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp32",
+        "exampleSentences": [
+            "うまくいってる？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp108",
+        "exampleSentences": [
+            "感謝"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp23",
+        "exampleSentences": [
+            "良い一日を"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp153",
+        "exampleSentences": [
+            "申請が必要か"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp126",
+        "exampleSentences": [
+            "もう行かなきゃ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp9",
+        "exampleSentences": [
+            "わからない"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp107",
+        "exampleSentences": [
+            "かっこいい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp27",
+        "exampleSentences": [
+            "？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp13",
+        "exampleSentences": [
+            "申請書の発行"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "すみません、まだ学習中の為、違う単語で検索頂けますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp113",
+        "exampleSentences": [
+            "助けてもらえますか"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp148",
+        "exampleSentences": [
+            "おめでとう"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！画面左上のリンクからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp146",
+        "exampleSentences": [
+            "どうもありがとう！"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp91",
+        "exampleSentences": [
+            "ちっ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp143",
+        "exampleSentences": [
+            "いい子だね"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp84",
+        "exampleSentences": [
+            "お会い出来て光栄です"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp103",
+        "exampleSentences": [
+            "どういうつもり"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp7",
+        "exampleSentences": [
+            "よくわかりません"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp73",
+        "exampleSentences": [
+            "英語は大丈夫ですか"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "英語のご質問は、画面右上のドロップダウンから言語を切り替えてご利用下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp10",
+        "exampleSentences": [
+            "感謝しています"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp131",
+        "exampleSentences": [
+            "理解できません"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp45",
+        "exampleSentences": [
+            "何者ですか？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp123",
+        "exampleSentences": [
+            "聞いて"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp100",
+        "exampleSentences": [
+            "ハロー"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp66",
+        "exampleSentences": [
+            "何をしてくれるの？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp95",
+        "exampleSentences": [
+            "誰？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは、私は HR Q&amp;A ボット \"人事さん\" です。何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp135",
+        "exampleSentences": [
+            "元気？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp102",
+        "exampleSentences": [
+            "バイバイ"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp109",
+        "exampleSentences": [
+            "教えて下さい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp70",
+        "exampleSentences": [
+            "素敵"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp11",
+        "exampleSentences": [
+            "？？？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp8",
+        "exampleSentences": [
+            "つかえないなー"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp40",
+        "exampleSentences": [
+            "すごい"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！下のメモアイコンからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp33",
+        "exampleSentences": [
+            "どうしてた？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp28",
+        "exampleSentences": [
+            "こんにちは"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp98",
+        "exampleSentences": [
+            "何をすればいいの？"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp5",
+        "exampleSentences": [
+            "混乱しています"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "ご質問に回答する為に、お問い合わせのキーワードを入力して下さい。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp37",
+        "exampleSentences": [
+            "助かった"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "こんにちは！何かご質問がありますか？"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    },
+    {
+        "name": "SmallTalk_jp118",
+        "exampleSentences": [
+            "お疲れ様でした。"
+        ],
+        "rules": [],
+        "tags": [],
+        "condition": "",
+        "disambiguationSentence": "",
+        "childFeatures": false,
+        "biasTowardsParentOrChildIntents": "children",
+        "parent": "",
+        "defaultReply": {
+            "text": [
+                "お話し出来て光栄でした！画面左上のリンクからフィードバックをお願いします。"
+            ],
+            "type": "text"
+        },
+        "entryPoint": "",
+        "isRejectIntent": false,
+        "isDisabled": false,
+        "overrideIntentDefaultRepliesAsExamples": ""
+    }
+]

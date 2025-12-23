@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # Unified HR Chatbot Service (Frontend + Backend)
+  hr-chatbot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hr-chatbot-unified
+    ports:
+      - "3000:80"      # Frontend access
+      - "8000:8000"    # Direct backend access (optional)
+    environment:
+      - NODE_ENV=production
+      - DEFAULT_LANG=en
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend/data:/app/backend/data:ro  # Mount data directory as read-only
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health", "&&", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 45s
+    networks:
+      - hr-chatbot-network
+
+  # Development version with volume mounts
+  hr-chatbot-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hr-chatbot-unified-dev
+    ports:
+      - "3001:80"      # Frontend access
+      - "8001:8000"    # Backend access
+    environment:
+      - NODE_ENV=development
+      - DEFAULT_LANG=en
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend:/app/backend           # Backend source code
+      - ./backend/data:/app/backend/data:ro  # Data directory
+      # Note: Frontend files are built into the image, not mounted
+    restart: unless-stopped
+    profiles:
+      - dev
+    networks:
+      - hr-chatbot-network
+
+networks:
+  hr-chatbot-network:
+    driver: bridge
+    name: hr-chatbot-unified-network
+
+volumes:
+  backend_data:
+    driver: local

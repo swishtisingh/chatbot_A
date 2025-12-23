@@ -1,0 +1,130 @@
+"""
+Usage (run from repo root):
+    # Validate English only
+    python backend/scripts/validate_flow.py --lang en
+
+    # Validate Japanese only
+    python backend/scripts/validate_flow.py --lang jp
+
+    # Validate all available flow_handler_*.py
+    python backend/scripts/validate_flow.py --lang all
+"""
+
+from pathlib import Path
+import argparse, sys, importlib.util
+
+
+def extract_question_text(q_item):
+    """
+    Extract usable question string from different possible formats.
+    """
+    if q_item is None:
+        return ""
+    if isinstance(q_item, str):
+        return q_item.strip()
+    if isinstance(q_item, dict):
+        for k in ("question", "q", "text", "label", "title", "name"):
+            v = q_item.get(k)
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+        # fallback: first non-empty string value
+        for v in q_item.values():
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+        return ""
+    return str(q_item).strip()
+
+
+def validate_flow(lang: str):
+    """
+    Validate a single language flow handler file.
+    """
+    HERE = Path(__file__).resolve().parent
+    flow_file = HERE.parent / "app" / "services" / "flows" / f"{lang}.py"
+
+    print(f"\n[validate_flow] Checking flow_handler_{lang}.py at:", flow_file)
+    if not flow_file.exists():
+        print(f"❌ Could not find {flow_file.name}, skipping.")
+        return
+
+    # dynamic import
+    spec = importlib.util.spec_from_file_location("flow_handler_mod", str(flow_file))
+    flow_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(flow_mod)
+
+    try:
+        ChatFlowHandler = getattr(flow_mod, "ChatFlowHandler")
+    except AttributeError:
+        print(f"❌ {flow_file.name} does not define ChatFlowHandler. Skipping.")
+        return
+
+    handler = ChatFlowHandler()
+
+    cats_ret = handler.get_categories()
+    categories = [btn["label"] for btn in cats_ret.get("buttons", [])]
+
+    total_q = 0
+    matched = 0
+    fuzzy_matches = 0
+    missing = []
+
+    normalize = getattr(flow_mod, "normalize_text", lambda s: str(s).lower().strip())
+
+    for cat in categories:
+        subs_ret = handler.get_subcategories(cat)
+        subcategories = [btn["label"] for btn in subs_ret.get("buttons", [])]
+
+        for sub in subcategories:
+            qdata = handler.get_questions(cat, sub)
+            qlist = [btn["label"] for btn in qdata.get("buttons", [])]
+
+            for q_text in qlist:
+                if not q_text:
+                    continue
+
+                total_q += 1
+                ans_data = handler.get_answer(q_text)
+                matched_key = ans_data.get("question")
+                answer = ans_data.get("answer")
+
+                if not matched_key:
+                    missing.append({"category": cat, "subcategory": sub, "question": q_text})
+                else:
+                    matched += 1
+                    mk_norm = normalize(matched_key)
+                    q_norm = normalize(q_text)
+                    if mk_norm != q_norm and matched_key != q_text:
+                        fuzzy_matches += 1
+
+    print("\nFlow validation results")
+    print("=======================")
+    print(f"Language                : {lang}")
+    print(f"Total questions scanned : {total_q}")
+    print(f"Matched (exact/fuzzy)   : {matched}")
+    print(f" - of which fuzzy       : {fuzzy_matches}")
+    print(f"Missing answers         : {len(missing)}")
+
+    if missing:
+        print("\nList of missing (first 50 shown):")
+        for m in missing[:50]:
+            print(f" - [{m['category']} > {m['subcategory']}] {m['question']}")
+        print(f"\nTip: check the exact Q text in HR_FAQ_{lang}.md "
+            f"or increase fuzzy cutoff in handler.get_answer().")
+    else:
+        print("\n✅ All questions in flow.json have at least one matched answer.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Validate flow handler files.")
+    parser.add_argument("--lang", required=True,
+                        help="Language code (en, jp, etc.) or 'all' to validate all.")
+    args = parser.parse_args()
+
+    if args.lang == "all":
+        HERE = Path(__file__).resolve().parent
+        flows_dir = HERE.parent / "app" / "services" / "flows"
+        for flow_file in sorted(flows_dir.glob("*.py")):
+            lang_code = flow_file.stem
+            validate_flow(lang_code)
+    else:
+        validate_flow(args.lang)

@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  # Production build
+  hr-chatbot-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    environment:
+      - NODE_ENV=production
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - hr-chatbot-network
+
+  # Development environment
+  hr-chatbot-frontend-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "8080:8080"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - VITE_HMR_PORT=8080
+    restart: unless-stopped
+    profiles:
+      - dev
+    networks:
+      - hr-chatbot-network
+
+networks:
+  hr-chatbot-network:
+    driver: bridge
