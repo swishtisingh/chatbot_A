@@ -52,7 +52,8 @@ def run_migrations_offline() -> None:
 
     """
     url = _build_db_url()
-    config.set_main_option("sqlalchemy.url", url)
+    # Escape '%' for configparser interpolation
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -72,7 +73,8 @@ def run_migrations_online() -> None:
 
     """
     url = _build_db_url()
-    config.set_main_option("sqlalchemy.url", url)
+    # Escape '%' for configparser interpolation
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
