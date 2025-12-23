@@ -80,21 +80,28 @@ try:
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s AND table_name='alembic_version'", (db,))
     exists = cur.fetchone()[0] > 0
-    with open("/tmp/alembic_version_exists", "w") as f:
-        f.write("1" if exists else "0")
+    rowcount = 0
+    if exists:
+        cur.execute("SELECT COUNT(*) FROM alembic_version")
+        rowcount = cur.fetchone()[0]
+    with open("/tmp/alembic_version_state", "w") as f:
+        f.write(f"{int(exists)}|{rowcount}")
     cur.close()
     conn.close()
 except Exception:
-    with open("/tmp/alembic_version_exists", "w") as f:
-        f.write("1")
+    with open("/tmp/alembic_version_state", "w") as f:
+        f.write("1|1")
 PY
 
-  if [ -f /tmp/alembic_version_exists ]; then
-    if [ "$(cat /tmp/alembic_version_exists)" = "0" ]; then
+  if [ -f /tmp/alembic_version_state ]; then
+    STATE=$(cat /tmp/alembic_version_state)
+    EXISTS=$(echo "$STATE" | cut -d'|' -f1)
+    ROWS=$(echo "$STATE" | cut -d'|' -f2)
+    if [ "$EXISTS" = "0" ] || [ "$ROWS" = "0" ]; then
         STAMP_HEAD=1
-        echo "alembic_version table missing; will stamp head before upgrade."
+        echo "alembic_version missing or empty; will stamp head before upgrade."
     else
-        echo "alembic_version table found; running standard upgrade."
+        echo "alembic_version table found with entries; running standard upgrade."
     fi
   fi
 
