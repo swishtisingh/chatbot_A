@@ -1,30 +1,42 @@
+import os
 from logging.config import fileConfig
+from urllib.parse import quote_plus
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-
+from sqlalchemy import engine_from_config, pool
 from alembic import context
+
 from app.core.models import Base
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
+# Alembic Config object
 config = context.config
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
+# Logging
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
 
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
+
+def _build_db_url() -> str:
+    """
+    Build SQLAlchemy URL from environment variables.
+    Priority:
+      1) SQLALCHEMY_URL (full URL override)
+      2) MySQL parts: MYSQL_USER, MYSQL_PASS, MYSQL_HOST, MYSQL_PORT, MYSQL_DB
+    """
+    override = os.getenv("SQLALCHEMY_URL")
+    if override:
+        return override
+
+    user = os.getenv("MYSQL_USER", "root")
+    password = os.getenv("MYSQL_PASS", "")
+    host = os.getenv("MYSQL_HOST", "127.0.0.1")
+    port = os.getenv("MYSQL_PORT", "3306")
+    db = os.getenv("MYSQL_DB", "hrchatbot")
+
+    user_enc = quote_plus(user)
+    pw_enc = quote_plus(password)
+    return f"mysql+mysqlconnector://{user_enc}:{pw_enc}@{host}:{port}/{db}"
 
 
 def run_migrations_offline() -> None:
@@ -39,7 +51,9 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
+    url = _build_db_url()
+    # Escape '%' for configparser interpolation
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -58,6 +72,10 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    url = _build_db_url()
+    # Escape '%' for configparser interpolation
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

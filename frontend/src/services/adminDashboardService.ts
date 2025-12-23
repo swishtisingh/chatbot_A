@@ -341,7 +341,7 @@ export async function exportSessions({ adminEmail }: { adminEmail: string }): Pr
   const urlObject = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = urlObject;
-  a.download = 'sessions_export.csv';
+  a.download = 'sessions_export.xlsx';
   a.click();
   URL.revokeObjectURL(urlObject);
 }
@@ -370,7 +370,7 @@ export async function exportSessionsAdmin2({ adminEmail, user_id, lang, from_dat
   a.href = urlObject;
   const disposition = res.headers.get('content-disposition') || '';
   const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
-  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'sessions_export.csv');
+  const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || 'sessions_export.xlsx');
   a.download = resolvedName;
   a.click();
   URL.revokeObjectURL(urlObject);
