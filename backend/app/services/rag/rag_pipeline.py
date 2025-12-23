@@ -37,19 +37,29 @@ CONFIDENCE_THRESHOLD = float(
 )
 
 
-try:
-    llm = AzureChatOpenAI(
-        azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
-        api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-        deployment_name=os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT"),
-        api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-        temperature=0.3,
-        request_timeout=30,
-    )
-    logger.info("✅ Azure OpenAI LLM initialized successfully.")
-except Exception as e:
-    logger.exception("❌ Failed to initialize Azure OpenAI LLM.")
-    raise e
+# Initialize LLM only if all required credentials are available
+llm = None
+AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
+AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
+AZURE_OPENAI_CHAT_DEPLOYMENT = os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")
+AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")
+
+if all([AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_CHAT_DEPLOYMENT, AZURE_OPENAI_API_VERSION]):
+    try:
+        llm = AzureChatOpenAI(
+            azure_endpoint=AZURE_OPENAI_ENDPOINT,
+            api_key=AZURE_OPENAI_API_KEY,
+            deployment_name=AZURE_OPENAI_CHAT_DEPLOYMENT,
+            api_version=AZURE_OPENAI_API_VERSION,
+            temperature=0.3,
+            request_timeout=30,
+        )
+        logger.info("✅ Azure OpenAI LLM initialized successfully.")
+    except Exception as e:
+        logger.warning(f"❌ Failed to initialize Azure OpenAI LLM: {str(e)[:200]}. RAG features will be disabled.")
+        llm = None
+else:
+    logger.info("Azure OpenAI credentials missing. LLM not initialized. RAG features will be disabled.")
 
 
 def _normalize_for_lang(text: str, lang: str) -> str:
@@ -89,6 +99,9 @@ def _smalltalk_response(question: str, lang: str) -> Optional[str]:
     if len(question_stripped) > 100:
         return None
 
+    if llm is None:
+        return None  # Skip smalltalk detection if LLM not available
+    
     try:
         # Use LLM to classify if this is smalltalk and what type
         classification_prompt = f"""
