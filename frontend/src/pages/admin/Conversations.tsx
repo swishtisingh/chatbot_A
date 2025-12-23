@@ -623,15 +623,13 @@ export default function Conversations() {
                       setExportDropdownOpen(false);
                       setLoading(true);
                       try {
-                        const nameParts = [
-                          "conversations",
-                          filters.userId ? `uid_${filters.userId}` : undefined,
-                          filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
-                          filters.fromDate ? `from_${filters.fromDate}` : undefined,
-                          filters.toDate ? `to_${filters.toDate}` : undefined,
-                          langCode,
-                        ].filter(Boolean);
-                        const downloadName = `${nameParts.join("_") || "conversations"}.csv`;
+                        const userIdRaw = (filters.userId || "").trim();
+                        const userIdPrefix = userIdRaw ? userIdRaw.split("@")[0] : "";
+                        const langSuffix = filters.lang === "en" || filters.lang === "ja" ? `_${filters.lang}` : "";
+                        const dateSuffix = filters.fromDate && filters.toDate
+                          ? `_${filters.fromDate}_to_${filters.toDate}`
+                          : "";
+                        const downloadName = `All_Chats${userIdPrefix ? `_${userIdPrefix}` : ""}${langSuffix}${dateSuffix}.xlsx`;
                         await exportSessionsAdmin2({
                           adminEmail: adminEmail,
                           user_id: filters.userId || undefined,
@@ -654,15 +652,13 @@ export default function Conversations() {
                       setExportDropdownOpen(false);
                       setLoading(true);
                       try {
-                        const nameParts = [
-                          "failed_sessions",
-                          filters.userId ? `uid_${filters.userId}` : undefined,
-                          filters.lang && filters.lang !== 'all' ? `lang_${filters.lang}` : undefined,
-                          filters.fromDate ? `from_${filters.fromDate}` : undefined,
-                          filters.toDate ? `to_${filters.toDate}` : undefined,
-                          langCode,
-                        ].filter(Boolean);
-                        const downloadName = `${nameParts.join("_") || "failed_sessions"}.xlsx`;
+                        const userIdRaw = (filters.userId || "").trim();
+                        const userIdPrefix = userIdRaw ? userIdRaw.split("@")[0] : "";
+                        const langSuffix = filters.lang === "en" || filters.lang === "ja" ? `_${filters.lang}` : "";
+                        const dateSuffix = filters.fromDate && filters.toDate
+                          ? `_${filters.fromDate}_to_${filters.toDate}`
+                          : "";
+                        const downloadName = `Failed_Chats${userIdPrefix ? `_${userIdPrefix}` : ""}${langSuffix}${dateSuffix}.xlsx`;
                         await exportFailedSessions({
                           adminEmail: adminEmail,
                           user_id: filters.userId || undefined,
