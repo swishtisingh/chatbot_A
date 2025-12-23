@@ -39,15 +39,25 @@ class AnswerGuardrail:
 
     def __init__(self, llm=None):
         """Initialize guardrail with LLM."""
-        self.llm = llm or AzureChatOpenAI(
-            azure_endpoint=AZURE_OPENAI_ENDPOINT,
-            api_key=AZURE_OPENAI_API_KEY,
-            deployment_name=AZURE_OPENAI_CHAT_DEPLOYMENT,
-            api_version=AZURE_OPENAI_API_VERSION,
-            temperature=0.0,  # Deterministic for validation
-            request_timeout=30,
-        )
-        logger.info("✅ Answer Guardrail initialized")
+        if llm is not None:
+            self.llm = llm
+        elif all([AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_CHAT_DEPLOYMENT, AZURE_OPENAI_API_VERSION]):
+            try:
+                self.llm = AzureChatOpenAI(
+                    azure_endpoint=AZURE_OPENAI_ENDPOINT,
+                    api_key=AZURE_OPENAI_API_KEY,
+                    deployment_name=AZURE_OPENAI_CHAT_DEPLOYMENT,
+                    api_version=AZURE_OPENAI_API_VERSION,
+                    temperature=0.0,  # Deterministic for validation
+                    request_timeout=30,
+                )
+                logger.info("✅ Answer Guardrail initialized")
+            except Exception as e:
+                logger.warning(f"Failed to initialize Answer Guardrail LLM: {str(e)[:200]}. Guardrail will be disabled.")
+                self.llm = None
+        else:
+            logger.info("Azure OpenAI credentials missing. Answer Guardrail will be disabled.")
+            self.llm = None
 
     def validate(
         self,
@@ -117,6 +127,11 @@ Reason: [specific, concise reason]
 - PASS answers that provide useful, accurate information based on context
 """
 
+        if self.llm is None:
+            # If LLM not available, skip validation and pass (allow answer through)
+            logger.debug("Guardrail LLM not available, skipping validation")
+            return True, "Guardrail disabled - answer allowed"
+        
         try:
             messages = [{"role": "user", "content": validation_prompt}]
             response = self.llm.invoke(messages)
@@ -204,6 +219,20 @@ Decision: PASS or FAIL
 Reason: [specific explanation]
 """
 
+        if self.llm is None:
+            # If LLM not available, return default score (passing)
+            logger.debug("Guardrail LLM not available, returning default score")
+            return {
+                "relevance": 2,
+                "accuracy": 2,
+                "completeness": 2,
+                "clarity": 2,
+                "usefulness": 2,
+                "total": 10,
+                "decision": "PASS",
+                "reason": "Guardrail disabled - default passing score"
+            }
+        
         try:
             messages = [{"role": "user", "content": scoring_prompt}]
             response = self.llm.invoke(messages)

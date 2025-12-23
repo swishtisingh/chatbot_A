@@ -179,14 +179,14 @@ export async function exportTopQueries8010(params: AdminInsightsParams & { fileN
   });
   if (!res.ok) throw new Error(`Failed to export top queries (8010): ${res.status}`);
   const disposition = res.headers.get('content-disposition') || '';
-  const defaultName = 'top_queries.csv';
+  const defaultName = 'top_queries.xlsx';
   const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition || '');
   const resolvedName = fileName || decodeURIComponent(match?.[1] || match?.[2] || defaultName);
   const originalBlob = await res.blob();
   let downloadBlob = originalBlob;
 
-  // Optionally localize the Count header for CSV
-  if (countHeader) {
+  // Optionally localize the Count header for CSV downloads only.
+  if (countHeader && /\.csv$/i.test(resolvedName)) {
     try {
       const text = await originalBlob.text();
       const lines = text.split(/\r?\n/);

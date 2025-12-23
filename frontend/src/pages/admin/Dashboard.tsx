@@ -761,12 +761,12 @@ export default function DashboardPage() {
                 const nameParts = [
                   "top_queries",
                   filterYear,
-                  filterView,
                   filterView !== "yearly" ? `m${filterMonth}` : undefined,
-                  filterView === "weekly" && filterWeekRange?.label ? `w${filterWeekRange.label}` : undefined,
+                  filterView,
+                  filterView === "weekly" && filterWeekRange?.label ? filterWeekRange.label : undefined,
                   filterLang,
                 ].filter(Boolean);
-                const downloadName = `${nameParts.join("_")}.csv`;
+                const downloadName = `${nameParts.join("_")}.xlsx`;
                 const params = {
                   view: filterView,
                   year: filterYear,

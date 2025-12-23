@@ -183,13 +183,16 @@ const ICONS = {
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#083F4B] text-white px-4 py-2 text-sm hover:opacity-95 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={users.length === 0}
                 onClick={async () => {
-                  const statusLabel = status === 'active'
-                    ? t("active")
-                    : status === 'inactive'
-                      ? t("inactive")
-                      : t("all");
-                  const safeStatus = (statusLabel || '').toString().trim().replace(/\s+/g, "_");
-                  const downloadName = `users_export_${safeStatus || 'all'}.xlsx`;
+                  const safeStatus = (status || "all").toString().trim();
+                  const safeQuery = (searchQuery || "")
+                    .trim()
+                    .replace(/[^a-z0-9]+/gi, "_")
+                    .replace(/^_+|_+$/g, "")
+                    .toLowerCase();
+                  const nameParts = ["users_export"];
+                  if (safeStatus && safeStatus !== "all") nameParts.push(safeStatus);
+                  if (safeQuery) nameParts.push(safeQuery);
+                  const downloadName = `${nameParts.join("_")}.xlsx`;
                   await getUsers({
                     status,
                     sort: 'name_asc',
