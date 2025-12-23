@@ -2,64 +2,146 @@
 set -e
 
 echo "========================================"
-echo "🚀 Container startup initiated"
+echo "Container startup initiated"
 echo "========================================"
 
-# --------------------------------------------------
-# OAuth2 Proxy Setup
-# --------------------------------------------------
-if [ -n "$OAUTH2_PROXY_CLIENT_ID" ] && [ -n "$OAUTH2_PROXY_CLIENT_SECRET" ]; then
-    echo "🔐 OAuth2 environment detected. Starting OAuth2 proxy..."
+# --- helper functions --------------------------------------------------------
 
+start_oauth_proxy() {
+  if [ -n "$OAUTH2_PROXY_CLIENT_ID" ] && [ -n "$OAUTH2_PROXY_CLIENT_SECRET" ]; then
+    echo "OAuth2 environment detected. Starting OAuth2 proxy..."
     envsubst < /etc/oauth2-proxy.cfg > /app/oauth2-proxy-new.cfg
-
     oauth2-proxy --config /app/oauth2-proxy-new.cfg &
     OAUTH2_PID=$!
+    echo "OAuth2-proxy started (PID: $OAUTH2_PID)"
+  else
+    echo "OAuth2 environment variables not set."
+    echo "Running backend without OAuth2 authentication."
+  fi
+}
 
-    echo "✅ OAuth2-proxy started (PID: $OAUTH2_PID)"
-else
-    echo "⚠️  OAuth2 environment variables not set."
-    echo "⚠️  Running backend without OAuth2 authentication."
-fi
+start_nginx() {
+  echo "Starting Nginx..."
+  nginx &
+  NGINX_PID=$!
+  echo "Nginx started (PID: $NGINX_PID)"
+}
 
-# --------------------------------------------------
-# Start Nginx
-# --------------------------------------------------
-echo "🌐 Starting Nginx..."
-nginx &
-NGINX_PID=$!
+wait_for_db() {
+  DB_HOST=${MYSQL_HOST:-127.0.0.1}
+  DB_PORT=${MYSQL_PORT:-3306}
+  echo "----------------------------------------"
+  echo "Waiting for MySQL at ${DB_HOST}:${DB_PORT} ..."
+  for i in $(seq 1 30); do
+    python3 - <<'PY'
+import os, sys
+import mysql.connector
 
-echo "✅ Nginx started (PID: $NGINX_PID)"
+host = os.environ.get("MYSQL_HOST", "127.0.0.1")
+port = int(os.environ.get("MYSQL_PORT", "3306"))
+user = os.environ.get("MYSQL_USER", "root")
+password = os.environ.get("MYSQL_PASS", "")
 
-# --------------------------------------------------
-# Database Migrations (Alembic)
-# --------------------------------------------------
-echo "----------------------------------------"
-echo "🗄️  Running database migrations"
-echo "----------------------------------------"
+try:
+    mysql.connector.connect(host=host, port=port, user=user, password=password)
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+PY
+    if [ $? -eq 0 ]; then
+        echo "MySQL is up."
+        break
+    fi
+    echo "MySQL not reachable yet, retrying... ($i/30)"
+    sleep 2
+  done
+}
 
-cd /app/backend
+run_migrations() {
+  echo "----------------------------------------"
+  echo "Running database migrations"
+  echo "----------------------------------------"
+  cd /app/backend
 
-echo "🔍 Checking Alembic version integrity..."
-if python3 fix_alembic_version.py 2>/dev/null; then
-    echo "✅ Alembic version verified or fixed"
-else
-    echo "ℹ️  Alembic version check skipped (first run or table not present)"
-fi
+  # Detect if alembic_version table exists
+  STAMP_HEAD=0
+  python3 - <<'PY'
+import os
+import mysql.connector
 
-echo "⬆️  Applying Alembic migrations..."
-if python3 -m alembic upgrade head; then
-    echo "✅ Database migrations completed successfully"
-else
-    echo "❌ ERROR: Database migrations failed"
-    exit 1
-fi
+host = os.environ.get("MYSQL_HOST", "127.0.0.1")
+port = int(os.environ.get("MYSQL_PORT", "3306"))
+user = os.environ.get("MYSQL_USER", "root")
+password = os.environ.get("MYSQL_PASS", "")
+db = os.environ.get("MYSQL_DB", "hrchatbot")
 
-# --------------------------------------------------
-# Start Backend (Main Process)
-# --------------------------------------------------
-echo "----------------------------------------"
-echo "🐍 Starting Python backend (Uvicorn)"
-echo "----------------------------------------"
+try:
+    conn = mysql.connector.connect(host=host, port=port, user=user, password=password, database=db)
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s AND table_name='alembic_version'", (db,))
+    exists = cur.fetchone()[0] > 0
+    with open("/tmp/alembic_version_exists", "w") as f:
+        f.write("1" if exists else "0")
+    cur.close()
+    conn.close()
+except Exception:
+    with open("/tmp/alembic_version_exists", "w") as f:
+        f.write("1")
+PY
 
-exec python3 -m uvicorn main:app --host 0.0.0.0 --port 8000
+  if [ -f /tmp/alembic_version_exists ]; then
+    if [ "$(cat /tmp/alembic_version_exists)" = "0" ]; then
+        STAMP_HEAD=1
+        echo "alembic_version table missing; will stamp head before upgrade."
+    else
+        echo "alembic_version table found; running standard upgrade."
+    fi
+  fi
+
+  echo "Checking Alembic version integrity..."
+  if python3 fix_alembic_version.py 2>/dev/null; then
+      echo "Alembic version verified or fixed"
+  else
+      echo "Alembic version check skipped (first run or table not present)"
+  fi
+
+  if [ "$STAMP_HEAD" -eq 1 ]; then
+      REVISION=$(python3 - <<'PY'
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+cfg = Config("alembic.ini")
+script = ScriptDirectory.from_config(cfg)
+heads = list(script.get_heads())
+print(heads[0] if heads else "head")
+PY
+)
+      echo "Stamping database to revision ${REVISION}..."
+      if ! python3 -m alembic stamp "$REVISION"; then
+          echo "ERROR: Alembic stamp failed"
+          exit 1
+      fi
+  fi
+
+  echo "Applying Alembic migrations..."
+  if python3 -m alembic upgrade head; then
+      echo "Database migrations completed successfully"
+  else
+      echo "ERROR: Database migrations failed"
+      exit 1
+  fi
+}
+
+start_app() {
+  echo "----------------------------------------"
+  echo "Starting Python backend (Uvicorn)"
+  echo "----------------------------------------"
+  exec python3 -m uvicorn main:app --host 0.0.0.0 --port 8000
+}
+
+# --- main flow ---------------------------------------------------------------
+start_oauth_proxy
+start_nginx
+wait_for_db
+run_migrations
+start_app
