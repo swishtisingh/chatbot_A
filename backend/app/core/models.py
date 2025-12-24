@@ -178,3 +178,21 @@ class QnAIntent(Base):
     canonical_question = Column(LONGTEXT, nullable=False)
     answer_html = Column(LONGTEXT, nullable=False)
     language_code = Column(String(10), nullable=False, index=True)
+
+
+class BulkUploadJob(Base):
+    __tablename__ = "bulk_upload_jobs"
+    __table_args__ = (
+        Index("idx_bulk_upload_jobs_status", "status"),
+        Index("idx_bulk_upload_jobs_created", "created_at"),
+    )
+    
+    job_id = Column(String(36), primary_key=True)  # UUID string
+    status = Column(String(50), nullable=False, default="pending")  # pending, parsing, uploading_blob, uploading_qnas, deploying, completed, failed
+    progress = Column(Integer, nullable=False, default=0)  # 0-100
+    result = Column(LONGTEXT)  # JSON string of result
+    error = Column(LONGTEXT)  # Error message if failed
+    filename = Column(String(255))
+    language = Column(String(10))  # en or ja
+    created_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    updated_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"), onupdate=text("CURRENT_TIMESTAMP"))
