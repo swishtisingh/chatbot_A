@@ -17,14 +17,122 @@ from app.services.azure_qna import list_qnas, update_qna, delete_qna, add_qna, d
 from app.services.rag.rag_pipeline import clean_qna_answer
 from app.core.settings import AZURE_QNA_PROJECT_EN, AZURE_QNA_PROJECT_JP
 from app.services.blob_client import upload_file_with_sas
+from app.core.database import ENGINE
+from app.core.models import BulkUploadJob
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy import text
+import json
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["admin"])
 
-# In-memory job storage for bulk upload jobs
-# Format: {job_id: {status, progress, result, error, created_at, updated_at}}
-_upload_jobs: Dict[str, Dict[str, Any]] = {}
+# Database session factory for job storage
+SessionLocal = sessionmaker(bind=ENGINE)
+
+
+# Helper functions for database job storage
+def _get_db_session():
+    """Get a database session for job operations."""
+    return SessionLocal()
+
+
+def _create_job(job_id: str, filename: str, language: str) -> None:
+    """Create a new job in the database."""
+    db = _get_db_session()
+    try:
+        job = BulkUploadJob(
+            job_id=job_id,
+            status="pending",
+            progress=0,
+            result=None,
+            error=None,
+            filename=filename,
+            language=language
+        )
+        db.add(job)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.error(f"[Admin QnA] Failed to create job {job_id} in database: {e}")
+        raise
+    finally:
+        db.close()
+
+
+def _get_job(job_id: str) -> Optional[Dict[str, Any]]:
+    """Get a job from the database."""
+    db = _get_db_session()
+    try:
+        job = db.query(BulkUploadJob).filter(BulkUploadJob.job_id == job_id).first()
+        if not job:
+            return None
+        
+        # Parse result JSON if it exists
+        result = None
+        if job.result:
+            try:
+                result = json.loads(job.result)
+            except (json.JSONDecodeError, TypeError):
+                result = job.result
+        
+        return {
+            "status": job.status,
+            "progress": job.progress,
+            "result": result,
+            "error": job.error,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "updated_at": job.updated_at.isoformat() if job.updated_at else None,
+            "filename": job.filename,
+            "language": job.language
+        }
+    except Exception as e:
+        logger.error(f"[Admin QnA] Failed to get job {job_id} from database: {e}")
+        return None
+    finally:
+        db.close()
+
+
+def _update_job(job_id: str, **kwargs) -> None:
+    """Update job fields in the database."""
+    db = _get_db_session()
+    try:
+        job = db.query(BulkUploadJob).filter(BulkUploadJob.job_id == job_id).first()
+        if not job:
+            logger.warning(f"[Admin QnA] Job {job_id} not found in database for update")
+            return
+        
+        # Update fields
+        if "status" in kwargs:
+            job.status = kwargs["status"]
+        if "progress" in kwargs:
+            job.progress = kwargs["progress"]
+        if "result" in kwargs:
+            # Serialize result to JSON string
+            result_value = kwargs["result"]
+            if result_value is not None:
+                if isinstance(result_value, (dict, list)):
+                    job.result = json.dumps(result_value)
+                else:
+                    job.result = str(result_value)
+            else:
+                job.result = None
+        if "error" in kwargs:
+            job.error = kwargs["error"]
+        if "filename" in kwargs:
+            job.filename = kwargs["filename"]
+        if "language" in kwargs:
+            job.language = kwargs["language"]
+        
+        # Always update updated_at timestamp
+        job.updated_at = datetime.utcnow()
+        
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.error(f"[Admin QnA] Failed to update job {job_id} in database: {e}")
+    finally:
+        db.close()
 
 
 def decode_base64_answer(answer: str, metadata: Optional[dict] = None) -> str:
@@ -691,12 +799,7 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
     import threading
     
     # Update initial parsing status
-    if job_id in _upload_jobs:
-        _upload_jobs[job_id].update({
-            "status": "parsing",
-            "progress": 5,
-            "updated_at": datetime.utcnow().isoformat()
-        })
+    _update_job(job_id, status="parsing", progress=5)
     
     try:
         # Load workbook with openpyxl
@@ -833,13 +936,7 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
                     # Progress increases as batches complete
                     progress = 5 + int((completed_batches / total_batches) * 10)
                     progress = min(15, max(5, progress))
-                    
-                    if job_id in _upload_jobs:
-                        _upload_jobs[job_id].update({
-                            "status": "parsing",
-                            "progress": progress,
-                            "updated_at": datetime.utcnow().isoformat()
-                        })
+                    _update_job(job_id, status="parsing", progress=progress)
                     
                     logger.info(f"[Admin QnA] [Job {job_id}] Batch {batch_num}/{total_batches} completed: {len(batch_result['qnas'])} QnAs parsed")
                     
@@ -867,12 +964,7 @@ def _parse_excel_with_progress(excel_data: bytes, source_name: str, filename: st
             logger.info(f"[Admin QnA] [Job {job_id}] Merged {duplicates_merged} duplicate questions (kept last occurrence)")
 
         # Update final parsing progress
-        if job_id in _upload_jobs:
-            _upload_jobs[job_id].update({
-                "status": "parsing",
-                "progress": 15,  # Parsing complete
-                "updated_at": datetime.utcnow().isoformat()
-            })
+        _update_job(job_id, status="parsing", progress=15)
 
         return {
             "qnas": deduplicated_qnas,
@@ -908,12 +1000,7 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
     
     total_qnas = len(qnas)
     if total_qnas == 0:
-        if job_id in _upload_jobs:
-            _upload_jobs[job_id].update({
-                "status": "uploading_qnas",
-                "progress": 80,
-                "updated_at": datetime.utcnow().isoformat()
-            })
+        _update_job(job_id, status="uploading_qnas", progress=80)
         return {
             "ok": True,
             "total_uploaded": 0,
@@ -925,12 +1012,7 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
         }
     
     # Update status to uploading - start at 20%
-    if job_id in _upload_jobs:
-        _upload_jobs[job_id].update({
-            "status": "uploading_qnas",
-            "progress": 20,  # Start of upload (20% = after parsing and blob upload)
-            "updated_at": datetime.utcnow().isoformat()
-        })
+    _update_job(job_id, status="uploading_qnas", progress=20)
     
     # Build question map if replacing existing
     question_map = {}
@@ -1124,14 +1206,8 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                 progress_percent = (total_processed / total_qnas) * 60  # 60% range (20% to 80%)
                 upload_progress = 20 + int(progress_percent)
                 upload_progress = min(80, max(20, upload_progress))
-                
-                if job_id in _upload_jobs:
-                    _upload_jobs[job_id].update({
-                        "status": "uploading_qnas",
-                        "progress": upload_progress,
-                        "updated_at": datetime.utcnow().isoformat()
-                    })
-                    logger.info(f"[Admin QnA] [Job {job_id}] Batch {batch_num + 1}/{update_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
+                _update_job(job_id, status="uploading_qnas", progress=upload_progress)
+                logger.info(f"[Admin QnA] [Job {job_id}] Batch {batch_num + 1}/{update_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
 
     # Process adds in batches
     if qnas_to_add:
@@ -1277,26 +1353,15 @@ def _batch_upload_with_progress(project_name: str, qnas: list, batch_size: int, 
                 progress_percent = (total_processed / total_qnas) * 60  # 60% range (20% to 80%)
                 upload_progress = 20 + int(progress_percent)
                 upload_progress = min(80, max(20, upload_progress))
-                
-                if job_id in _upload_jobs:
-                    _upload_jobs[job_id].update({
-                        "status": "uploading_qnas",
-                        "progress": upload_progress,
-                        "updated_at": datetime.utcnow().isoformat()
-                    })
-                    logger.info(f"[Admin QnA] [Job {job_id}] Add batch {batch_num + 1}/{add_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
+                _update_job(job_id, status="uploading_qnas", progress=upload_progress)
+                logger.info(f"[Admin QnA] [Job {job_id}] Add batch {batch_num + 1}/{add_batches} complete: {upload_progress}% ({total_processed}/{total_qnas} processed)")
 
     # Final progress update
     total_batches = (len(qnas_to_update) + batch_size - 1) // batch_size + (len(qnas_to_add) + batch_size - 1) // batch_size
     final_progress = 80 if total_processed == total_qnas else (20 + int((total_processed / total_qnas) * 60))
     
-    if job_id in _upload_jobs:
-        _upload_jobs[job_id].update({
-            "status": "uploading_qnas",
-            "progress": final_progress,
-            "updated_at": datetime.utcnow().isoformat()
-        })
-        logger.info(f"[Admin QnA] [Job {job_id}] Upload complete: {final_progress}% ({total_uploaded} uploaded, {len(failed_qnas)} failed, {total_processed}/{total_qnas} processed)")
+    _update_job(job_id, status="uploading_qnas", progress=final_progress)
+    logger.info(f"[Admin QnA] [Job {job_id}] Upload complete: {final_progress}% ({total_uploaded} uploaded, {len(failed_qnas)} failed, {total_processed}/{total_qnas} processed)")
     
     return {
         "ok": len(failed_qnas) == 0,
@@ -1341,12 +1406,7 @@ async def _process_bulk_upload_background(
         if "error" in parse_result:
             error_msg = parse_result.get("error", "Unknown error")
             logger.error(f"[Admin QnA] [Job {job_id}] Excel parsing error: {error_msg}")
-            _upload_jobs[job_id].update({
-                "status": "failed",
-                "progress": 0,
-                "error": f"Failed to parse Excel file: {error_msg}",
-                "updated_at": datetime.utcnow().isoformat()
-            })
+            _update_job(job_id, status="failed", progress=0, error=f"Failed to parse Excel file: {error_msg}")
             return
         
         qnas = parse_result.get("qnas", [])
@@ -1357,22 +1417,13 @@ async def _process_bulk_upload_background(
         total_rows = parse_result.get("total_rows", 0)
         
         if not qnas:
-            _upload_jobs[job_id].update({
-                "status": "failed",
-                "progress": 0,
-                "error": "No valid QnA pairs found in Excel file. Please check the file format.",
-                "updated_at": datetime.utcnow().isoformat()
-            })
+            _update_job(job_id, status="failed", progress=0, error="No valid QnA pairs found in Excel file. Please check the file format.")
             return
         
         logger.info(f"[Admin QnA] [Job {job_id}] Parsed {valid_rows} valid QnA pairs from {total_rows} rows")
         
         # Update status: uploading to blob
-        _upload_jobs[job_id].update({
-            "status": "uploading_blob",
-            "progress": 18,
-            "updated_at": datetime.utcnow().isoformat()
-        })
+        _update_job(job_id, status="uploading_blob", progress=18)
         
         # Step 2: Upload to Azure Blob Storage (for audit trail) - run in thread pool
         try:
@@ -1415,11 +1466,7 @@ async def _process_bulk_upload_background(
         logger.info(f"[Admin QnA] [Job {job_id}] Successfully processed {total_uploaded} QnA pairs: {total_updated} updated, {total_added} added, in {total_batches} batches")
         
         # Update status: deploying
-        _upload_jobs[job_id].update({
-            "status": "deploying",
-            "progress": 85,
-            "updated_at": datetime.utcnow().isoformat()
-        })
+        _update_job(job_id, status="deploying", progress=85)
         
         # Step 4: Deploy project - run in thread pool (blocking operation)
         logger.info(f"[Admin QnA] [Job {job_id}] Deploying project after successful upload...")
@@ -1458,23 +1505,13 @@ async def _process_bulk_upload_background(
         if "error" in deploy_result:
             result["deployment_warning"] = f"Upload succeeded but deployment failed: {deploy_result.get('error')}"
         
-        _upload_jobs[job_id].update({
-            "status": "completed",
-            "progress": 100,
-            "result": result,
-            "updated_at": datetime.utcnow().isoformat()
-        })
+        _update_job(job_id, status="completed", progress=100, result=result)
         
         logger.info(f"[Admin QnA] [Job {job_id}] Bulk upload completed successfully")
         
     except Exception as exc:
         logger.exception(f"[Admin QnA] [Job {job_id}] Bulk upload error: {exc}")
-        _upload_jobs[job_id].update({
-            "status": "failed",
-            "progress": 0,
-            "error": f"Internal server error: {str(exc)}",
-            "updated_at": datetime.utcnow().isoformat()
-        })
+        _update_job(job_id, status="failed", progress=0, error=f"Internal server error: {str(exc)}")
 
 
 @router.post("/admin/qna/bulk-upload")
@@ -1517,17 +1554,8 @@ async def bulk_upload_qnas(
     # Generate job ID
     job_id = str(uuid.uuid4())
     
-    # Initialize job status
-    _upload_jobs[job_id] = {
-        "status": "pending",
-        "progress": 0,
-        "result": None,
-        "error": None,
-        "created_at": datetime.utcnow().isoformat(),
-        "updated_at": datetime.utcnow().isoformat(),
-        "filename": file.filename,
-        "language": language
-    }
+    # Initialize job status in database
+    _create_job(job_id, file.filename, language)
     
     logger.info(f"[Admin QnA] Bulk upload job created: job_id={job_id}, file={file.filename}, size={file_size_mb:.2f}MB, project={project_name}, language={language}")
     
@@ -1563,10 +1591,9 @@ async def get_bulk_upload_status(
     - result: Final result when completed (same format as old bulk-upload response)
     - error: Error message if failed
     """
-    if job_id not in _upload_jobs:
+    job = _get_job(job_id)
+    if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    
-    job = _upload_jobs[job_id]
     
     return {
         "jobId": job_id,
