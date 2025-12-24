@@ -63,7 +63,7 @@ run_migrations() {
   echo "----------------------------------------"
   cd /app/backend
 
-  # Detect if alembic_version table exists
+  # Detect Alembic state and table count
   STAMP_HEAD=0
   python3 - <<'PY'
 import os
@@ -81,27 +81,53 @@ try:
     cur.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s AND table_name='alembic_version'", (db,))
     exists = cur.fetchone()[0] > 0
     rowcount = 0
+    tables_total = 0
+    cur.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s AND table_type='BASE TABLE'", (db,))
+    tables_total = cur.fetchone()[0]
     if exists:
         cur.execute("SELECT COUNT(*) FROM alembic_version")
         rowcount = cur.fetchone()[0]
     with open("/tmp/alembic_version_state", "w") as f:
-        f.write(f"{int(exists)}|{rowcount}")
+        f.write(f"{int(exists)}|{rowcount}|{tables_total}")
     cur.close()
     conn.close()
 except Exception:
     with open("/tmp/alembic_version_state", "w") as f:
-        f.write("1|1")
+        f.write("0|0|0")
 PY
 
   if [ -f /tmp/alembic_version_state ]; then
     STATE=$(cat /tmp/alembic_version_state)
     EXISTS=$(echo "$STATE" | cut -d'|' -f1)
     ROWS=$(echo "$STATE" | cut -d'|' -f2)
-    if [ "$EXISTS" = "0" ] || [ "$ROWS" = "0" ]; then
+    TABLES=$(echo "$STATE" | cut -d'|' -f3)
+
+    if [ "$EXISTS" = "1" ] && [ "$ROWS" -gt 0 ] && [ "$TABLES" -le 1 ]; then
+        echo "Only alembic_version table found; clearing version to run full migration."
+        python3 - <<'PY'
+import os, mysql.connector
+host = os.environ.get("MYSQL_HOST", "127.0.0.1")
+port = int(os.environ.get("MYSQL_PORT", "3306"))
+user = os.environ.get("MYSQL_USER", "root")
+password = os.environ.get("MYSQL_PASS", "")
+db = os.environ.get("MYSQL_DB", "hrchatbot")
+conn = mysql.connector.connect(host=host, port=port, user=user, password=password, database=db)
+cur = conn.cursor()
+cur.execute("DELETE FROM alembic_version")
+conn.commit()
+cur.close()
+conn.close()
+PY
+        ROWS=0
+    fi
+
+    if [ "$EXISTS" = "0" ] && [ "$TABLES" -gt 0 ]; then
         STAMP_HEAD=1
-        echo "alembic_version missing or empty; will stamp head before upgrade."
-    else
+        echo "alembic_version missing but ${TABLES} tables found; stamping head to align."
+    elif [ "$ROWS" -gt 0 ]; then
         echo "alembic_version table found with entries; running standard upgrade."
+    else
+        echo "No alembic version rows found; running full upgrade from base."
     fi
   fi
 
